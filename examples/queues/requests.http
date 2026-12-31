@@ -1,0 +1,23 @@
+@url = http://127.0.0.1:8000/api
+
+### Works at the first attempt
+# @name report
+POST {{url}}/reports
+Content-Type: application/json
+
+{"title": "Sales"}
+
+### See how it is going: waiting, done or failed
+GET {{url}}/reports/{{report.response.body.id}}
+
+### Breaks once, waits 5 seconds and works
+POST {{url}}/reports
+Content-Type: application/json
+
+{"title": "Stock", "failures": 1}
+
+### Breaks 3 times and goes to failed_jobs
+POST {{url}}/reports
+Content-Type: application/json
+
+{"title": "Taxes", "failures": 3}

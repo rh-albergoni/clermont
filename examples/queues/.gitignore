@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+!.env.testing
+/build
+/vendor
+/bootstrap/cache/*.pas
+*.o
+*.ppu
