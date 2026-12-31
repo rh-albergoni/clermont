@@ -1,0 +1,53 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Gate, User, {{ model }};
+
+type
+  { anything not listed here is denied. There are also Restore and ForceDelete }
+  {{ class }} = class(TPolicy<TUser, {{ modelClass }}>)
+  public
+    function ViewAny(User: TUser): TAccessResponse; override;
+    function View(User: TUser; Model: {{ modelClass }}): TAccessResponse; override;
+    { 'create' ability }
+    function New(User: TUser): TAccessResponse; override;
+    function Update(User: TUser; Model: {{ modelClass }}): TAccessResponse; override;
+    function Delete(User: TUser; Model: {{ modelClass }}): TAccessResponse; override;
+  end;
+
+implementation
+
+function {{ class }}.ViewAny(User: TUser): TAccessResponse;
+begin
+  Result := False;
+end;
+
+{ Result := User.Id = Model.UserId;   or   Result := Deny('Reason');   or   Result := DenyAsNotFound; }
+function {{ class }}.View(User: TUser; Model: {{ modelClass }}): TAccessResponse;
+begin
+  Result := False;
+end;
+
+function {{ class }}.New(User: TUser): TAccessResponse;
+begin
+  Result := False;
+end;
+
+function {{ class }}.Update(User: TUser; Model: {{ modelClass }}): TAccessResponse;
+begin
+  Result := False;
+end;
+
+function {{ class }}.Delete(User: TUser; Model: {{ modelClass }}): TAccessResponse;
+begin
+  Result := False;
+end;
+
+initialization
+  RegisterPolicy({{ class }});
+
+end.

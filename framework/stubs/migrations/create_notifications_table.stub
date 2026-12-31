@@ -1,0 +1,40 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Migration;
+
+type
+  {{ class }} = class(TMigration)
+  public
+    procedure Up; override;
+    procedure Down; override;
+  end;
+
+implementation
+
+procedure {{ class }}.Up;
+var
+  T: TBlueprint;
+begin
+  T := Schema.Create('notifications');
+  T.Uuid('id').Primary;
+  T.Str('type');
+  T.Morphs('notifiable');
+  T.Text('data');
+  T.Timestamp('read_at').Nullable;
+  T.Timestamps;
+end;
+
+procedure {{ class }}.Down;
+begin
+  Schema.DropIfExists('notifications');
+end;
+
+initialization
+  RegisterMigration('{{ name }}', {{ class }});
+
+end.

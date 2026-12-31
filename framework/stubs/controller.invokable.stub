@@ -1,0 +1,24 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Http, Fw.Json, Fw.Routing;
+
+type
+  { Route.Post('/path', {{ class }}); }
+  {{ class }} = class(TController)
+  public
+    function Invoke(Request: TRequest): TObject; override;
+  end;
+
+implementation
+
+function {{ class }}.Invoke(Request: TRequest): TObject;
+begin
+  Result := Obj(['message', 'ok']);
+end;
+
+end.

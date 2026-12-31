@@ -1,0 +1,22 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Events;
+
+type
+  { {{ class }}.Create.Dispatch }
+  {{ class }} = class(TEvent)
+  published
+    { property OrderId: Int64 read FOrderId write FOrderId; }
+  end;
+
+implementation
+
+initialization
+  RegisterEvent([{{ class }}]);
+
+end.

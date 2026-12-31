@@ -1,0 +1,45 @@
+[
+ {"en":"Getting started","pt-BR":"Começo","pages":[
+  ["installation",{"en":["Installation","From an empty machine to an API that answers, in about five minutes."],"pt-BR":["Instalação","Da máquina vazia a uma API que responde, em uns cinco minutos."]}],
+  ["first-crud",{"en":["Your first CRUD","A bookstore API with relations, validation, pagination and errors of your own."],"pt-BR":["Primeiro CRUD","Uma API de livraria com relações, validação, paginação e erros próprios."]}],
+  ["example-store",{"en":["The example store","A complete app to read and run: login, products, orders, queues and tests."],"pt-BR":["Loja de exemplo","Um app completo para ler e rodar: login, produtos, pedidos, filas e testes."]}],
+  ["cli",{"en":["Command line","Create, run, inspect and build your project with one command."],"pt-BR":["Linha de comando","Crie, rode, inspecione e compile o projeto com um comando só."]}],
+  ["container",{"en":["Container and config","How services reach your classes, and where settings live."],"pt-BR":["Container e configuração","Como os serviços chegam às suas classes e onde ficam as configurações."]}],
+  ["limits",{"en":["What is not included","What was left out, why, and what to use instead."],"pt-BR":["O que não há","O que ficou de fora, por quê e o que usar no lugar."]}]]},
+ {"en":"HTTP","pt-BR":"HTTP","pages":[
+  ["routing",{"en":["Routes and controllers","Routes, groups, resources, middleware and signed URLs."],"pt-BR":["Rotas e controllers","Rotas, grupos, resources, middlewares e URLs assinadas."]}],
+  ["http",{"en":["Requests, responses and errors","Read what came in, answer in JSON and shape your errors."],"pt-BR":["Requisições, respostas e erros","Leia o que chegou, responda em JSON e dê forma aos erros."]}],
+  ["validation",{"en":["Validation","Rules, form requests, messages and rules of your own."],"pt-BR":["Validação","Regras, form requests, mensagens e regras próprias."]}],
+  ["pagination",{"en":["Pagination","By page, simple or by cursor, with links ready to use."],"pt-BR":["Paginação","Por página, simples ou por cursor, com os links prontos."]}]]},
+ {"en":"Database","pt-BR":"Banco de dados","pages":[
+  ["migrations",{"en":["Migrations","Create and change tables, and go back when needed."],"pt-BR":["Migrações","Crie e altere tabelas, e volte atrás quando precisar."]}],
+  ["queries",{"en":["Queries","The query builder, transactions, JSON columns and raw SQL."],"pt-BR":["Consultas","O construtor de consultas, transações, colunas JSON e SQL direto."]}],
+  ["seeding",{"en":["Seeders","Fill the database with starting data."],"pt-BR":["Seeders","Encha o banco com os dados iniciais."]}],
+  ["redis",{"en":["Redis","Commands, pipelines, transactions and Lua scripts."],"pt-BR":["Redis","Comandos, pipelines, transações e scripts Lua."]}]]},
+ {"en":"ORM","pt-BR":"ORM","pages":[
+  ["orm",{"en":["Models","Typed models the compiler checks for you."],"pt-BR":["Models","Models tipados, que o compilador confere por você."]}],
+  ["orm-relationships",{"en":["Relationships","Link models and load exactly what you need."],"pt-BR":["Relações","Ligue os models e carregue só o que precisa."]}],
+  ["orm-resources",{"en":["Resources","Choose what each model shows in the API."],"pt-BR":["Resources","Escolha o que cada model mostra na API."]}],
+  ["orm-factories",{"en":["Factories","Believable fake records for tests and seeders."],"pt-BR":["Factories","Registros de mentira convincentes, para testes e seeders."]}]]},
+ {"en":"Security","pt-BR":"Segurança","pages":[
+  ["authentication",{"en":["Authentication","Guards, login, JWT and the current user."],"pt-BR":["Autenticação","Guards, login, JWT e o usuário atual."]}],
+  ["tokens",{"en":["API tokens","Personal tokens with abilities and an expiry date."],"pt-BR":["Tokens de API","Tokens pessoais com habilidades e validade."]}],
+  ["authorization",{"en":["Gates and policies","Decide who can do what, and to which record."],"pt-BR":["Gates e policies","Decida quem pode fazer o quê, e em qual registro."]}],
+  ["passwords",{"en":["Passwords and e-mail","Password reset and e-mail verification."],"pt-BR":["Senhas e e-mail","Troca de senha e confirmação de e-mail."]}],
+  ["encryption",{"en":["Encryption","Encrypt text, hash passwords and rotate keys."],"pt-BR":["Criptografia","Cifre textos, proteja senhas e troque as chaves."]}]]},
+ {"en":"In the background","pt-BR":"Segundo plano","pages":[
+  ["queues",{"en":["Queues","Jobs, retries, batches, chains and workers."],"pt-BR":["Filas","Jobs, novas tentativas, lotes, cadeias e workers."]}],
+  ["events",{"en":["Events","Announce what happened and let others react."],"pt-BR":["Eventos","Avise o que aconteceu e deixe outros reagirem."]}],
+  ["scheduling",{"en":["Scheduler","Recurring tasks, written in code."],"pt-BR":["Agendador","Tarefas repetidas, escritas em código."]}],
+  ["notifications",{"en":["Notifications","One message, sent through many channels."],"pt-BR":["Notificações","Uma mensagem, enviada por vários canais."]}],
+  ["mail",{"en":["Mail","Write, queue and test e-mails."],"pt-BR":["E-mail","Escreva, enfileire e teste e-mails."]}]]},
+ {"en":"Services","pt-BR":"Serviços","pages":[
+  ["cache",{"en":["Cache and rate limits","Remember results, take locks and slow down abuse."],"pt-BR":["Cache e limites","Guarde resultados, use travas e segure abusos."]}],
+  ["filesystem",{"en":["Files","Local disk and S3, with safe uploads."],"pt-BR":["Arquivos","Disco local e S3, com upload seguro."]}],
+  ["http-client",{"en":["HTTP client","Call other APIs, with retries and fakes for tests."],"pt-BR":["Cliente HTTP","Chame outras APIs, com novas tentativas e simulação nos testes."]}],
+  ["logging",{"en":["Logging","Channels, levels and context."],"pt-BR":["Log","Canais, níveis e contexto."]}],
+  ["localization",{"en":["Localization","Texts in the language of whoever is calling."],"pt-BR":["Traduções","Textos no idioma de quem chama."]}],
+  ["helpers",{"en":["Helpers","Text, lists, numbers and dates."],"pt-BR":["Ajudantes","Textos, listas, números e datas."]}]]},
+ {"en":"Tests","pt-BR":"Testes","pages":[
+  ["testing",{"en":["Testing","Requests, database and fakes, in parallel."],"pt-BR":["Testes","Requisições, banco e simulações, em paralelo."]}]]}
+]

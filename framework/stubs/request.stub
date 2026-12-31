@@ -1,0 +1,32 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Http;
+
+type
+  {{ class }} = class(TFormRequest)
+  protected
+    function Authorize: Boolean; override;
+    function Rules: TStringArray; override;
+  end;
+
+implementation
+
+function {{ class }}.Authorize: Boolean;
+begin
+  Result := True;
+end;
+
+{ pairs: field, rules }
+function {{ class }}.Rules: TStringArray;
+begin
+  Result := [
+    'name', 'required|string|max:255'
+  ];
+end;
+
+end.

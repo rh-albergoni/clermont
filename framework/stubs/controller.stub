@@ -1,0 +1,23 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Http, Fw.Json, Fw.Routing;
+
+type
+  {{ class }} = class(TController)
+  published { published: route:list shows the action name }
+    function Index(Request: TRequest): TObject;
+  end;
+
+implementation
+
+function {{ class }}.Index(Request: TRequest): TObject;
+begin
+  Result := Obj(['message', 'ok']);
+end;
+
+end.

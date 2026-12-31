@@ -1,0 +1,24 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Mail;
+
+type
+  { Mail.ToAddress('anna@example.com').Send({{ class }}.Create);   or  .Queue(...) }
+  {{ class }} = class(TMailable)
+  public
+    procedure Build; override;
+  end;
+
+implementation
+
+procedure {{ class }}.Build;
+begin
+  Subject('Subject').Html('<p>Message</p>');
+end;
+
+end.

@@ -1,0 +1,20 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Container;
+
+type
+  { to use it: property X: {{ class }} read FX write FX; in the published section of a controller, service, job... }
+  {{ class }} = class(TService)
+  published
+    { dependencies, filled in by the container:
+      property Payment: IPayment read FPayment write FPayment; }
+  end;
+
+implementation
+
+end.

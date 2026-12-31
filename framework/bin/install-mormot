@@ -1,0 +1,27 @@
+#!/bin/sh
+# Downloads the mORMot 2 version tested with the framework and gets it ready to compile WITHOUT the static libraries.
+# Usage: framework/bin/install-mormot [folder]     (default: ~/mormot2)
+set -eu
+COMMIT=814f8b3d4133fd7b1819925ff97a23ace66b20f2
+DIR=${1:-$HOME/mormot2}
+if [ -e "$DIR" ]; then echo "$DIR already exists: choose another folder" >&2; exit 1; fi
+
+mkdir -p "$DIR"
+cd "$DIR"
+DIR=$(pwd)
+git init -q
+git remote add origin https://github.com/synopse/mORMot2
+echo "Downloading mORMot 2..."
+git fetch -q --depth 1 origin "$COMMIT"
+git checkout -q FETCH_HEAD
+
+# these two routines only exist in the static libraries; without them, mORMot uses its own
+F=src/crypt/mormot.crypt.core.pas
+sed -i.orig -e 's/{\$define CRC32C_X64}/{.$define CRC32C_X64}/' -e 's/{\$define SHA512_X64}/{.$define SHA512_X64}/' "$F"
+if grep -q '{\$define SHA512_X64}' "$F"; then echo "Could not patch $F" >&2; exit 1; fi
+
+echo
+echo "Done. Add these lines to the end of ~/.profile and open a new terminal:"
+echo
+echo "  export MORMOT=\"$DIR\""
+echo "  export FPC_EXTRA=-dNOLIBCSTATIC"

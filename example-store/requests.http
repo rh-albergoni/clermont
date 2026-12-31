@@ -1,0 +1,167 @@
+@url = http://127.0.0.1:8000/api
+
+### Is it up?
+GET {{url}}/status
+
+### ---------- account ----------
+
+### Log in (the token in this response is used below)
+# @name login
+POST {{url}}/login
+Content-Type: application/json
+
+{"email": "admin@store.test", "password": "store-password"}
+
+###
+@token = {{login.response.body.token}}
+
+### Create an account
+POST {{url}}/register
+Content-Type: application/json
+
+{"name": "Anna", "email": "anna@example.com", "password": "secret-123", "password_confirmation": "secret-123"}
+
+### Who am I
+GET {{url}}/user
+Authorization: Bearer {{token}}
+
+### Forgot password (the link is emailed; with MAIL_MAILER=log, it goes to storage/logs)
+POST {{url}}/forgot-password
+Content-Type: application/json
+
+{"email": "anna@example.com"}
+
+### New password, with the code from the link
+POST {{url}}/reset-password
+Content-Type: application/json
+
+{"email": "anna@example.com", "token": "CODE", "password": "new-password-1", "password_confirmation": "new-password-1"}
+
+### Resend the email verification
+POST {{url}}/email/verification-notification
+Authorization: Bearer {{token}}
+
+### Log out (deletes only this token)
+POST {{url}}/logout
+Authorization: Bearer {{token}}
+
+### ---------- categories ----------
+
+### List (public, cached)
+GET {{url}}/categories
+
+### Create (administrators only)
+POST {{url}}/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Garden"}
+
+### Update
+PUT {{url}}/categories/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Home"}
+
+### Delete
+DELETE {{url}}/categories/5
+Authorization: Bearer {{token}}
+
+### ---------- products ----------
+
+### Public search. sort: name, price or created_at; prefix with - for descending
+GET {{url}}/products?search=mug&category=stationery&price_min=10&price_max=300&available=1&sort=-price&per_page=5
+
+### One product
+GET {{url}}/products/1
+
+### Create (administrators only)
+POST {{url}}/products
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Blue vase", "sku": "VASE-1", "description": "Ceramic", "price": 19.90, "stock": 10, "categories": [1, 2]}
+
+### Update only what you send; categories replaces the list
+PATCH {{url}}/products/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"price": 25.50, "categories": [1]}
+
+### Upload the photo
+POST {{url}}/products/1/photo
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=cutoff
+
+--cutoff
+Content-Disposition: form-data; name="photo"; filename="vase.png"
+Content-Type: image/png
+
+< ./vase.png
+--cutoff--
+
+### View the photo
+GET {{url}}/products/1/photo
+
+### Delete (soft delete)
+DELETE {{url}}/products/1
+Authorization: Bearer {{token}}
+
+### Restore
+POST {{url}}/products/1/restore
+Authorization: Bearer {{token}}
+
+### ---------- customers ----------
+
+### List
+GET {{url}}/customers?search=maria&uf=SP
+Authorization: Bearer {{token}}
+
+### Create
+POST {{url}}/customers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "John Acton", "email": "john@example.com", "document": "529.982.247-25", "phone": "(19) 99999-8888", "city": "Campinas", "uf": "SP"}
+
+### One customer
+GET {{url}}/customers/1
+Authorization: Bearer {{token}}
+
+### Update
+PATCH {{url}}/customers/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"city": "Santos"}
+
+### Delete (administrators only)
+DELETE {{url}}/customers/1
+Authorization: Bearer {{token}}
+
+### ---------- orders ----------
+
+### List: sellers see their own; the administrator sees all
+GET {{url}}/orders?status=pending
+Authorization: Bearer {{token}}
+
+### Sell: takes the items out of stock and sends an email through the queue. 409 if there is not enough stock
+POST {{url}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"customer_id": 2, "items": [{"product_id": 1, "quantity": 1}, {"product_id": 2, "quantity": 2}]}
+
+### One order
+GET {{url}}/orders/1
+Authorization: Bearer {{token}}
+
+### Pay: puts the pickup request in the queue
+POST {{url}}/orders/1/pay
+Authorization: Bearer {{token}}
+
+### Cancel: returns the items to stock
+POST {{url}}/orders/2/cancel
+Authorization: Bearer {{token}}

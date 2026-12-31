@@ -1,0 +1,32 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Migration;
+
+type
+  {{ class }} = class(TMigration)
+  public
+    procedure Up; override;
+    procedure Down; override;
+  end;
+
+implementation
+
+procedure {{ class }}.Up;
+begin
+  { ... }
+end;
+
+procedure {{ class }}.Down;
+begin
+  { ... }
+end;
+
+initialization
+  RegisterMigration('{{ name }}', {{ class }});
+
+end.

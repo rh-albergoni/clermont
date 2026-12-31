@@ -1,0 +1,38 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Orm, Fw.Serializer;
+
+type
+  {{ class }} = class;
+
+  {{ class }} = class(TModel<{{ class }}>)
+  private
+    FId: Int64;
+    FCreatedAt, FUpdatedAt: TDateTime;
+  protected
+    class procedure Configure(M: TModelInfo); override;
+  published
+    property Id: Int64 read FId write FId;
+    property CreatedAt: TDateTime read FCreatedAt write FCreatedAt;
+    property UpdatedAt: TDateTime read FUpdatedAt write FUpdatedAt;
+  end;
+
+implementation
+
+{ Table: {{ table }}. Each column needs a published property }
+class procedure {{ class }}.Configure(M: TModelInfo);
+begin
+  { fields that New, Fill and Update accept }
+  M.Fillable([]);
+end;
+
+{ lets the model go into job lists and receive notifications through the queue }
+initialization
+  RegisterTypes([{{ class }}]);
+
+end.

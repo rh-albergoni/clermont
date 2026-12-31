@@ -1,0 +1,37 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Queue;
+
+type
+  { {{ class }}.Create.Dispatch;  or  .OnQueue('x').Delay(60).Dispatch }
+  {{ class }} = class(TJob)
+  public
+    procedure Configure; override;
+    procedure Handle; override;
+  published
+    { data goes to the queue (for a model, just the key); services are injected when it runs }
+    { property OrderId: Int64 read FOrderId write FOrderId; }
+  end;
+
+implementation
+
+procedure {{ class }}.Configure;
+begin
+  Tries := 3;
+  Backoff := [10, 60];
+end;
+
+{ may run more than once if the process dies halfway }
+procedure {{ class }}.Handle;
+begin
+end;
+
+initialization
+  RegisterJob([{{ class }}]);
+
+end.

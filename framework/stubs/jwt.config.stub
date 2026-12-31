@@ -1,0 +1,41 @@
+unit Jwt;
+
+{$mode delphi}{$H+}
+
+interface
+
+implementation
+
+uses
+  Fw.Config, Fw.Jwt;
+
+procedure Load;
+begin
+  { auth:jwt }
+  Config.Put('auth.guards.jwt.driver', 'jwt');
+  Config.Put('auth.guards.jwt.provider', 'users');
+
+  { HS256 (secret), RS256 or ES256 (key pair: the PEM text or the file path) }
+  Config.Put('jwt.algo', Env('JWT_ALGO', 'HS256'));
+  { clermont jwt:secret }
+  Config.Put('jwt.secret', Env('JWT_SECRET'));
+  Config.Put('jwt.public_key', Env('JWT_PUBLIC_KEY'));
+  Config.Put('jwt.private_key', Env('JWT_PRIVATE_KEY'));
+  Config.Put('jwt.passphrase', Env('JWT_PASSPHRASE'));
+  { minutes: token lifetime and refresh window, counted from login }
+  Config.Put('jwt.ttl', EnvInt('JWT_TTL', 60));
+  Config.Put('jwt.refresh_ttl', EnvInt('JWT_REFRESH_TTL', 20160));
+  { seconds of clock skew allowed }
+  Config.Put('jwt.leeway', 0);
+  { changing the password invalidates the tokens already issued }
+  Config.Put('jwt.lock_password', True);
+  { Revocation lives in the cache. The array cache is gone when the app restarts and is not shared between servers:
+    in production use redis or database }
+  Config.Put('jwt.blacklist_enabled', True);
+  Config.Put('jwt.blacklist_store', Env('JWT_BLACKLIST_STORE'));
+end;
+
+initialization
+  ConfigFile('jwt', Load);
+
+end.

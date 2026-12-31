@@ -1,0 +1,48 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Http, Fw.Json, Fw.Routing, {{ parent }}, {{ model }}{{ requestUnits }};
+
+type
+  { Route.ApiResource('parents.children', {{ class }}); }
+  {{ class }} = class(TNestedApiController<{{ parentClass }}, {{ modelClass }}, {{ storeClass }}, {{ updateClass }}>)
+  public
+    function Index(Request: TRequest; {{ parent }}: {{ parentClass }}): TObject; override;
+    function Store(Request: {{ storeClass }}; {{ parent }}: {{ parentClass }}): TObject; override;
+    function Show({{ parent }}: {{ parentClass }}; {{ model }}: {{ modelClass }}): TObject; override;
+    function Update(Request: {{ updateClass }}; {{ parent }}: {{ parentClass }}; {{ model }}: {{ modelClass }}): TObject; override;
+    function Delete({{ parent }}: {{ parentClass }}; {{ model }}: {{ modelClass }}): TObject; override;
+  end;
+
+implementation
+
+function {{ class }}.Index(Request: TRequest; {{ parent }}: {{ parentClass }}): TObject;
+begin
+  Result := ListOf([]);
+end;
+
+function {{ class }}.Store(Request: {{ storeClass }}; {{ parent }}: {{ parentClass }}): TObject;
+begin
+  Result := Response.Json({{ data }}, 201);
+end;
+
+function {{ class }}.Show({{ parent }}: {{ parentClass }}; {{ model }}: {{ modelClass }}): TObject;
+begin
+  Result := {{ model }};
+end;
+
+function {{ class }}.Update(Request: {{ updateClass }}; {{ parent }}: {{ parentClass }}; {{ model }}: {{ modelClass }}): TObject;
+begin
+  Result := {{ model }};
+end;
+
+function {{ class }}.Delete({{ parent }}: {{ parentClass }}; {{ model }}: {{ modelClass }}): TObject;
+begin
+  Result := nil; { 204 }
+end;
+
+end.

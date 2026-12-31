@@ -1,0 +1,24 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Json, Fw.Validation;
+
+type
+  { Rule.Use({{ class }}.Create);  or, at boot, Validator.Extend('rule_name', {{ class }}) }
+  {{ class }} = class(TRule)
+  public
+    procedure Validate(const Attribute: string; Value: TJson; Fail: TRuleFail); override;
+  end;
+
+implementation
+
+procedure {{ class }}.Validate(const Attribute: string; Value: TJson; Fail: TRuleFail);
+begin
+  if Value.AsString = '' then Fail(':attribute is not valid.');
+end;
+
+end.

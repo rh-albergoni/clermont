@@ -1,0 +1,17 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  SysUtils, Fw.Http;
+
+type
+  { raise {{ exceptionClass }}.Create(422, 'Message for the client');
+    For an internal error (500, log only), inherit from Exception }
+  {{ exceptionClass }} = class(EHttp);
+
+implementation
+
+end.

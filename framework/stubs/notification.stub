@@ -1,0 +1,45 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Contracts, Fw.Json, Fw.Mail, Fw.Queue, Fw.Notifications;
+
+type
+  { Notify(User, {{ class }}.Create). Without ShouldQueue it is delivered right away }
+  {{ class }} = class(TNotification, ShouldQueue)
+  public
+    function Via(Notifiable: TObject): TStringArray; override;
+    function ToMail(Notifiable: TObject): TMailable; override;
+    function ToArray(Notifiable: TObject): TJson; override;
+  published
+    { property OrderId: Int64 read FOrderId write FOrderId; }
+  end;
+
+implementation
+
+function {{ class }}.Via(Notifiable: TObject): TStringArray;
+begin
+  Result := ['mail'];
+end;
+
+function {{ class }}.ToMail(Notifiable: TObject): TMailable;
+begin
+  Result := TMailMessage.Create
+    .Line('Introduce the notification.')
+    .Action('Open', 'https://example.com')
+    .Line('Thank you for using our app!');
+end;
+
+{ database channel }
+function {{ class }}.ToArray(Notifiable: TObject): TJson;
+begin
+  Result := Obj([]);
+end;
+
+initialization
+  RegisterNotification([{{ class }}]);
+
+end.

@@ -1,0 +1,488 @@
+{ Authentication: just add Fw.Auth to uses. Brings Auth, the user methods (Can, CreateToken, TokenCan...),
+  API tokens, and the auth, guest, auth.basic, can, abilities, ability and password.confirm middleware. }
+unit Fw.Auth;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  SysUtils, Fw.Contracts, Fw.Http, Fw.Auth.Core, Fw.Auth.Orm, Fw.Gate, Fw.ApiTokens;
+
+type
+  TAuthManager = Fw.Auth.Core.TAuthManager;
+  TGuard = Fw.Auth.Core.TGuard;
+  TUserProvider = Fw.Auth.Core.TUserProvider;
+  TGenericUser = Fw.Auth.Core.TGenericUser;
+  TCredentials = Fw.Auth.Core.TCredentials;
+  EAuth = Fw.Auth.Core.EAuth;
+  EAuthentication = Fw.Auth.Core.EAuthentication;
+  TAuthenticatable = Fw.Contracts.TAuthenticatable;
+  TPersonalAccessToken = Fw.ApiTokens.TPersonalAccessToken;
+  TNewAccessToken = Fw.ApiTokens.TNewAccessToken;
+
+  { methods added to the user: User.Can('update', Order), User.CreateToken('mobile', ['orders:read']) }
+  TUserMethods = class helper for TBindable
+    { ---- authorization (Gate) ---- }
+    function Can(const Ability: string): Boolean; overload;
+    function Can(const Ability: string; Model: TObject): Boolean; overload;
+    function Can(const Ability: string; Model: TClass): Boolean; overload;
+    function Can(const Ability: string; const Args: array of TGateArg): Boolean; overload;
+    function Cannot(const Ability: string): Boolean; overload;
+    function Cannot(const Ability: string; Model: TObject): Boolean; overload;
+    function Cannot(const Ability: string; Model: TClass): Boolean; overload;
+    function Cannot(const Ability: string; const Args: array of TGateArg): Boolean; overload;
+    { at least one }
+    function CanAny(const Abilities: array of string; const Args: array of TGateArg): Boolean;
+    { ---- API tokens ---- }
+    { with all abilities }
+    function CreateToken(const TokenName: string): TNewAccessToken; overload;
+    function CreateToken(const TokenName: string; const Abilities: array of string; ExpiresAt: TDateTime = 0): TNewAccessToken; overload;
+    { User.Tokens.Get; User.Tokens.Delete revokes all; User.Tokens.Where('id', 5).Delete, just one }
+    function Tokens: TTokenQuery;
+    { token of this request; nil if the user logged in some other way }
+    function CurrentAccessToken: TPersonalAccessToken;
+    function TokenCan(const Ability: string): Boolean;
+    function TokenCant(const Ability: string): Boolean;
+  end;
+
+  { Password confirmation without a session: applies to the token used, for auth.password_timeout seconds }
+  TAuthConfirmation = class helper for TAuthManager
+    { False = wrong password. 429 after 5 attempts per minute }
+    function ConfirmPassword(const Password: string): Boolean;
+    { Seconds = 0: the time set in the config }
+    function PasswordConfirmed(Seconds: Int64 = 0): Boolean;
+  end;
+
+  { Login with an attempt limit, ready to use:
+      function TLoginController.Store(Request: TLoginRequest): TObject;
+      begin
+        User := Request.Authenticate; ... }
+  TLoginRequest = class(TFormRequest)
+  protected
+    function Rules: TStringArray; override;
+    { field that identifies the account }
+    function Username: string; virtual;
+    { '' = the default guard }
+    function GuardName: string; virtual;
+    function MaxAttempts: Integer; virtual;
+    function DecaySeconds: Integer; virtual;
+  public
+    { 422 if the credentials do not match or if there were too many attempts for this account from this IP }
+    function Authenticate: TAuthenticatable;
+  end;
+
+  { 'auth', 'auth:api', 'auth:tokens,jwt': the first guard that recognizes the user becomes the current one }
+  TAuthenticate = class(TBeforeMiddleware)
+  public
+    class function Enabled(const Params: TStringArray): Boolean; override;
+    class function Before(Request: TRequest; const Params: TStringArray): TResponse; override;
+  end;
+  { 'guest': 403 if already authenticated }
+  TRedirectIfAuthenticated = class(TBeforeMiddleware)
+  public
+    class function Enabled(const Params: TStringArray): Boolean; override;
+    class function Before(Request: TRequest; const Params: TStringArray): TResponse; override;
+  end;
+  { 'auth.basic' or 'auth.basic:guard,field' }
+  TAuthenticateWithBasicAuth = class(TBeforeMiddleware)
+  public
+    class function Before(Request: TRequest; const Params: TStringArray): TResponse; override;
+  end;
+  { 'password.confirm' or 'password.confirm:seconds': 423 if the password was not confirmed recently }
+  TRequirePassword = class(TBeforeMiddleware)
+  public
+    class function Before(Request: TRequest; const Params: TStringArray): TResponse; override;
+  end;
+
+function Auth: TAuthManager;
+{ config/auth.pas: AuthModel('users', TUser) }
+procedure AuthModel(const Provider: string; Model: TBindableClass);
+
+implementation
+
+uses
+  Fw.Lang, Fw.Json, mormot.core.os, Fw.Config, Fw.Console, Fw.Cache, Fw.RateLimiter, Fw.Orm, Fw.Routing, Fw.Middleware, Fw.Validation, Fw.Support, Fw.App;
+
+function Auth: TAuthManager;
+begin
+  Result := Fw.Auth.Core.Auth;
+end;
+
+procedure AuthModel(const Provider: string; Model: TBindableClass);
+begin
+  if not Model.InheritsFrom(TModelBase) then raise EAuth.Create('AuthModel expects a model: ' + Model.ClassName);
+  Fw.Auth.Orm.AuthModel(Provider, TModelClass(Model));
+end;
+
+{ ---------- TUserMethods ---------- }
+
+function TUserMethods.Can(const Ability: string): Boolean;
+begin
+  Result := Gate.Evaluate(Self, Ability, nil).Allowed;
+end;
+
+function TUserMethods.Can(const Ability: string; Model: TObject): Boolean;
+begin
+  Result := Can(Ability, [Model]);
+end;
+
+function TUserMethods.Can(const Ability: string; Model: TClass): Boolean;
+begin
+  Result := Can(Ability, [Model]);
+end;
+
+function TUserMethods.Can(const Ability: string; const Args: array of TGateArg): Boolean;
+var
+  List: TGateArgs;
+  I: Integer;
+begin
+  List := nil;
+  SetLength(List, Length(Args));
+  for I := 0 to High(Args) do List[I] := Args[I];
+  Result := Gate.Evaluate(Self, Ability, List).Allowed;
+end;
+
+function TUserMethods.Cannot(const Ability: string): Boolean;
+begin
+  Result := not Can(Ability);
+end;
+
+function TUserMethods.Cannot(const Ability: string; Model: TObject): Boolean;
+begin
+  Result := not Can(Ability, Model);
+end;
+
+function TUserMethods.Cannot(const Ability: string; Model: TClass): Boolean;
+begin
+  Result := not Can(Ability, Model);
+end;
+
+function TUserMethods.Cannot(const Ability: string; const Args: array of TGateArg): Boolean;
+begin
+  Result := not Can(Ability, Args);
+end;
+
+function TUserMethods.CanAny(const Abilities: array of string; const Args: array of TGateArg): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to High(Abilities) do
+    if Can(Abilities[I], Args) then Exit(True);
+  Result := False;
+end;
+
+function TUserMethods.CreateToken(const TokenName: string): TNewAccessToken;
+begin
+  Result := ApiTokens.CreateToken(Self, TokenName, ['*']);
+end;
+
+function TUserMethods.CreateToken(const TokenName: string; const Abilities: array of string; ExpiresAt: TDateTime): TNewAccessToken;
+begin
+  Result := ApiTokens.CreateToken(Self, TokenName, Abilities, ExpiresAt);
+end;
+
+function TUserMethods.Tokens: TTokenQuery;
+begin
+  Result := ApiTokens.Tokens(Self);
+end;
+
+function TUserMethods.CurrentAccessToken: TPersonalAccessToken;
+begin
+  Result := CurrentAccessTokenOf(Self);
+end;
+
+function TUserMethods.TokenCan(const Ability: string): Boolean;
+var
+  T: TPersonalAccessToken;
+begin
+  T := CurrentAccessTokenOf(Self);
+  Result := (T <> nil) and T.Can(Ability);
+end;
+
+function TUserMethods.TokenCant(const Ability: string): Boolean;
+begin
+  Result := not TokenCan(Ability);
+end;
+
+{ ---------- password confirmation ---------- }
+
+function ConfirmationKey: string;
+var
+  G: TGuard;
+  Key: string;
+begin
+  G := Auth.Guard;
+  if G.Guest then raise EAuthentication.Create;
+  Key := G.CredentialKey;
+  if Key = '' then
+    raise EAuth.Create('Password confirmation needs a guard with tokens (tokens or jwt); the current one is ' + G.Name);
+  Result := 'auth:confirmed:' + G.Name + ':' + Key;
+end;
+
+procedure TooMany(const Key: string);
+var
+  E: EHttp;
+begin
+  E := EHttp.Create(429, StatusMessage(429));
+  E.Headers := 'Retry-After: ' + IntToStr(RateLimiter.AvailableIn(Key));
+  raise E;
+end;
+
+function TAuthConfirmation.ConfirmPassword(const Password: string): Boolean;
+var
+  Key, Attempts: string;
+  U: TAuthenticatable;
+  P: TUserProvider;
+begin
+  Key := ConfirmationKey;
+  U := Self.User();
+  P := Self.ProviderOf(U);
+  Attempts := 'confirm-password:' + P.Name + ':' + P.GetAuthIdentifier(U);
+  if not RateLimiter.Attempt(Attempts, 5, 60) then TooMany(Attempts);
+  Result := P.ValidateCredentials(U, Password);
+  if not Result then Exit;
+  RateLimiter.Clear(Attempts);
+  Cache.Put(Key, UnixTimeUtc, ConfigInt('auth.password_timeout', 10800));
+end;
+
+function TAuthConfirmation.PasswordConfirmed(Seconds: Int64): Boolean;
+var
+  V: TCacheValue;
+begin
+  Result := Cache.TryGet(ConfirmationKey, V);
+  if Result and (Seconds > 0) then Result := UnixTimeUtc - V.AsInt < Seconds;
+end;
+
+{ ---------- TLoginRequest ---------- }
+
+function TLoginRequest.Username: string;
+begin
+  Result := 'email';
+end;
+
+function TLoginRequest.GuardName: string;
+begin
+  Result := '';
+end;
+
+function TLoginRequest.MaxAttempts: Integer;
+begin
+  Result := 5;
+end;
+
+function TLoginRequest.DecaySeconds: Integer;
+begin
+  Result := 60;
+end;
+
+function TLoginRequest.Rules: TStringArray;
+begin
+  Result := [Username, 'required|string|max:255', 'password', 'required|string|max:1024',
+    { token name, for the controller }
+    'device_name', 'nullable|string|max:255'];
+end;
+
+{ lowercase and without accents; anything with no ASCII equivalent stays as is }
+function AccountText(const S: string): string;
+var
+  I, N: Integer;
+  One, Plain: string;
+begin
+  Result := '';
+  I := 1;
+  while I <= Length(S) do
+  begin
+    N := 1;
+    while (I + N <= Length(S)) and (Ord(S[I + N]) and $C0 = $80) do Inc(N);
+    One := Copy(S, I, N);
+    Plain := Fw.Support.Str.Ascii(One);
+    if Plain = '' then Plain := One;
+    Result := Result + Plain;
+    Inc(I, N);
+  end;
+  Result := Fw.Support.Str.Lower(Result);
+end;
+
+function TLoginRequest.Authenticate: TAuthenticatable;
+var
+  G: TGuard;
+  Account, Key, Secret: string;
+  U: TAuthenticatable;
+  Lookup: TCredentials;
+begin
+  G := Auth.Guard(GuardName);
+  if G.Provider = nil then raise EAuth.Create('Login without auth.providers.users in the config');
+  { To the database, "JOSE" and "jose" with an accent are the same account, and each variation would get new attempts:
+    they count together. Others that only the database treats as equal (full-width letters, invisible characters) are not
+    covered. The count never depends on whether the account exists: if it did, the lockout would reveal which ones do }
+  Account := AccountText(Str(Username));
+  Secret := Str('password');
+  Lookup := nil;
+  SetLength(Lookup, 1);
+  Lookup[0].Name := Username;
+  Lookup[0].Value := Str(Username);
+  U := G.Provider.RetrieveByCredentials(Lookup);
+  if U <> nil then
+    if not G.Provider.HasAttribute(U, Username) then Account := 'id:' + G.Provider.GetAuthIdentifier(U)
+    { without the password, Attempt refuses while taking the same time }
+    else if AccountText(G.Provider.GetAttribute(U, Username).AsText) <> Account then Secret := '';
+  Key := 'login:' + G.Provider.Name + ':' + Account + '|' + Ip;
+  { counts before checking: simultaneous attempts do not exceed the limit }
+  if not RateLimiter.Attempt(Key, MaxAttempts, DecaySeconds) then
+  begin
+    Auth.Fire(aeLockout, U, G.Name);
+    raise EValidation.WithMessages([Username, StringReplace(
+      Trans('auth.throttle'),
+      ':seconds', IntToStr(RateLimiter.AvailableIn(Key)), [])]);
+  end;
+  if not G.Attempt([Username, Str(Username), 'password', Secret]) then
+    raise EValidation.WithMessages([Username, Trans('auth.failed')]);
+  RateLimiter.Clear(Key);
+  Result := G.User();
+end;
+
+{ ---------- middleware ---------- }
+
+{ a typo in the guard name shows up at boot, not on the first request }
+procedure CheckGuards(const Params: TStringArray);
+var
+  S: string;
+begin
+  for S in Params do Auth.Guard(S);
+end;
+
+class function TAuthenticate.Enabled(const Params: TStringArray): Boolean;
+begin
+  CheckGuards(Params);
+  Result := True;
+end;
+
+class function TAuthenticate.Before(Request: TRequest; const Params: TStringArray): TResponse;
+var
+  I: Integer;
+  G: TGuard;
+begin
+  Result := nil;
+  if Params = nil then
+  begin
+    if Auth.Guard.Check then Exit;
+  end
+  else
+    for I := 0 to High(Params) do
+    begin
+      G := Auth.Guard(Params[I]);
+      if G.Check then
+      begin
+        Auth.ShouldUse(G);
+        Exit;
+      end;
+    end;
+  raise EAuthentication.Create;
+end;
+
+class function TRedirectIfAuthenticated.Enabled(const Params: TStringArray): Boolean;
+begin
+  CheckGuards(Params);
+  Result := True;
+end;
+
+class function TRedirectIfAuthenticated.Before(Request: TRequest; const Params: TStringArray): TResponse;
+var
+  I: Integer;
+  Inside: Boolean;
+begin
+  Inside := (Params = nil) and Auth.Guard.Check;
+  for I := 0 to High(Params) do Inside := Inside or Auth.Guard(Params[I]).Check;
+  if Inside then Abort(403, Trans('auth.already'));
+  Result := nil;
+end;
+
+class function TAuthenticateWithBasicAuth.Before(Request: TRequest; const Params: TStringArray): TResponse;
+var
+  G: TGuard;
+  Field: string;
+begin
+  Field := 'email';
+  if Length(Params) > 1 then Field := Params[1];
+  if Params = nil then G := Auth.Guard else G := Auth.Guard(Params[0]);
+  G.Basic(Field);
+  Auth.ShouldUse(G);
+  Result := nil;
+end;
+
+class function TRequirePassword.Before(Request: TRequest; const Params: TStringArray): TResponse;
+var
+  Seconds: Int64;
+begin
+  Seconds := 0;
+  if Params <> nil then Seconds := StrToInt64(Params[0]);
+  if not Auth.PasswordConfirmed(Seconds) then
+    Abort(423, Trans('auth.confirm'));
+  Result := nil;
+end;
+
+{ current_password rule }
+function VerifyCurrentPassword(const APassword, AGuard: string): Boolean;
+var
+  G: TGuard;
+  U: TAuthenticatable;
+begin
+  G := Auth.Guard(AGuard);
+  U := G.User();
+  Result := (U <> nil) and Auth.ProviderOf(U).ValidateCredentials(U, APassword);
+end;
+
+{ bcrypt rule: the algorithm ignores anything past 72 bytes and does not accept the zero byte }
+function BcryptRule(const Attribute: string; Value: TJson; const Params: TStringArray): Boolean;
+begin
+  Result := (Value <> nil) and (Value.Kind = jkString) and (Length(Value.Text) <= 72) and (Pos(#0, Value.Text) = 0);
+end;
+
+{ ---------- boot ---------- }
+
+type
+  TAuthServiceProvider = class(TServiceProvider)
+  public
+    procedure Register; override;
+    procedure Boot; override;
+  end;
+
+procedure PrepareAuth;
+begin
+  Auth.Prepare;
+end;
+
+procedure TAuthServiceProvider.Register;
+var
+  M: TMiddlewareConfig;
+begin
+  M := Middlewares;
+  M.Alias('auth', TAuthenticate);
+  M.Alias('guest', TRedirectIfAuthenticated);
+  M.Alias('auth.basic', TAuthenticateWithBasicAuth);
+  M.Alias('password.confirm', TRequirePassword);
+  M.Alias('can', TAuthorizeMiddleware);
+  M.Alias('abilities', TCheckAbilities);
+  M.Alias('ability', TCheckForAnyAbility);
+  { who it is, then the models, then whether it is allowed: a guest does not find out which ids exist }
+  M.PrependToPriorityList(TSubstituteBindings, TAuthenticateWithBasicAuth);
+  M.PrependToPriorityList(TSubstituteBindings, TAuthenticate);
+  M.AppendToPriorityList(TAuthorizeMiddleware);
+  CurrentPasswordVerifier := @VerifyCurrentPassword;
+  ApiTokens.Configure;
+  Clermont.Add(TPruneExpiredCommand);
+  { after the app's providers, which may register drivers }
+  App.Booted(@PrepareAuth);
+end;
+
+procedure TAuthServiceProvider.Boot;
+begin
+  ApiTokens.Configure;
+end;
+
+initialization
+  Validator.Extend('bcrypt', @BcryptRule);
+  App.Provider(TAuthServiceProvider);
+
+end.

@@ -1,0 +1,22 @@
+{
+ "en":{"home":"Clermont, REST APIs in Pascal","title":"Clermont","skip":"Skip to content","menu":"Menu","chapters":"Chapters","search":"Search the docs","placeholder":"What are you looking for?","close":"Close search","language":"Language","copy":"Copy code","copied":"Copied","toc":"On this page","prev":"Previous","next":"Next","edit":"Suggest a change to this page","link":"Link to this section","in":"in","move":"move","open":"open","shut":"close",
+  "none":"Nothing found for “%s”. Try a single word, such as route, queue or token.","offline":"The search index did not load. Check your connection and open the search again.","edge":"The edges are always 1.",
+  "meta":"Documentation for Clermont, a Free Pascal framework for REST APIs that compiles to one native executable.",
+  "h1":"REST APIs in Pascal, compiled to one native executable","lead":"Clermont gives you routes, models, validation, login and queues, with an HTTP server built in. The compiler checks the rest.",
+  "start":"Get started","crud":"Build a CRUD","figure":"Pascal's triangle. Light only the odd numbers and a mountain appears. Pick any number to see where it comes from.",
+  "demo":"You write little, and the compiler reads all of it","demolead":"Every column is a typed property and every route points to a real method. A wrong name stops the build, not your customer.",
+  "tabs":["Route","Validation","Model","Queue"],
+  "steps":"From nothing to a running API","stepslead":"You need Free Pascal 3.2.2, mORMot 2 and MySQL 8. The installation page shows how to get them.",
+  "step":[["Create the project","A full project, with its own key and migrations."],["Generate the pieces","Model, migration, controller and form requests."],["Serve it","It rebuilds and restarts each time you save."]],
+  "map":"Everything in the docs","maplead":"Short chapters, with examples that were compiled and run.","license":"MIT License","footer":"Named after Clermont, the French city where Blaise Pascal was born in 1623."},
+ "pt-BR":{"home":"Clermont, APIs REST em Pascal","title":"Clermont","skip":"Ir para o conteúdo","menu":"Menu","chapters":"Capítulos","search":"Buscar na documentação","placeholder":"O que você procura?","close":"Fechar busca","language":"Idioma","copy":"Copiar código","copied":"Copiado","toc":"Nesta página","prev":"Anterior","next":"Próximo","edit":"Sugerir uma mudança nesta página","link":"Link para esta seção","in":"em","move":"mover","open":"abrir","shut":"fechar",
+  "none":"Nada encontrado para “%s”. Tente uma palavra só, como rota, fila ou token.","offline":"O índice da busca não carregou. Confira sua conexão e abra a busca de novo.","edge":"As bordas são sempre 1.",
+  "meta":"Documentação do Clermont, um framework em Free Pascal para APIs REST que vira um único executável nativo.",
+  "h1":"APIs REST em Pascal, compiladas num só executável nativo","lead":"O Clermont já traz rotas, models, validação, login e filas, com o servidor HTTP embutido. O resto, o compilador confere.",
+  "start":"Começar","crud":"Fazer um CRUD","figure":"O triângulo de Pascal. Acenda só os números ímpares e aparece uma montanha. Escolha um número para ver de onde ele vem.",
+  "demo":"Você escreve pouco, e o compilador lê tudo","demolead":"Cada coluna é uma propriedade com tipo e cada rota aponta para um método de verdade. Um nome errado para a compilação, não o seu cliente.",
+  "tabs":["Rota","Validação","Model","Fila"],
+  "steps":"Do zero a uma API no ar","stepslead":"Você precisa do Free Pascal 3.2.2, do mORMot 2 e do MySQL 8. A página de instalação mostra como conseguir.",
+  "step":[["Crie o projeto","Um projeto completo, com chave e migrações próprias."],["Gere as peças","Model, migração, controller e form requests."],["Coloque no ar","Ele recompila e reinicia a cada arquivo salvo."]],
+  "map":"Tudo o que há na documentação","maplead":"Capítulos curtos, com exemplos compilados e executados.","license":"Licença MIT","footer":"O nome vem de Clermont, a cidade francesa onde Blaise Pascal nasceu em 1623."}
+}

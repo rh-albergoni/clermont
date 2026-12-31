@@ -1,0 +1,24 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Http;
+
+type
+  { Register an alias in bootstrap/app.pas: Middleware.Alias('alias', {{ class }}); }
+  {{ class }} = class(TMiddleware)
+  public
+    function Handle(Request: TRequest; Next: TNext): TResponse; override;
+  end;
+
+implementation
+
+function {{ class }}.Handle(Request: TRequest; Next: TNext): TResponse;
+begin
+  Result := Next(Request);
+end;
+
+end.

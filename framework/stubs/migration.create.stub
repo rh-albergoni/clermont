@@ -1,0 +1,36 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Migration;
+
+type
+  {{ class }} = class(TMigration)
+  public
+    procedure Up; override;
+    procedure Down; override;
+  end;
+
+implementation
+
+procedure {{ class }}.Up;
+var
+  T: TBlueprint;
+begin
+  T := Schema.Create('{{ table }}');
+  T.Id;
+  T.Timestamps;
+end;
+
+procedure {{ class }}.Down;
+begin
+  Schema.DropIfExists('{{ table }}');
+end;
+
+initialization
+  RegisterMigration('{{ name }}', {{ class }});
+
+end.

@@ -1,0 +1,27 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Json, Fw.Resources, {{ model }};
+
+type
+  { One: {{ class }}.Make({{ model }})   Several: {{ class }}.Collection({{ modelClass }}.Paginate) }
+  {{ class }} = class(TResource<{{ modelClass }}>)
+  protected
+    function ToArray: TJson; override;
+  end;
+
+implementation
+
+function {{ class }}.ToArray: TJson;
+begin
+  Result := Obj([
+    'id', Model.Id,
+    'created_at', Model.CreatedAt
+  ]);
+end;
+
+end.

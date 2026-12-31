@@ -1,0 +1,12 @@
+{
+  "insufficient_stock": "Not enough stock of :product. Available: :available.",
+  "invalid_status": "The order is :status and does not accept this operation.",
+  "only_admin_deletes_customer": "Only an administrator can delete customers.",
+  "no_photo": "This product has no picture.",
+  "status": {
+    "pending": "awaiting payment",
+    "paid": "paid",
+    "sent": "shipped",
+    "canceled": "canceled"
+  }
+}

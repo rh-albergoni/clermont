@@ -1,0 +1,23 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Factory, {{ modelUnit }};
+
+type
+  {{ class }} = class(TFactory<{{ model }}>)
+  public
+    procedure Definition(Model: {{ model }}); override;
+  end;
+
+implementation
+
+procedure {{ class }}.Definition(Model: {{ model }});
+begin
+  { Model.Name := Faker.Name; }
+end;
+
+end.

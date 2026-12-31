@@ -1,0 +1,41 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Migration;
+
+type
+  {{ class }} = class(TMigration)
+  public
+    procedure Up; override;
+    procedure Down; override;
+  end;
+
+implementation
+
+procedure {{ class }}.Up;
+var
+  T: TBlueprint;
+begin
+  T := Schema.Create('users');
+  T.Id;
+  T.Str('name');
+  T.Str('email').Unique;
+  T.Timestamp('email_verified_at').Nullable;
+  T.Str('password');
+  T.RememberToken;
+  T.Timestamps;
+end;
+
+procedure {{ class }}.Down;
+begin
+  Schema.DropIfExists('users');
+end;
+
+initialization
+  RegisterMigration('{{ name }}', {{ class }});
+
+end.

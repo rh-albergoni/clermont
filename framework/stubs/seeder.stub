@@ -1,0 +1,26 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Seeder;
+
+type
+  {{ class }} = class(TSeeder)
+  public
+    procedure Run; override;
+  end;
+
+implementation
+
+procedure {{ class }}.Run;
+begin
+  { ... }
+end;
+
+initialization
+  RegisterSeeder({{ class }});
+
+end.

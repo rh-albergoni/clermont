@@ -1,0 +1,26 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Testing;
+
+type
+  {{ class }} = class(TTestCase)
+  published
+    procedure TestExample;
+  end;
+
+implementation
+
+procedure {{ class }}.TestExample;
+begin
+  AssertTrue(True);
+end;
+
+initialization
+  RegisterTest({{ class }});
+
+end.

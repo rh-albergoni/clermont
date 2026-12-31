@@ -1,0 +1,50 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Http, Fw.Json, Fw.Routing, {{ model }}{{ requestUnits }};
+
+type
+  { Route.ApiResource('resource', {{ class }}); only the methods declared here become routes }
+  {{ class }} = class(TApiController<{{ modelClass }}, {{ storeClass }}, {{ updateClass }}>)
+  public
+    function Index(Request: TRequest): TObject; override;
+    function Store(Request: {{ storeClass }}): TObject; override;
+    function Show({{ model }}: {{ modelClass }}): TObject; override;
+    function Update(Request: {{ updateClass }}; {{ model }}: {{ modelClass }}): TObject; override;
+    function Delete({{ model }}: {{ modelClass }}): TObject; override;
+  end;
+
+implementation
+
+function {{ class }}.Index(Request: TRequest): TObject;
+begin
+  Result := {{ modelClass }}.Paginate;
+end;
+
+function {{ class }}.Store(Request: {{ storeClass }}): TObject;
+begin
+  Result := {{ modelClass }}.New({{ data }}); { 201 }
+end;
+
+function {{ class }}.Show({{ model }}: {{ modelClass }}): TObject;
+begin
+  Result := {{ model }};
+end;
+
+function {{ class }}.Update(Request: {{ updateClass }}; {{ model }}: {{ modelClass }}): TObject;
+begin
+  {{ model }}.Update({{ data }});
+  Result := {{ model }};
+end;
+
+function {{ class }}.Delete({{ model }}: {{ modelClass }}): TObject;
+begin
+  {{ model }}.Delete;
+  Result := nil; { 204 }
+end;
+
+end.

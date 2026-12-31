@@ -1,0 +1,34 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Orm, {{ model }};
+
+type
+  { one object for all threads: do not keep state here }
+  {{ class }} = class(TObserver<{{ modelClass }}>)
+  public
+    { there are also Creating, Updating, Saving, Saved, Deleting, Restored... }
+    procedure Created(Model: {{ modelClass }}); override;
+    procedure Updated(Model: {{ modelClass }}); override;
+    procedure Deleted(Model: {{ modelClass }}); override;
+  end;
+
+implementation
+
+procedure {{ class }}.Created(Model: {{ modelClass }});
+begin
+end;
+
+procedure {{ class }}.Updated(Model: {{ modelClass }});
+begin
+end;
+
+procedure {{ class }}.Deleted(Model: {{ modelClass }});
+begin
+end;
+
+end.

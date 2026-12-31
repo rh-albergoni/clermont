@@ -1,0 +1,40 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Console;
+
+type
+  {{ class }} = class(TCommand)
+  public
+    function Signature: string; override;
+    function Description: string; override;
+    function Handle: Integer; override;
+  end;
+
+implementation
+
+// arguments and options: '{{ command }} {user} {--queue=default : Description}'
+function {{ class }}.Signature: string;
+begin
+  Result := '{{ command }}';
+end;
+
+function {{ class }}.Description: string;
+begin
+  Result := 'Describe the command';
+end;
+
+function {{ class }}.Handle: Integer;
+begin
+  Info('Done.');
+  Result := 0;
+end;
+
+initialization
+  Clermont.Add({{ class }});
+
+end.

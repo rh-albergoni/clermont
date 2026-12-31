@@ -1,0 +1,25 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Events, {{ eventUnit }};
+
+type
+  {{ class }} = class(TListener<{{ event }}>)
+  public
+    procedure Handle(Event: {{ event }}); override;
+  end;
+
+implementation
+
+procedure {{ class }}.Handle(Event: {{ event }});
+begin
+end;
+
+initialization
+  RegisterListener([{{ class }}]);
+
+end.

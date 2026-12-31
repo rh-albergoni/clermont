@@ -1,0 +1,29 @@
+unit {{ unit }};
+
+{$mode delphi}{$H+}
+
+interface
+
+uses
+  Fw.Testing, TestCase;
+
+type
+  {{ class }} = class(TTestCase)
+  public
+    { each test runs in a transaction, rolled back at the end }
+    { function Traits: TTestTraits; override;   Result := [RefreshDatabase]; }
+  published
+    procedure TestRespondsOk;
+  end;
+
+implementation
+
+procedure {{ class }}.TestRespondsOk;
+begin
+  GetJson('/up').AssertOk;
+end;
+
+initialization
+  RegisterTest({{ class }});
+
+end.
