@@ -16,7 +16,7 @@ type
     FName, FEmail, FDocument, FPhone, FCity, FUf: string;
     FCreatedAt, FUpdatedAt, FDeletedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
@@ -32,10 +32,10 @@ type
 
 implementation
 
-class procedure TCustomer.Configure(M: TModelInfo);
+class procedure TCustomer.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['name', 'email', 'document', 'phone', 'city', 'uf']);
-  M.SoftDeletes;
+  Model.Fillable(['name', 'email', 'document', 'phone', 'city', 'uf']);
+  Model.SoftDeletes;
 end;
 
 initialization

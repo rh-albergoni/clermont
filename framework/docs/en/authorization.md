@@ -52,11 +52,11 @@ You can check a permission from the user, the controller, the route or a validat
 
 | To | Use |
 | --- | --- |
-| Ask about the user | `User.Can('update', P)`, `Cannot`, `CanAny` |
+| Ask about the user | `User.Can('update', Order)`, `Cannot`, `CanAny` |
 | Check an ability without an object | `User.Can('create', TOrder)` |
-| Check an ability with arguments | `Gate.Allows('move', [P, 3])`. In the method, `Args[1].Int` |
+| Check an ability with arguments | `Gate.Allows('move', [Order, 3])`. In the method, `Args[1].Int` |
 | Ask in other ways | `Gate.Authorize`, `Denies`, `Any`, `None`, `Check`, `Inspect`, `ForUser` |
-| Require it in the controller | `Authorize('update', P)` |
+| Require it in the controller | `Authorize('update', Order)` |
 | Require it on the route | `.Middleware('can:update,order')` or `.Can('update', 'order')`. Without an object, `.Can('create', TOrder)` |
 | Require it for every action | `Route.ApiResource('orders', TOrderController).AuthorizeResource(TOrder)` |
 | Define an ability | `Gate.Define<TUser>('view-report', ViewReport)`, `Gate.Define<TUser, TOrder>('edit', CanEdit)` |

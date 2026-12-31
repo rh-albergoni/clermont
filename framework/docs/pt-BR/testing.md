@@ -89,7 +89,7 @@ Tudo o que um teste muda volta ao que era:
 | Conferir o JSON | `AssertJson(['paid', True])`: contém estes valores, com o tipo certo (`1` não é `'1'`) |
 | Conferir com um método | `AssertJson(OneCustomer)`, um método do teste |
 | Conferir a estrutura | `AssertJsonStructure(['data.*.{id,name}'])` |
-| Ler um valor da resposta | `AssertEquals(1, R.Json('data.id'))`, `R.JsonInt('data.id')`, `R.JsonStr(...)` |
+| Ler um valor da resposta | `AssertEquals(1, Response.Json('data.id'))`, `Response.JsonInt('data.id')`, `Response.JsonStr(...)` |
 | Ver a resposta | `Dump`, `DD`, `DumpHeaders`, `DDHeaders` |
 | Conferir o banco | `AssertDatabaseHas(TCustomer, [...])`, ou o nome da tabela |
 | Mexer no relógio | `Travel(5).Days`, `TravelTo`, `TravelBack`, `FreezeTime`, `FreezeSecond` (para `Carbon`, não para `Now`) |

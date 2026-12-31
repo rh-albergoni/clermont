@@ -96,7 +96,7 @@ type
     function Geography(const Name: string; const Subtype: string = ''; Srid: TInt = 4326): TColumnDef;
     { remember_token }
     function RememberToken: TColumnDef;
-    { type written by hand: T.RawColumn('v', 'varchar(10) binary') }
+    { type written by hand: Table.RawColumn('v', 'varchar(10) binary') }
     function RawColumn(const Name, Definition: string): TColumnDef;
 
     { name_type, name_id and the index on both }

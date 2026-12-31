@@ -48,13 +48,13 @@ Fora de um form request, crie o validador e peça o que precisar:
 | Para | Escreva |
 |---|---|
 | Criar o validador | `Validator.Make(Data, Rules, Messages, Attributes)` |
-| Validar e obter os dados | `V.Fails`, `V.Passes`, `V.Validate`, `V.Validated` |
-| Ler os erros | `V.Errors.First('email')`, `Get`, `Has`, `All`, `Count`, `ToJson` (as buscas aceitam `items.*`) |
-| Filtrar os dados validados | `V.Safe.Only([...])`, `V.Safe.AllExcept([...])`, `V.Safe.Merge(['owner_id', 7])` |
-| Fazer uma conferência extra | `V.After(Method)`, e dentro do método `V.Errors.Add('field', 'text')` |
-| Tornar uma regra condicional | `V.Sometimes('x', 'required', Method)` ou um `Boolean` |
-| Parar no primeiro erro | `V.StopOnFirstFailure` |
-| Recusar campos desconhecidos | `V.FailOnUnknownFields` |
+| Validar e obter os dados | `Validation.Fails`, `Validation.Passes`, `Validation.Validate`, `Validation.Validated` |
+| Ler os erros | `Validation.Errors.First('email')`, `Get`, `Has`, `All`, `Count`, `ToJson` (as buscas aceitam `items.*`) |
+| Filtrar os dados validados | `Validation.Safe.Only([...])`, `Validation.Safe.AllExcept([...])`, `Validation.Safe.Merge(['owner_id', 7])` |
+| Fazer uma conferência extra | `Validation.After(Method)`, e dentro do método `Validation.Errors.Add('field', 'text')` |
+| Tornar uma regra condicional | `Validation.Sometimes('x', 'required', Method)` ou um `Boolean` |
+| Parar no primeiro erro | `Validation.StopOnFirstFailure` |
+| Recusar campos desconhecidos | `Validation.FailOnUnknownFields` |
 | Lançar um erro seu | `raise EValidation.WithMessages(['email', 'Already registered'])` |
 
 ## Regras próprias
@@ -89,7 +89,7 @@ O validador procura a mensagem nesta ordem:
 Você pode usar estes marcadores: `:attribute :min :max :size :value :values :other :date :format :input :index :position :ordinal-position`.
 `:Attribute` e `:ATTRIBUTE` mudam as maiúsculas.
 
-`V.MessagesFrom` e `V.AttributesFrom` recebem funções que só são chamadas quando há erro.
+`Validation.MessagesFrom` e `Validation.AttributesFrom` recebem funções que só são chamadas quando há erro.
 
 ## Expressões regulares
 

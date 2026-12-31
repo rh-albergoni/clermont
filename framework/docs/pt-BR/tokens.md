@@ -9,7 +9,7 @@ Os tokens têm o formato `id|secret` (sha256, crc32b) e ficam na tabela `persona
 | Para | Use |
 | --- | --- |
 | Criar um token | `User.CreateToken('mobile', ['orders:read']).PlainTextToken` |
-| Definir a validade | `User.CreateToken(N, A, AppNow() + 7)` |
+| Definir a validade | `User.CreateToken(Name, Abilities, AppNow() + 7)` |
 | Revogar tokens | `User.Tokens.Delete`, `User.Tokens.Where('id', Id).Delete` |
 | Revogar o token atual | `Request.User.CurrentAccessToken.Delete` |
 | Conferir uma permissão | `User.TokenCan('x')`, `User.TokenCant('x')` |

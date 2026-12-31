@@ -111,15 +111,15 @@ type
   end;
   TSmsChannel = class(TNotificationChannel)
   public
-    procedure Send(Notifiable: TObject; N: TNotification); override;
+    procedure Send(Notifiable: TObject; Message: TNotification); override;
   end;
 
 var
   Journal: string;
 
-procedure Note(const S: string);
+procedure Note(const Text: string);
 begin
-  Journal := Journal + S + ' ';
+  Journal := Journal + Text + ' ';
 end;
 
 function TOrder.GetRouteKey: string;
@@ -129,12 +129,12 @@ end;
 
 class function TOrder.ResolveSoftDeletableRouteBinding(const Value, Field: string): TBindable;
 var
-  P: TOrder;
+  Order: TOrder;
 begin
-  P := TOrder(Self.Create);
-  P.Id := StrToInt(Value);
-  P.Total := 100;
-  Result := P;
+  Order := TOrder(Self.Create);
+  Order.Id := StrToInt(Value);
+  Order.Total := 100;
+  Result := Order;
 end;
 
 procedure TInvoiceService.Send(Order: TOrder);
@@ -260,11 +260,11 @@ begin
   Result := Obj(['number', Number]);
 end;
 
-procedure TSmsChannel.Send(Notifiable: TObject; N: TNotification);
+procedure TSmsChannel.Send(Notifiable: TObject; Message: TNotification);
 var
   Phone: string;
 begin
-  Phone := Notification.RouteFor(Notifiable, 'sms', N);
+  Phone := Notification.RouteFor(Notifiable, 'sms', Message);
   Note('sms:' + Phone);
 end;
 
@@ -283,7 +283,7 @@ begin
   Note(E.Message);
 end;
 
-function UserRoute(Notifiable: TObject; const Channel: string; N: TNotification): string;
+function UserRoute(Notifiable: TObject; const Channel: string; Message: TNotification): string;
 begin
   if Channel = 'sms' then Result := '1999' else Result := TUser(Notifiable).Email;
 end;

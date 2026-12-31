@@ -17,7 +17,7 @@ type
     FProducts: TModelCollection;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
@@ -33,10 +33,10 @@ implementation
 uses
   Product;
 
-class procedure TCategory.Configure(M: TModelInfo);
+class procedure TCategory.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['name', 'slug']);
-  M.BelongsToMany('Products', TProduct);
+  Model.Fillable(['name', 'slug']);
+  Model.BelongsToMany('Products', TProduct);
 end;
 
 initialization

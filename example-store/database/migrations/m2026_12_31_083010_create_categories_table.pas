@@ -18,13 +18,13 @@ implementation
 
 procedure TCreateCategoriesTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('categories');
-  T.Id;
-  T.Str('name', 60).Unique;
-  T.Str('slug', 70).Unique;
-  T.Timestamps;
+  Table := Schema.Create('categories');
+  Table.Id;
+  Table.Str('name', 60).Unique;
+  Table.Str('slug', 70).Unique;
+  Table.Timestamps;
 end;
 
 procedure TCreateCategoriesTable.Down;

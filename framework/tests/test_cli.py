@@ -90,10 +90,10 @@ if "DB_DATABASE" in database:   # test database: its tables are deleted
     r = art("make:model", "Store", "--api"); ok("make:model --api", r[0] == 0 and "TApiController<TStore, TRequest, TRequest>" in read("app/Http/Controllers/StoreController.pas"), r)
     r = art("make:resource", "ProductResource"); ok("make:resource", r[0] == 0, r)
     m = [x for x in os.listdir(f"{dir_}/database/migrations") if "create_products_table" in x][0]
-    swap(f"database/migrations/{m}", "T.Id;", "T.Id;\n  T.Str('name', 80).Unique;\n  T.Decimal('price', 10, 2);")
+    swap(f"database/migrations/{m}", "Table.Id;", "Table.Id;\n  Table.Str('name', 80).Unique;\n  Table.Decimal('price', 10, 2);")
     swap("app/Models/Product.pas", "    FId: Int64;", "    FId: Int64;\n    FName: string;\n    FPrice: Currency;")
     swap("app/Models/Product.pas", "write FId;", "write FId;\n    property Name: string read FName write FName;\n    property Price: Currency read FPrice write FPrice;")
-    swap("app/Models/Product.pas", "M.Fillable([]);", "M.Fillable(['name', 'price']);")
+    swap("app/Models/Product.pas", "Model.Fillable([]);", "Model.Fillable(['name', 'price']);")
     swap("app/Http/Resources/ProductResource.pas", "'id', Model.Id,", "'id', Model.Id, 'name', Model.Name, 'price', Model.Price,")
     for x in ("Store", "Update"): swap(f"app/Http/Requests/{x}ProductRequest.pas", "'my_field', 'required|string|max:255'", ("'name', 'required|string|max:80|unique:products,name', 'price', 'required|numeric|min:0'" if x == "Store" else "'price', 'numeric|min:0'"))
     swap("app/Http/Controllers/ProductController.pas", "UpdateProductRequest;", "UpdateProductRequest, ProductResource;")

@@ -48,13 +48,13 @@ Outside a form request, create the validator and ask it what you need:
 | To | Write |
 |---|---|
 | Create the validator | `Validator.Make(Data, Rules, Messages, Attributes)` |
-| Validate and get the data | `V.Fails`, `V.Passes`, `V.Validate`, `V.Validated` |
-| Read the errors | `V.Errors.First('email')`, `Get`, `Has`, `All`, `Count`, `ToJson` (lookups accept `items.*`) |
-| Filter the validated data | `V.Safe.Only([...])`, `V.Safe.AllExcept([...])`, `V.Safe.Merge(['owner_id', 7])` |
-| Add an extra check | `V.After(Method)`, and inside the method `V.Errors.Add('field', 'text')` |
-| Make a rule conditional | `V.Sometimes('x', 'required', Method)` or a `Boolean` |
-| Stop at the first error | `V.StopOnFirstFailure` |
-| Reject unknown fields | `V.FailOnUnknownFields` |
+| Validate and get the data | `Validation.Fails`, `Validation.Passes`, `Validation.Validate`, `Validation.Validated` |
+| Read the errors | `Validation.Errors.First('email')`, `Get`, `Has`, `All`, `Count`, `ToJson` (lookups accept `items.*`) |
+| Filter the validated data | `Validation.Safe.Only([...])`, `Validation.Safe.AllExcept([...])`, `Validation.Safe.Merge(['owner_id', 7])` |
+| Add an extra check | `Validation.After(Method)`, and inside the method `Validation.Errors.Add('field', 'text')` |
+| Make a rule conditional | `Validation.Sometimes('x', 'required', Method)` or a `Boolean` |
+| Stop at the first error | `Validation.StopOnFirstFailure` |
+| Reject unknown fields | `Validation.FailOnUnknownFields` |
 | Raise your own error | `raise EValidation.WithMessages(['email', 'Already registered'])` |
 
 ## Custom rules
@@ -89,7 +89,7 @@ The validator looks for a message in this order:
 You can use these placeholders: `:attribute :min :max :size :value :values :other :date :format :input :index :position :ordinal-position`.
 `:Attribute` and `:ATTRIBUTE` change the case.
 
-`V.MessagesFrom` and `V.AttributesFrom` take functions that are called only when there is an error.
+`Validation.MessagesFrom` and `Validation.AttributesFrom` take functions that are called only when there is an error.
 
 ## Regular expressions
 

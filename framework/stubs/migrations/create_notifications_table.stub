@@ -18,15 +18,15 @@ implementation
 
 procedure {{ class }}.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('notifications');
-  T.Uuid('id').Primary;
-  T.Str('type');
-  T.Morphs('notifiable');
-  T.Text('data');
-  T.Timestamp('read_at').Nullable;
-  T.Timestamps;
+  Table := Schema.Create('notifications');
+  Table.Uuid('id').Primary;
+  Table.Str('type');
+  Table.Morphs('notifiable');
+  Table.Text('data');
+  Table.Timestamp('read_at').Nullable;
+  Table.Timestamps;
 end;
 
 procedure {{ class }}.Down;

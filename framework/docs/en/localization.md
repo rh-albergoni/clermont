@@ -21,8 +21,8 @@ The last file uses the text itself as the key.
 ```pascal
 Lang.Load('lang');                                   { at boot }
 Lang.SetDefault('pt_BR', 'en');                      { at boot, optional }
-S := Trans('messages.hello', ['name', 'Anna']);      { Hi, Anna }
-S := TransChoice('messages.apples', 3);              { 3 apples }
+Text := Trans('messages.hello', ['name', 'Anna']);   { Hi, Anna }
+Text := TransChoice('messages.apples', 3);           { 3 apples }
 Lang.SetLocale(Lang.Preferred(AcceptLanguage));      { in a middleware, until the request ends }
 ```
 

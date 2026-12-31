@@ -18,15 +18,15 @@ implementation
 
 procedure TCreateOrderItemsTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('order_items');
-  T.Id;
-  T.ForeignId('order_id').Constrained.CascadeOnDelete;
-  T.ForeignId('product_id').Constrained;
-  T.UnsignedInteger('quantity');
-  T.Decimal('unit_price', 10, 2);   { the price on the day of the sale }
-  T.Timestamps;
+  Table := Schema.Create('order_items');
+  Table.Id;
+  Table.ForeignId('order_id').Constrained.CascadeOnDelete;
+  Table.ForeignId('product_id').Constrained;
+  Table.UnsignedInteger('quantity');
+  Table.Decimal('unit_price', 10, 2); { the price on the day of the sale }
+  Table.Timestamps;
 end;
 
 procedure TCreateOrderItemsTable.Down;

@@ -21,10 +21,10 @@ end;
 
 | To | Write |
 |---|---|
-| Route to a method | `C := Route.Controller<TC>; Route.Get('/x', C.Index)` |
+| Route to a method | `Orders := Route.Controller<TOrderController>; Route.Get('/orders', Orders.Index)` |
 | Use a single-action controller | `Route.Post('/x', TPayController)` (method `Invoke`) |
 | Route without a controller | a plain `function(Request: TRequest): TObject`: `Route.Get('/x', Ping)` |
-| Receive a form request and a model | `Route.Post<TSellRequest, TProduct>('/products/{product}/sell', C.Sell)` |
+| Receive a form request and a model | `Route.Post<TSellRequest, TProduct>('/products/{product}/sell', Sales.Sell)` |
 | Restrict a parameter | `.Where('id', '[0-9]+')`, `.WhereNumber('id')`, `.WhereIn(...)` |
 | Group routes | `Route.Prefix('a').Name('a.').Middleware([...]).Group(Routes)`, where `Routes` is a procedure |
 | Register a whole CRUD | `Route.ApiResource('photos', TX).Only([...])`, or `.Excluding([...])` to leave actions out |

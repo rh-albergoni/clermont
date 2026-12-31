@@ -168,7 +168,7 @@ begin
   Check(FileExists(F), 'MakeStockMigration');
   F := MakeMigration('create_customers_table');
   G := MakeMigration('add_nickname_to_customers_table');
-  Check((F < G) and (Pos('T.Id;', Load(F)) > 0) and (Pos('Schema.Table(''customers'')', Load(G)) > 0), 'make:migration: right order and stub');
+  Check((F < G) and (Pos('Table.Id;', Load(F)) > 0) and (Pos('Schema.Table(''customers'')', Load(G)) > 0), 'make:migration: right order and stub');
   Check(Pos('RegisterMigration(''' + Copy(ExtractFileName(F), 2, 17), Load(F)) > 0, 'The registered name comes without the m');
   MakeMigration('general_settings');
   try

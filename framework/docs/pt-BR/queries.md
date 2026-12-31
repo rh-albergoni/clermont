@@ -16,7 +16,7 @@ Os exemplos daqui são compilados em `tests/examples_database.pas`.
 Encadeie os métodos e termine com um que executa a consulta, como `Get` ou `Update`:
 
 ```pascal
-J := Db.Table('x_orders as p')
+Orders := Db.Table('x_orders as p')
   .Join('x_customers as c', 'c.id', 'p.customer_id')
   .Where('p.paid', True)
   .WhereGroup.Where('p.total', '>=', 100).OrWhereNull('c.deleted_at').EndGroup
@@ -27,12 +27,12 @@ J := Db.Table('x_orders as p')
   .OrderByDesc('sum').Limit(10)
   .Get;                                        { TJson: um array de objetos }
 
-N := Db.Table('x_orders').Where('paid', False).Update(['paid', True, 'total', Db.Raw('total + 1')]);
+Changed := Db.Table('x_orders').Where('paid', False).Update(['paid', True, 'total', Db.Raw('total + 1')]);
 Db.Table('x_roles').Upsert([['id', 1, 'name', 'admin'], ['id', 2, 'name', 'reader']], ['id'], ['name']);
 Db.Table('x_roles').Where('id', 2).Increment('uses_count', 5);
 
 for Line in Db.Table('x_orders').Lazy(500) do   { em lotes, e cada um libera o anterior }
-  Inc(N, Line.Get('id').AsInt);
+  Inc(Total, Line.Get('id').AsInt);
 ```
 
 Estes são os principais métodos:
@@ -49,7 +49,7 @@ Estes são os principais métodos:
 | Para | Escreva |
 | --- | --- |
 | Pôr parênteses no filtro | `.WhereGroup. ... .EndGroup` (também `OrWhereGroup`, `WhereNotGroup`) |
-| Filtrar conforme uma condição | `.When(X).Where(...)`, que vale para o próximo método. Para vários, `.When(X).WhereGroup. ... .EndGroup` |
+| Filtrar conforme uma condição | `.When(Condition).Where(...)`, que vale para o próximo método. Para vários, `.When(Condition).WhereGroup. ... .EndGroup` |
 | Fazer join com condições | `.Join('t', JoinOn('a.id', 't.a_id').Where('t.paid', True))` |
 | Usar uma subconsulta | `.WhereIn('id', Query)`, `.SelectSub(Query, 'x')` |
 | Usar um trecho de SQL | `Db.Raw('votes + 1')` |

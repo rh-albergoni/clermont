@@ -36,14 +36,14 @@ end;
 
 function TOrderController.Index(Request: TRequest): TObject;
 var
-  Q: TQuery<TOrder>;
+  Query: TQuery<TOrder>;
   User: TUser;
 begin
   User := Request.User<TUser>;
-  Q := TOrder.Include('customer').Latest('id');
-  if not User.Admin then Q.Where('user_id', User.Id);
-  if Request.Filled('status') then Q.Where('status', Request.Query('status'));
-  Result := TOrderResource.Collection(Q.Paginate.WithQueryString);
+  Query := TOrder.Include('customer').Latest('id');
+  if not User.Admin then Query.Where('user_id', User.Id);
+  if Request.Filled('status') then Query.Where('status', Request.Query('status'));
+  Result := TOrderResource.Collection(Query.Paginate.WithQueryString);
 end;
 
 function TOrderController.Store(Request: TStoreOrderRequest): TObject;

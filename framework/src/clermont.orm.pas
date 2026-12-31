@@ -3,7 +3,7 @@
     TCustomer = class;
     TCustomer = class(TModel<TCustomer>)
     protected
-      class procedure Configure(M: TModelInfo); override;
+      class procedure Configure(Model: TModelInfo); override;
     published
       property Id: Int64 read FId write FId;
       property Name: string read FName write FName;
@@ -99,7 +99,7 @@ type
   end;
 
   { Definition of a relation. The methods can be chained inside Configure:
-      M.BelongsToMany('Roles', TRole).WithPivot(['active']).WithTimestamps }
+      Model.BelongsToMany('Roles', TRole).WithPivot(['active']).WithTimestamps }
   TRelationDef = class
   private
     FOwner: TModelInfo;
@@ -249,7 +249,7 @@ type
     { property that receives WithCount/WithSum..., with no column in the table }
     procedure Aggregate(const Prop: string);
     { TNullable property (declare it in public, FPC does not publish records):
-        M.Nullable<TDateTime>('PaidAt', TOrder(nil).FPaidAt); }
+        Model.Nullable<TDateTime>('PaidAt', TOrder(nil).FPaidAt); }
     generic procedure Nullable<T>(const Prop: string; var Field: specialize TNullable<T>);
     procedure AddNullable(const Prop: string; T_: PTypeInfo; Size: Integer; Offset: Pointer);
     { relations whose updated_at follows this model }
@@ -815,7 +815,7 @@ type
     procedure DeleteMethod;
   protected
     { table, relations, fillable fields... Called once per class }
-    class procedure Configure(M: TModelInfo); virtual;
+    class procedure Configure(Model: TModelInfo); virtual;
     { ---- events: override the ones you need. In the "-ing" ones, CancelEvent aborts the operation ---- }
     procedure Retrieved; virtual;
     procedure Creating; virtual;
@@ -2028,7 +2028,7 @@ var
   I, J: Integer;
 begin
   if PtrUInt(Offset) > 1 shl 20 then
-    raise EModel.CreateFmt('Use M.Nullable<Type>(''%s'', %s(nil).F%s)', [Prop, Cls.ClassName, Prop]);
+    raise EModel.CreateFmt('Use Model.Nullable<Type>(''%s'', %s(nil).F%s)', [Prop, Cls.ClassName, Prop]);
   if PropOf(Prop) >= 0 then raise EModel.Create('Duplicate property: ' + Prop);
   P := System.Default(TModelProp);
   P.Name := Prop;
@@ -2351,7 +2351,7 @@ begin
       end;
     end;
     if (R.FKind <> rkMorphTo) and (R.FTarget = nil) then
-      R.Fail('declare the relation in Configure, for example M.HasMany(''' + R.FName + ''', TOther)');
+      R.Fail('declare the relation in Configure, for example Model.HasMany(''' + R.FName + ''', TOther)');
     if R.FKind = rkBelongsTo then K := PropOf(R.FForeignKey)
     else if R.FKind = rkMorphTo then K := PropOf(R.FMorphId)
     else K := -1;
@@ -2781,7 +2781,7 @@ begin
   inherited Destroy;
 end;
 
-class procedure TModelBase.Configure(M: TModelInfo);
+class procedure TModelBase.Configure(Model: TModelInfo);
 begin
 end;
 
@@ -3236,9 +3236,9 @@ begin
       if Force then
         raise EModel.CreateFmt('%s has no property %s', [ClassName, Name]);
       if not FInfo.FFillableSet and not FInfo.FUnguarded then
-        raise EMassAssignment.CreateFmt('Add %s to M.Fillable([...]) to allow mass assignment on %s', [Name, ClassName]);
+        raise EMassAssignment.CreateFmt('Add %s to Model.Fillable([...]) to allow mass assignment on %s', [Name, ClassName]);
       if NoSilentDiscard then
-        raise EMassAssignment.CreateFmt('Field %s is not in M.Fillable of %s', [Name, ClassName]);
+        raise EMassAssignment.CreateFmt('Field %s is not in Model.Fillable of %s', [Name, ClassName]);
     end
     else
       Assign(K, Pairs[I + 1]);

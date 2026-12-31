@@ -18,17 +18,17 @@ implementation
 
 procedure {{ class }}.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('personal_access_tokens');
-  T.Id;
-  T.Morphs('tokenable');
-  T.Text('name');
-  T.Str('token', 64).Unique;
-  T.Text('abilities').Nullable;
-  T.Timestamp('last_used_at').Nullable;
-  T.Timestamp('expires_at').Nullable.Index;
-  T.Timestamps;
+  Table := Schema.Create('personal_access_tokens');
+  Table.Id;
+  Table.Morphs('tokenable');
+  Table.Text('name');
+  Table.Str('token', 64).Unique;
+  Table.Text('abilities').Nullable;
+  Table.Timestamp('last_used_at').Nullable;
+  Table.Timestamp('expires_at').Nullable.Index;
+  Table.Timestamps;
 end;
 
 procedure {{ class }}.Down;

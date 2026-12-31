@@ -61,7 +61,7 @@ Result := TCustomerResource.Make(Customer).Additional(['version', 2]).Header('X-
 | Read a column | `Model.Name` |
 | Read a column that can be NULL | `Attr('name')`, which comes out as `null` (`Model.Name` would give `""`) |
 | Include a field only sometimes | `When`, `Unless`, `MergeWhen`, `WhenLoaded`, `WhenCounted`, `WhenAggregated`, `WhenPivotLoaded`, `WhenHas`, `WhenNotNull` |
-| Compute a value only when the condition holds | `WhenDo(X, Method)`, `WhenLoadedDo('p', Method)` |
+| Compute a value only when the condition holds | `WhenDo(Condition, Method)`, `WhenLoadedDo('p', Method)` |
 | Add data at the top level | `function WithData: TJson; override` |
 | Change the page's links and meta | override `PaginationInformation` |
 | Write your own collection | inherit from `TResourceCollection` and set `Collects` |

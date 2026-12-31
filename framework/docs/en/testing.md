@@ -89,7 +89,7 @@ Everything a test changes goes back to how it was:
 | Check the JSON | `AssertJson(['paid', True])`: contains these values, with the right type (`1` isn't `'1'`) |
 | Check with a method | `AssertJson(OneCustomer)`, a method of the test |
 | Check the structure | `AssertJsonStructure(['data.*.{id,name}'])` |
-| Read a value from the response | `AssertEquals(1, R.Json('data.id'))`, `R.JsonInt('data.id')`, `R.JsonStr(...)` |
+| Read a value from the response | `AssertEquals(1, Response.Json('data.id'))`, `Response.JsonInt('data.id')`, `Response.JsonStr(...)` |
 | See the response | `Dump`, `DD`, `DumpHeaders`, `DDHeaders` |
 | Check the database | `AssertDatabaseHas(TCustomer, [...])`, or the table name |
 | Move the clock | `Travel(5).Days`, `TravelTo`, `TravelBack`, `FreezeTime`, `FreezeSecond` (for `Carbon`, not for `Now`) |

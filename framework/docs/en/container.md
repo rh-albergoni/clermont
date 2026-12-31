@@ -10,7 +10,7 @@ Tell the container what to build and how long it lives:
 App.Bind(IPayment, TPixPayment);           { a new one each time }
 App.Scoped(TCart);                         { one per request, job or command }
 App.Singleton(TQuote);                     { one for the whole app, must be thread-safe }
-P := App.Make<IPayment>;
+Payment := App.Make<IPayment>;
 ```
 
 Registering again replaces the dependency on the spot, which is handy in tests.

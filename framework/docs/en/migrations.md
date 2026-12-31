@@ -5,7 +5,7 @@ order.
 
 ## Writing a migration
 
-The table is a variable (`T := Schema.Create(...)`). A text column is `Str` and a set column is `SetOf`.
+The table is a variable (`Table := Schema.Create(...)`). A text column is `Str` and a set column is `SetOf`.
 
 ```pascal
 unit m2026_12_31_120000_create_orders_table;   { the registered name is the unit name without the m }
@@ -28,30 +28,30 @@ implementation
 
 procedure TCreateOrdersTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('orders');
-  T.Id;
-  T.ForeignId('customer_id').Constrained.CascadeOnDelete;        { customer_id -> customers.id }
-  T.Enum('status', ['new', 'paid']).Default('new').Index;
-  T.Decimal('total', 12, 2);
-  T.Json('items').Default(Raw('(JSON_ARRAY())'));
-  T.Timestamps;
-  T.Index(['customer_id', 'created_at']);
+  Table := Schema.Create('orders');
+  Table.Id;
+  Table.ForeignId('customer_id').Constrained.CascadeOnDelete;    { customer_id -> customers.id }
+  Table.Enum('status', ['new', 'paid']).Default('new').Index;
+  Table.Decimal('total', 12, 2);
+  Table.Json('items').Default(Raw('(JSON_ARRAY())'));
+  Table.Timestamps;
+  Table.Index(['customer_id', 'created_at']);
 
-  T := Schema.Table('customers');
-  T.Str('nickname', 60).Nullable.After('name');
-  T.Str('name', 150).Change;
+  Table := Schema.Table('customers');
+  Table.Str('nickname', 60).Nullable.After('name');
+  Table.Str('name', 150).Change;
   Db.Execute('UPDATE customers SET nickname = name');
 end;
 
 procedure TCreateOrdersTable.Down;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Schema.DropIfExists('orders');
-  T := Schema.Table('customers');
-  T.DropColumn('nickname');
+  Table := Schema.Table('customers');
+  Table.DropColumn('nickname');
 end;
 
 initialization
@@ -63,9 +63,9 @@ end.
 ## When the SQL runs
 
 You don't have to send anything. The SQL of each table runs by itself before the next query on this thread (`Db.Execute`,
-`Schema.HasTable` and so on), or at the end of `Up` or `Down`. To run it right away, call `T.Build` or `Schema.Flush`.
+`Schema.HasTable` and so on), or at the end of `Up` or `Down`. To run it right away, call `Table.Build` or `Schema.Flush`.
 
-- Once the table is saved, the variable `T` accepts nothing else. Call `Schema.Table` to continue.
+- Once the table is saved, the variable `Table` accepts nothing else. Call `Schema.Table` to continue.
 - Outside a migration, finish with `Schema.Flush`.
 - `Schema.Create` generates a single `CREATE TABLE`, with indexes and keys. The table is created whole or not at all.
 - `Schema.Table` puts everything in a single `ALTER TABLE` when no step depends on another. A rename runs separately, and so does
@@ -78,20 +78,20 @@ You don't have to send anything. The SQL of each table runs by itself before the
 
 | To | Write |
 |---|---|
-| Add a text or set column | `T.Str('x', 50)` / `T.SetOf('x', [...])` |
+| Add a text or set column | `Table.Str('x', 50)` / `Table.SetOf('x', [...])` |
 | Use a computed default | `.Default(Raw('...'))` |
 | Use a null default | `.Default(DbNull)` (unit `Clermont.Db.Driver`) |
-| Add a key to a model | `T.ForeignIdFor(TUser)` |
+| Add a key to a model | `Table.ForeignIdFor(TUser)` |
 | Set the column position | `.After('x')` on each column |
-| Drop a column or an index | `T.DropColumn(['a', 'b'])`, `T.DropIndex(['a'])` |
-| Drop a foreign key | `T.DropForeign('name')` with the key name, or `T.DropForeign(['column'])` with the columns |
+| Drop a column or an index | `Table.DropColumn(['a', 'b'])`, `Table.DropIndex(['a'])` |
+| Drop a foreign key | `Table.DropForeign('name')` with the key name, or `Table.DropForeign(['column'])` with the columns |
 | Turn off foreign keys for a moment | `Schema.WithoutForeignKeyConstraints(SomeMethod)` |
-| Set table options | `T.Engine('InnoDB')`, `T.Comment`, `T.Temporary` |
+| Set table options | `Table.Engine('InnoDB')`, `Table.Comment`, `Table.Temporary` |
 | Use a transaction or a condition to run | `function WithinTransaction`, `function ShouldRun` |
 
-There are also shortcuts: `T.Money` (15,2), `T.BigInt`, `T.Int`, `T.Bool` and `T.Blob` (longblob).
+There are also shortcuts: `Table.Money` (15,2), `Table.BigInt`, `Table.Int`, `Table.Bool` and `Table.Blob` (longblob).
 
-`Id` and `ForeignId` are `bigint unsigned`. `Timestamps` columns are `timestamp`, which only goes up to 2038. Use `T.DateTime` if you
+`Id` and `ForeignId` are `bigint unsigned`. `Timestamps` columns are `timestamp`, which only goes up to 2038. Use `Table.DateTime` if you
 need to go past that.
 
 ## Commands

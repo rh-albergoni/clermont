@@ -18,18 +18,18 @@ implementation
 
 procedure TAddAdminToUsersTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Table('users');
-  T.Boolean('admin').Default(False).After('password');
+  Table := Schema.Table('users');
+  Table.Boolean('admin').Default(False).After('password');
 end;
 
 procedure TAddAdminToUsersTable.Down;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Table('users');
-  T.DropColumn('admin');
+  Table := Schema.Table('users');
+  Table.DropColumn('admin');
 end;
 
 initialization

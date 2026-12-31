@@ -17,7 +17,7 @@ type
     FAdmin: Boolean;
     FEmailVerifiedAt, FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
@@ -32,11 +32,11 @@ type
 
 implementation
 
-class procedure TUser.Configure(M: TModelInfo);
+class procedure TUser.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['name', 'email', 'password']);
-  M.Hidden(['password', 'remember_token']);
-  M.Casts(['password', 'hashed']);
+  Model.Fillable(['name', 'email', 'password']);
+  Model.Hidden(['password', 'remember_token']);
+  Model.Casts(['password', 'hashed']);
 end;
 
 { lets the model go into job lists and receive notifications through the queue }

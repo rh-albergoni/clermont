@@ -8,7 +8,7 @@ As units são `Clermont.Storage` e `Clermont.Storage.S3`, que liga o driver `s3`
 
 ```pascal
 Storage.Put('invoices/1.txt', 'content');
-S := Storage.Disk('s3').Get('invoices/1.txt');
+Content := Storage.Disk('s3').Get('invoices/1.txt');
 Path := Storage.PutFile('photos', Upload);  { nome aleatório, extensão tirada do conteúdo }
 Link := Storage.TemporaryUrl('invoices/1.txt', Carbon.Now.AddMinutes(5));
 ```

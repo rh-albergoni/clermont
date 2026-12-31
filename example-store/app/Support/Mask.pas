@@ -14,11 +14,11 @@ uses
 
 function WithoutMask(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in UpperCase(Text) do
-    if C in ['0'..'9', 'A'..'Z'] then Result := Result + C;
+  for Character in UpperCase(Text) do
+    if Character in ['0'..'9', 'A'..'Z'] then Result := Result + Character;
 end;
 
 end.

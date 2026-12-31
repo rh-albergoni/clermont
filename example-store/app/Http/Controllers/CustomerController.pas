@@ -24,12 +24,12 @@ uses
 
 function TCustomerController.Index(Request: TRequest): TObject;
 var
-  Q: TQuery<TCustomer>;
+  Query: TQuery<TCustomer>;
 begin
-  Q := TCustomer.OrderBy('name').OrderBy('id');
-  if Request.Filled('search') then Q.WhereLike('name', '%' + Request.Query('search') + '%');
-  if Request.Filled('uf') then Q.Where('uf', Request.Query('uf'));
-  Result := TCustomerResource.Collection(Q.Paginate.WithQueryString);
+  Query := TCustomer.OrderBy('name').OrderBy('id');
+  if Request.Filled('search') then Query.WhereLike('name', '%' + Request.Query('search') + '%');
+  if Request.Filled('uf') then Query.Where('uf', Request.Query('uf'));
+  Result := TCustomerResource.Collection(Query.Paginate.WithQueryString);
 end;
 
 function TCustomerController.Store(Request: TStoreCustomerRequest): TObject;

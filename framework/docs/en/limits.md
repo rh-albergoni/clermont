@@ -123,7 +123,7 @@ Four reasons explain most of the list:
 - **A custom collection per model:** not available.
 - **`#[Refreshes]`:** call `Refresh` after you save.
 - **Dynamic relationships (`resolveRelationUsing`) and composite primary keys:** not available.
-- **A `TNullable` property** must be `public` and registered with `M.Nullable`, because FPC 3.2 does not publish records.
+- **A `TNullable` property** must be `public` and registered with `Model.Nullable`, because FPC 3.2 does not publish records.
 - **Microseconds (`DATETIME(6)`):** `Db.Table` reads and writes all 6 decimal places. `Now` and the JSON of the models have milliseconds.
 - **Ceilings:** 64 relationships per model and 32 named connections.
 

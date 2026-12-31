@@ -15,7 +15,7 @@ type
     FId: Int64;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property CreatedAt: TDateTime read FCreatedAt write FCreatedAt;
@@ -25,10 +25,10 @@ type
 implementation
 
 { Table: {{ table }}. Each column needs a published property }
-class procedure {{ class }}.Configure(M: TModelInfo);
+class procedure {{ class }}.Configure(Model: TModelInfo);
 begin
   { fields that New, Fill and Update accept }
-  M.Fillable([]);
+  Model.Fillable([]);
 end;
 
 { lets the model go into job lists and receive notifications through the queue }

@@ -21,10 +21,10 @@ end;
 
 | Para | Escreva |
 |---|---|
-| Criar rota para um método | `C := Route.Controller<TC>; Route.Get('/x', C.Index)` |
+| Criar rota para um método | `Orders := Route.Controller<TOrderController>; Route.Get('/orders', Orders.Index)` |
 | Usar um controller de uma ação só | `Route.Post('/x', TPayController)` (método `Invoke`) |
 | Criar rota sem controller | uma `function(Request: TRequest): TObject` comum: `Route.Get('/x', Ping)` |
-| Receber um form request e um model | `Route.Post<TSellRequest, TProduct>('/products/{product}/sell', C.Sell)` |
+| Receber um form request e um model | `Route.Post<TSellRequest, TProduct>('/products/{product}/sell', Sales.Sell)` |
 | Restringir um parâmetro | `.Where('id', '[0-9]+')`, `.WhereNumber('id')`, `.WhereIn(...)` |
 | Agrupar rotas | `Route.Prefix('a').Name('a.').Middleware([...]).Group(Routes)`, em que `Routes` é uma procedure |
 | Registrar um CRUD inteiro | `Route.ApiResource('photos', TX).Only([...])`, ou `.Excluding([...])` para deixar ações de fora |

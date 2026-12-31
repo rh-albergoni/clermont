@@ -16,14 +16,14 @@ type
     FId: Int64;
     FName: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
   end;
   TCustomerFactory = class(TFactory<TCustomer>)
   public
-    procedure Definition(M: TCustomer); override;
+    procedure Definition(Model: TCustomer); override;
   end;
   TCreateCustomers = class(TMigration)
   public
@@ -41,7 +41,7 @@ type
   private
     FPayment: IPayment;
   public
-    function Invoke(R: TRequest): TObject; override;
+    function Invoke(Request: TRequest): TObject; override;
   published
     property Payment: IPayment read FPayment write FPayment;
   end;
@@ -68,24 +68,24 @@ type
     procedure TestDueDate;
   end;
 
-class procedure TCustomer.Configure(M: TModelInfo);
+class procedure TCustomer.Configure(Model: TModelInfo);
 begin
-  M.Table('customers');
-  M.Fillable(['name']);
+  Model.Table('customers');
+  Model.Fillable(['name']);
 end;
 
-procedure TCustomerFactory.Definition(M: TCustomer);
+procedure TCustomerFactory.Definition(Model: TCustomer);
 begin
-  M.Name := Faker.Name;
+  Model.Name := Faker.Name;
 end;
 
 procedure TCreateCustomers.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('customers');
-  T.Id;
-  T.Str('name');
+  Table := Schema.Create('customers');
+  Table.Id;
+  Table.Str('name');
 end;
 
 function TRealPayment.Charge(Value: Currency): Boolean;
@@ -93,25 +93,25 @@ begin
   Result := False;
 end;
 
-function TPayController.Invoke(R: TRequest): TObject;
+function TPayController.Invoke(Request: TRequest): TObject;
 begin
-  Result := Obj(['paid', Payment.Charge(R.Money('value'))]);
+  Result := Obj(['paid', Payment.Charge(Request.Money('value'))]);
 end;
 
-function List(R: TRequest): TObject;
+function List(Request: TRequest): TObject;
 begin
   Result := Obj(['data', TCustomer.OrderBy('id').Get]);
 end;
 
-function Create(R: TRequest): TObject;
+function Create(Request: TRequest): TObject;
 begin
-  Result := TCustomer.New(R.Validate(['name', 'required|string|max:80']));
+  Result := TCustomer.New(Request.Validate(['name', 'required|string|max:80']));
 end;
 
-function Photo(R: TRequest): TObject;
+function Photo(Request: TRequest): TObject;
 begin
-  R.Validate(['photo', 'required|image|max:2048']);
-  Storage.PutFileAs('photos', R.GetFile('photo'), 'eu.png');
+  Request.Validate(['photo', 'required|image|max:2048']);
+  Storage.PutFileAs('photos', Request.GetFile('photo'), 'me.png');
   Result := nil;
 end;
 
@@ -179,8 +179,8 @@ end;
 procedure TCustomerTest.TestUploadsPhoto;
 begin
   Storage.Fake;
-  Post('/api/photo', ['photo', UploadedFile.Fake.Image('eu.png', 100, 100).Size(500)]).AssertNoContent;
-  Storage.AssertExists('photos/eu.png');
+  Post('/api/photo', ['photo', UploadedFile.Fake.Image('me.png', 100, 100).Size(500)]).AssertNoContent;
+  Storage.AssertExists('photos/me.png');
 end;
 
 procedure TCustomerTest.TestChargesOnce;

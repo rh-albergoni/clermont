@@ -8,7 +8,7 @@ As units são `Clermont.Cache`, `Clermont.Cache.Database` (liga o driver `databa
 
 | Para | Use |
 | --- | --- |
-| Ler e gravar | `Cache.Get('k', 'x')` / `Cache.Put('k', V, 60)` / `Cache.Put('k', V)` |
+| Ler e gravar | `Cache.Get('k', 'x')` / `Cache.Put('k', Value, 60)` / `Cache.Put('k', Value)` |
 | Outras operações | `Add` `Forever` `Forget` `Flush` `Has` `Missing` `Pull` `Increment` `Touch` |
 | Vários de uma vez | `Cache.Many(['a','b'])` / `Cache.PutMany(['a', 1, 'b', 'x'], 60)` |
 | Ler ou calcular | `Cache.Remember('k', 60, Service.Generate)` ou, com argumento, `Cache.Remember('user:' + Id, 60, Load, Id)` |
@@ -22,7 +22,7 @@ Você pode guardar `string`, inteiro, booleano, `Double` ou `TJson` (ou qualquer
 Cache.Put('name', 'Anna', 600);
 Name := Cache.Get('name');          { string }
 Total := Cache.Get('total', 0);     { Integer }
-J := Cache.Remember('summary', 600, Service.Generate);  { um TJson novo a cada leitura }
+Summary := Cache.Remember('summary', 600, Service.Generate); { um TJson novo a cada leitura }
 ```
 
 ### Calcule um valor que falta
@@ -70,11 +70,11 @@ Você também tem `TooManyAttempts`, `Hit`, `Increment`, `Remaining`, `Available
 É isto que o middleware `throttle` usa, e você pode chamar por conta própria:
 
 ```pascal
-R := RateLimiter.Throttle(Key, 60, 60);
-R := RateLimiter.Throttle('api', RateLimiter.Resolve('api', Request));
+Limit := RateLimiter.Throttle(Key, 60, 60);
+Limit := RateLimiter.Throttle('api', RateLimiter.Resolve('api', Request));
 ```
 
-O resultado tem `R.Allowed`, `R.Headers` (pronto para `EHttp.Headers`), `R.RetryAfter` e `R.Blocked` (o índice do limite, para `OnExceeded`).
+O resultado tem `Limit.Allowed`, `Limit.Headers` (pronto para `EHttp.Headers`), `Limit.RetryAfter` e `Limit.Blocked` (o índice do limite, para `OnExceeded`).
 
 ## Drivers
 

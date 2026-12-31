@@ -7,7 +7,7 @@ Use the client to call other APIs from your app. The unit is `Clermont.HttpClien
 `Http` creates a new request each time you use it, and it needs a scope:
 
 ```pascal
-Id := Http.WithToken(T).AcceptJson.Timeout(5).Retry(3, 100, OnlyFive)
+Id := Http.WithToken(Token).AcceptJson.Timeout(5).Retry(3, 100, OnlyFive)
   .Post('https://api.example.com/users', ['name', 'Anna']).Throw.Value('user.id');
 ```
 
@@ -18,11 +18,11 @@ Id := Http.WithToken(T).AcceptJson.Timeout(5).Retry(3, 100, OnlyFive)
 A pool sends many requests at once. Here, at most 5 at a time:
 
 ```pascal
-P := Http.Pool;
-P.Add.Get('https://api.example.com/1');
-P.Add('two').Get('https://api.example.com/2');
-P.Send(5);
-if P[0].Ok and P.Named('two').Ok then ...
+Pool := Http.Pool;
+Pool.Add.Get('https://api.example.com/1');
+Pool.Add('two').Get('https://api.example.com/2');
+Pool.Send(5);
+if Pool[0].Ok and Pool.Named('two').Ok then ...
 ```
 
 ### Request and response methods
@@ -33,7 +33,7 @@ To build the request:
 - **Body**: `AsForm`, `AsJson`, `Attach`, `WithBody`
 - **Time and retries**: `Timeout`, `ConnectTimeout`, `Retry`
 - **URL**: `BaseUrl`, `WithQueryParameters`, `WithUrlParameters`
-- **Connection**: `WithoutVerifying`, `WithoutRedirecting`, `WithOptions(['verify', CA, 'proxy', P, 'max_body', N])`
+- **Connection**: `WithoutVerifying`, `WithoutRedirecting`, `WithOptions(['verify', CA, 'proxy', Proxy, 'max_body', Bytes])`
 
 To read the response:
 
@@ -45,7 +45,7 @@ To read the response:
 
 - A 4xx or 5xx raises `EHttpRequest` only with `Throw`, or when `Retry` runs out of attempts. No response at all raises `EHttpConnection`.
 - `Timeout` (30 s) covers the whole response, even if the server sends one byte at a time.
-- Headers can be up to 1 MB and the response up to 64 MB. Change the second limit with `WithOptions(['max_body', N])`. 0 removes it.
+- Headers can be up to 1 MB and the response up to 64 MB. Change the second limit with `WithOptions(['max_body', Bytes])`. 0 removes it.
 - Connections stay open for 20 s so they can be reused.
 
 ## Security

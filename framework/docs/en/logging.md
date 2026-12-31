@@ -17,7 +17,7 @@ Log.WithContext(['request-id', Str.Uuid]);           { until the request ends, o
 Log.ShareContext(['user', 7]);                       { same, on every channel }
 Log.Channel('journal').Error('Order failed', ['id', 5]);
 Log.Stack(['journal', 'slack']).Warning('Stock low');
-Context.Add('trace_id', T);                          { comes after the context }
+Context.Add('trace_id', TraceId);                    { comes after the context }
 ```
 
 To carry `Context` into a job, use `Context.Dehydrate` and `Context.Hydrate`.

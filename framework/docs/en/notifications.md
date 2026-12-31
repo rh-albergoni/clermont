@@ -68,7 +68,7 @@ Notification.Extend('sms', TSmsChannel);
 Notification.RouteUsing(TUser, UserRoute);
 ```
 
-Your channel is a `TSmsChannel = class(TNotificationChannel)` with a `Send(Notifiable, N)` method. It gets the address from `Notification.RouteFor(Notifiable, 'sms', N)`.
+Your channel is a `TSmsChannel = class(TNotificationChannel)` with a `Send(Notifiable, Message)` method. It gets the address from `Notification.RouteFor(Notifiable, 'sms', Message)`.
 
 ## Read notifications from the database
 

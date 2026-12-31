@@ -16,7 +16,7 @@ The examples here are compiled in `tests/examples_database.pas`.
 Chain the methods and finish with one that runs the query, such as `Get` or `Update`:
 
 ```pascal
-J := Db.Table('x_orders as p')
+Orders := Db.Table('x_orders as p')
   .Join('x_customers as c', 'c.id', 'p.customer_id')
   .Where('p.paid', True)
   .WhereGroup.Where('p.total', '>=', 100).OrWhereNull('c.deleted_at').EndGroup
@@ -27,12 +27,12 @@ J := Db.Table('x_orders as p')
   .OrderByDesc('sum').Limit(10)
   .Get;                                        { TJson: an array of objects }
 
-N := Db.Table('x_orders').Where('paid', False).Update(['paid', True, 'total', Db.Raw('total + 1')]);
+Changed := Db.Table('x_orders').Where('paid', False).Update(['paid', True, 'total', Db.Raw('total + 1')]);
 Db.Table('x_roles').Upsert([['id', 1, 'name', 'admin'], ['id', 2, 'name', 'reader']], ['id'], ['name']);
 Db.Table('x_roles').Where('id', 2).Increment('uses_count', 5);
 
 for Line in Db.Table('x_orders').Lazy(500) do   { in batches; each batch frees the previous one }
-  Inc(N, Line.Get('id').AsInt);
+  Inc(Total, Line.Get('id').AsInt);
 ```
 
 These are the main methods:
@@ -49,7 +49,7 @@ These are the main methods:
 | To | Write |
 | --- | --- |
 | Put parentheses in a filter | `.WhereGroup. ... .EndGroup` (also `OrWhereGroup`, `WhereNotGroup`) |
-| Filter under a condition | `.When(X).Where(...)`, which applies to the next method. For several, `.When(X).WhereGroup. ... .EndGroup` |
+| Filter under a condition | `.When(Condition).Where(...)`, which applies to the next method. For several, `.When(Condition).WhereGroup. ... .EndGroup` |
 | Join with conditions | `.Join('t', JoinOn('a.id', 't.a_id').Where('t.paid', True))` |
 | Use a subquery | `.WhereIn('id', Query)`, `.SelectSub(Query, 'x')` |
 | Use a piece of SQL | `Db.Raw('votes + 1')` |

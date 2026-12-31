@@ -61,11 +61,11 @@ The last command creates the model, the migration, the controller and the two fo
 
 ### Describe the columns
 
-In `database/migrations/m..._create_tasks_table.pas`, after `T.Id;`:
+In `database/migrations/m..._create_tasks_table.pas`, after `Table.Id;`:
 
 ```pascal
-  T.Str('name');
-  T.Boolean('done').Default(False);
+  Table.Str('name');
+  Table.Boolean('done').Default(False);
 ```
 
 In `app/Models/Task.pas`, give each column a property. The compiler then checks the name and the type everywhere you use it:
@@ -79,7 +79,7 @@ In `app/Models/Task.pas`, give each column a property. The compiler then checks 
     property Name: string read FName write FName;
     property Done: Boolean read FDone write FDone;
   ...
-  M.Fillable(['name', 'done']);
+  Model.Fillable(['name', 'done']);
 ```
 
 In `app/Http/Requests/UpdateTaskRequest.pas`:
@@ -128,7 +128,7 @@ Some names differ from what you may expect, almost always because Pascal reserve
 | Delete, in a controller or model | `Delete`, `TCustomer.Delete([1])` | `Destroy` is the destructor. The route name is still `x.destroy` |
 | Allow creating, in a policy | `New`. The ability is still `'create'` | same reason as above |
 | Take everything but a few | `Excluding` (request, routes), `Except_` (collections, `Arr`), `AllExcept` (validation) | `except` belongs to `try` |
-| Add text and set columns | `T.Str`, `T.SetOf` | `string` and `set` are part of the language |
+| Add text and set columns | `Table.Str`, `Table.SetOf` | `string` and `set` are part of the language |
 | Set the email recipient | `Mail.ToAddress` | `to` belongs to `for` |
 | Read text and files from the request | `Request.Str`, `GetFile` | `string` and `file` are part of the language |
 | Validate lists and files | `Rule.InList`, `Rule.List`, `Rule.FileTypes`/`AnyFile` | reserved words |
@@ -137,8 +137,8 @@ Some names differ from what you may expect, almost always because Pascal reserve
 | Pass names and values | `['name', 'Anna', 'age', 5]` | pairs come one after another |
 | Use an object or a list as a value | `Obj(['a', 1])`, `ListOf([1, 2])` | both are `TJson` |
 | Pass a function | a named procedure or method. In `where`, `.WhereGroup ... .EndGroup` | FPC 3.2.2 has no anonymous functions |
-| Route to a method | `C := Route.Controller<TC>; Route.Get('/x', C.Index)` | finding a method by its name would lose the compiler check |
-| Receive the model of a route | `Route.Get<TCustomer>('/customers/{customer}', C.Show)` | parameter types do not exist at run time, so they go between `< >` |
+| Route to a method | `Orders := Route.Controller<TOrderController>; Route.Get('/orders', Orders.Index)` | finding a method by its name would lose the compiler check |
+| Receive the model of a route | `Route.Get<TCustomer>('/customers/{customer}', Customers.Show)` | parameter types do not exist at run time, so they go between `< >` |
 | Receive a service | `property Service: TService read FService write FService;` under `published` | the container only sees `published` members |
 | Map the columns of a model | one `published` property per column | types are checked when you compile |
 | Read a relationship | only what came through `Include` or `Load` is there | no silent N+1 queries |
@@ -158,7 +158,7 @@ A few habits save you time in the first week.
 - **Case does not matter.** `Order` and `order` are the same name. A parameter called `Paid` hides the enum value `paid`.
 - **Two models that mention each other** cannot both do it in the `interface`. [Your first CRUD](first-crud.md) shows the way out.
 - **Avoid the Pascal `with` statement.** It hides where each name comes from. Create a variable.
-- **For an `array of string` in a `for`**, declare the list as a constant. `for S in ['a', 'bcd']` cuts the texts short.
+- **For an `array of string` in a `for`**, declare the list as a constant. `for Word in ['a', 'bcd']` cuts the texts short.
 
 ## Common problems
 

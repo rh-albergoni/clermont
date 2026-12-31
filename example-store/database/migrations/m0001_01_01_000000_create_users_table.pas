@@ -18,16 +18,16 @@ implementation
 
 procedure TCreateUsersTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('users');
-  T.Id;
-  T.Str('name');
-  T.Str('email').Unique;
-  T.Timestamp('email_verified_at').Nullable;
-  T.Str('password');
-  T.RememberToken;
-  T.Timestamps;
+  Table := Schema.Create('users');
+  Table.Id;
+  Table.Str('name');
+  Table.Str('email').Unique;
+  Table.Timestamp('email_verified_at').Nullable;
+  Table.Str('password');
+  Table.RememberToken;
+  Table.Timestamps;
 end;
 
 procedure TCreateUsersTable.Down;

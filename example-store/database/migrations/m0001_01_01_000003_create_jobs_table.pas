@@ -18,38 +18,38 @@ implementation
 
 procedure TCreateJobsTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('jobs');
-  T.Id;
-  T.Str('queue').Index;
-  T.LongText('payload');
-  T.UnsignedSmallInteger('attempts');
-  T.UnsignedInteger('reserved_at').Nullable;
-  T.UnsignedInteger('available_at');
-  T.UnsignedInteger('created_at');
+  Table := Schema.Create('jobs');
+  Table.Id;
+  Table.Str('queue').Index;
+  Table.LongText('payload');
+  Table.UnsignedSmallInteger('attempts');
+  Table.UnsignedInteger('reserved_at').Nullable;
+  Table.UnsignedInteger('available_at');
+  Table.UnsignedInteger('created_at');
 
-  T := Schema.Create('job_batches');
-  T.Str('id').Primary;
-  T.Str('name');
-  T.Integer('total_jobs');
-  T.Integer('pending_jobs');
-  T.Integer('failed_jobs');
-  T.LongText('failed_job_ids');
-  T.MediumText('options').Nullable;
-  T.Integer('cancelled_at').Nullable;
-  T.Integer('created_at');
-  T.Integer('finished_at').Nullable;
+  Table := Schema.Create('job_batches');
+  Table.Str('id').Primary;
+  Table.Str('name');
+  Table.Integer('total_jobs');
+  Table.Integer('pending_jobs');
+  Table.Integer('failed_jobs');
+  Table.LongText('failed_job_ids');
+  Table.MediumText('options').Nullable;
+  Table.Integer('cancelled_at').Nullable;
+  Table.Integer('created_at');
+  Table.Integer('finished_at').Nullable;
 
-  T := Schema.Create('failed_jobs');
-  T.Id;
-  T.Str('uuid').Unique;
-  T.Str('connection');
-  T.Str('queue');
-  T.LongText('payload');
-  T.LongText('exception');
-  T.Timestamp('failed_at').UseCurrent;
-  T.Index(['connection', 'queue', 'failed_at']);
+  Table := Schema.Create('failed_jobs');
+  Table.Id;
+  Table.Str('uuid').Unique;
+  Table.Str('connection');
+  Table.Str('queue');
+  Table.LongText('payload');
+  Table.LongText('exception');
+  Table.Timestamp('failed_at').UseCurrent;
+  Table.Index(['connection', 'queue', 'failed_at']);
 end;
 
 procedure TCreateJobsTable.Down;

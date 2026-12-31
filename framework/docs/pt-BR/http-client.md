@@ -7,7 +7,7 @@ Use o cliente para chamar outras APIs a partir do seu app. A unit é `Clermont.H
 `Http` cria uma requisição nova a cada uso e precisa de um escopo:
 
 ```pascal
-Id := Http.WithToken(T).AcceptJson.Timeout(5).Retry(3, 100, OnlyFive)
+Id := Http.WithToken(Token).AcceptJson.Timeout(5).Retry(3, 100, OnlyFive)
   .Post('https://api.example.com/users', ['name', 'Anna']).Throw.Value('user.id');
 ```
 
@@ -18,11 +18,11 @@ Id := Http.WithToken(T).AcceptJson.Timeout(5).Retry(3, 100, OnlyFive)
 Um pool envia muitas requisições de uma vez. Aqui, no máximo 5 ao mesmo tempo:
 
 ```pascal
-P := Http.Pool;
-P.Add.Get('https://api.example.com/1');
-P.Add('two').Get('https://api.example.com/2');
-P.Send(5);
-if P[0].Ok and P.Named('two').Ok then ...
+Pool := Http.Pool;
+Pool.Add.Get('https://api.example.com/1');
+Pool.Add('two').Get('https://api.example.com/2');
+Pool.Send(5);
+if Pool[0].Ok and Pool.Named('two').Ok then ...
 ```
 
 ### Métodos da requisição e da resposta
@@ -33,7 +33,7 @@ Para montar a requisição:
 - **Corpo**: `AsForm`, `AsJson`, `Attach`, `WithBody`
 - **Tempo e novas tentativas**: `Timeout`, `ConnectTimeout`, `Retry`
 - **URL**: `BaseUrl`, `WithQueryParameters`, `WithUrlParameters`
-- **Conexão**: `WithoutVerifying`, `WithoutRedirecting`, `WithOptions(['verify', CA, 'proxy', P, 'max_body', N])`
+- **Conexão**: `WithoutVerifying`, `WithoutRedirecting`, `WithOptions(['verify', CA, 'proxy', Proxy, 'max_body', Bytes])`
 
 Para ler a resposta:
 
@@ -45,7 +45,7 @@ Para ler a resposta:
 
 - Um 4xx ou 5xx só gera `EHttpRequest` com `Throw` ou quando as tentativas do `Retry` acabam. Se não houver resposta nenhuma, vem `EHttpConnection`.
 - `Timeout` (30 s) vale para a resposta inteira, mesmo que o servidor mande um byte por vez.
-- Os cabeçalhos podem ter até 1 MB e a resposta até 64 MB. Mude o segundo limite com `WithOptions(['max_body', N])`. O valor 0 tira o limite.
+- Os cabeçalhos podem ter até 1 MB e a resposta até 64 MB. Mude o segundo limite com `WithOptions(['max_body', Bytes])`. O valor 0 tira o limite.
 - As conexões ficam abertas por 20 s para serem usadas de novo.
 
 ## Segurança

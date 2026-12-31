@@ -201,9 +201,9 @@ begin
   Exceptions.Render(EInvalidOrder, InvalidOrder);
 end;
 
-procedure Show(R: TResponse);
+procedure Show(Reply: TResponse);
 begin
-  WriteLn(R.Status, ' ', R.Content);
+  WriteLn(Reply.Status, ' ', Reply.Content);
 end;
 
 begin

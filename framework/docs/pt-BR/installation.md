@@ -61,11 +61,11 @@ O último comando cria o model, a migration, o controller e os dois form request
 
 ### Descreva as colunas
 
-Em `database/migrations/m..._create_tasks_table.pas`, depois de `T.Id;`:
+Em `database/migrations/m..._create_tasks_table.pas`, depois de `Table.Id;`:
 
 ```pascal
-  T.Str('name');
-  T.Boolean('done').Default(False);
+  Table.Str('name');
+  Table.Boolean('done').Default(False);
 ```
 
 Em `app/Models/Task.pas`, dê uma propriedade a cada coluna. Assim o compilador confere o nome e o tipo em todo lugar em que você usar:
@@ -79,7 +79,7 @@ Em `app/Models/Task.pas`, dê uma propriedade a cada coluna. Assim o compilador 
     property Name: string read FName write FName;
     property Done: Boolean read FDone write FDone;
   ...
-  M.Fillable(['name', 'done']);
+  Model.Fillable(['name', 'done']);
 ```
 
 Em `app/Http/Requests/UpdateTaskRequest.pas`:
@@ -128,7 +128,7 @@ Alguns nomes são diferentes do que você talvez espere, quase sempre porque o P
 | Apagar, no controller ou no model | `Delete`, `TCustomer.Delete([1])` | `Destroy` é o destrutor. O nome da rota continua `x.destroy` |
 | Permitir criar, na policy | `New`. A habilidade continua `'create'` | mesmo motivo de cima |
 | Pegar tudo, menos alguns | `Excluding` (request, rotas), `Except_` (coleções, `Arr`), `AllExcept` (validação) | `except` faz parte do `try` |
-| Adicionar colunas de texto e de conjunto | `T.Str`, `T.SetOf` | `string` e `set` são da linguagem |
+| Adicionar colunas de texto e de conjunto | `Table.Str`, `Table.SetOf` | `string` e `set` são da linguagem |
 | Definir o destinatário do e-mail | `Mail.ToAddress` | `to` é do `for` |
 | Ler texto e arquivo da requisição | `Request.Str`, `GetFile` | `string` e `file` são da linguagem |
 | Validar listas e arquivos | `Rule.InList`, `Rule.List`, `Rule.FileTypes`/`AnyFile` | palavras reservadas |
@@ -137,8 +137,8 @@ Alguns nomes são diferentes do que você talvez espere, quase sempre porque o P
 | Passar nomes e valores | `['name', 'Anna', 'age', 5]` | os pares vêm em sequência |
 | Usar um objeto ou uma lista como valor | `Obj(['a', 1])`, `ListOf([1, 2])` | os dois são `TJson` |
 | Passar uma função | procedure ou método com nome. Em `where`, `.WhereGroup ... .EndGroup` | o FPC 3.2.2 não tem função anônima |
-| Apontar a rota para um método | `C := Route.Controller<TC>; Route.Get('/x', C.Index)` | achar o método pelo nome perderia a conferência do compilador |
-| Receber o model da rota | `Route.Get<TCustomer>('/customers/{customer}', C.Show)` | o tipo dos parâmetros não existe em tempo de execução, por isso vai entre `< >` |
+| Apontar a rota para um método | `Orders := Route.Controller<TOrderController>; Route.Get('/orders', Orders.Index)` | achar o método pelo nome perderia a conferência do compilador |
+| Receber o model da rota | `Route.Get<TCustomer>('/customers/{customer}', Customers.Show)` | o tipo dos parâmetros não existe em tempo de execução, por isso vai entre `< >` |
 | Receber um serviço | `property Service: TService read FService write FService;` em `published` | o container só enxerga o que é `published` |
 | Mapear as colunas do model | uma propriedade `published` por coluna | os tipos são conferidos ao compilar |
 | Ler uma relação | só está lá o que veio por `Include` ou `Load` | nada de N+1 sem aviso |
@@ -158,7 +158,7 @@ Alguns hábitos economizam tempo na primeira semana.
 - **Maiúsculas não importam.** `Order` e `order` são o mesmo nome. Um parâmetro chamado `Paid` esconde o valor `paid` de um enumerado.
 - **Dois models que se citam** não podem fazer isso os dois na `interface`. [Primeiro CRUD](first-crud.md) mostra a saída.
 - **Evite a instrução `with` do Pascal.** Ela esconde de onde vem cada nome. Crie uma variável.
-- **Para um `array of string` em um `for`**, declare a lista como constante. `for S in ['a', 'bcd']` corta os textos.
+- **Para um `array of string` em um `for`**, declare a lista como constante. `for Word in ['a', 'bcd']` corta os textos.
 
 ## Problemas comuns
 

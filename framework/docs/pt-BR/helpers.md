@@ -6,7 +6,7 @@ Pequenas ferramentas para texto, JSON, números e datas: `Str`, `Arr`, `Number` 
 
 ```pascal
 Str.Slug('Crème Brûlée')                                      { creme-brulee }
-Arr.GetInt(J, 'items.0.total', 0)   Arr.Put(J, 'a.b', 'x')   Arr.DataGet(J, 'items.*.name')
+Arr.GetInt(Json, 'items.0.total', 0)   Arr.Put(Json, 'a.b', 'x')   Arr.DataGet(Json, 'items.*.name')
 Number.Currency(1234.5)                                       { $1,234.50 }
 Carbon.Now.SubDays(3).DiffForHumans                           { 3 days ago }
 Carbon.Parse('2026-12-31').AddMonthsNoOverflow(2).Format('m/d/Y')   { 02/28/2027 }

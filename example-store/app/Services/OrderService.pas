@@ -67,11 +67,11 @@ end;
 { reloads the order with a lock: two cancellations at the same time do not return the stock twice }
 procedure TOrderService.ChangeStatus(Order: TOrder; const Allowed: array of TOrderStatus; Destination: TOrderStatus);
 var
-  Current, S: TOrderStatus;
+  Current, Status: TOrderStatus;
 begin
   Current := TOrder.LockForUpdate.FindOrFail(Order.Id).Status;
-  for S in Allowed do
-    if S = Current then
+  for Status in Allowed do
+    if Status = Current then
     begin
       Order.Status := Destination;
       Order.Save;

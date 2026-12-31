@@ -9,9 +9,9 @@ Once the connection is set in `.env`, call `Redis` anywhere in your app:
 
 | To | Write |
 | --- | --- |
-| Read and write | `Redis.Get('k')`, `Redis.TryGet('k', V)` / `Redis.Put('k', 'v', 60)` (`set` is a reserved word) |
+| Read and write | `Redis.Get('k')`, `Redis.TryGet('k', Value)` / `Redis.Put('k', 'v', 60)` (`set` is a reserved word) |
 | Run any command | `Redis.Command(['LRANGE', 'k', '0', '-1']).AsStrings` (without the prefix) |
-| Send several commands at once | `R := Redis.Pipeline.Put('a', '1').Incr('b').Execute` / `Redis.Transaction...Execute` |
+| Send several commands at once | `Replies := Redis.Pipeline.Put('a', '1').Incr('b').Execute` / `Redis.Transaction...Execute` |
 | Run a Lua script | `Redis.Eval(Script, [Keys], [Args])` (uses EVALSHA) |
 | Use another connection | `Redis.Connection('x')`, created with `AddConnection` |
 

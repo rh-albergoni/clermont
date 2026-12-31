@@ -52,11 +52,11 @@ Você pode conferir uma permissão pelo usuário, no controller, na rota ou numa
 
 | Para | Use |
 | --- | --- |
-| Perguntar pelo usuário | `User.Can('update', P)`, `Cannot`, `CanAny` |
+| Perguntar pelo usuário | `User.Can('update', Order)`, `Cannot`, `CanAny` |
 | Conferir uma habilidade sem objeto | `User.Can('create', TOrder)` |
-| Conferir uma habilidade com argumentos | `Gate.Allows('move', [P, 3])`. No método, `Args[1].Int` |
+| Conferir uma habilidade com argumentos | `Gate.Allows('move', [Order, 3])`. No método, `Args[1].Int` |
 | Perguntar de outras formas | `Gate.Authorize`, `Denies`, `Any`, `None`, `Check`, `Inspect`, `ForUser` |
-| Exigir no controller | `Authorize('update', P)` |
+| Exigir no controller | `Authorize('update', Order)` |
 | Exigir na rota | `.Middleware('can:update,order')` ou `.Can('update', 'order')`. Sem objeto, `.Can('create', TOrder)` |
 | Exigir em todas as ações | `Route.ApiResource('orders', TOrderController).AuthorizeResource(TOrder)` |
 | Definir uma habilidade | `Gate.Define<TUser>('view-report', ViewReport)`, `Gate.Define<TUser, TOrder>('edit', CanEdit)` |

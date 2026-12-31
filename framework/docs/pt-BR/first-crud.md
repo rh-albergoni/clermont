@@ -55,26 +55,26 @@ Isto é o que você tem para os livros. Os autores ganham o mesmo conjunto:
 
 ## Adicione as colunas
 
-Uma migration descreve a tabela em código. Abra as duas migrations e adicione as colunas logo depois de `T.Id;`.
+Uma migration descreve a tabela em código. Abra as duas migrations e adicione as colunas logo depois de `Table.Id;`.
 
 Em `create_authors_table`:
 
 ```pascal
-  T.Str('name', 120);
-  T.Str('email').Unique;
+  Table.Str('name', 120);
+  Table.Str('email').Unique;
 ```
 
 Em `create_books_table`:
 
 ```pascal
-  T.ForeignId('author_id').Constrained.CascadeOnDelete;
-  T.Str('title', 200);
-  T.Decimal('price', 10, 2);
+  Table.ForeignId('author_id').Constrained.CascadeOnDelete;
+  Table.Str('title', 200);
+  Table.Decimal('price', 10, 2);
 ```
 
 `Constrained` descobre a tabela pelo nome da coluna: `author_id` aponta para `authors`. `CascadeOnDelete` apaga os livros quando o autor é apagado.
 
-O nome da tabela segue o plural do inglês, então `Author` vira `authors`. Para usar outro nome, chame `M.Table('writers')` no `Configure` do model e escreva o mesmo nome na migration.
+O nome da tabela segue o plural do inglês, então `Author` vira `authors`. Para usar outro nome, chame `Model.Table('writers')` no `Configure` do model e escreva o mesmo nome na migration.
 
 ## Complete os models
 
@@ -90,7 +90,7 @@ Comece por `app/Models/Author.pas`:
     FBooks: TModelCollection;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
@@ -105,10 +105,10 @@ implementation
 uses
   Book;
 
-class procedure TAuthor.Configure(M: TModelInfo);
+class procedure TAuthor.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['name', 'email']);
-  M.HasMany('Books', TBook);
+  Model.Fillable(['name', 'email']);
+  Model.HasMany('Books', TBook);
 end;
 ```
 
@@ -131,7 +131,7 @@ type
     FAuthor: TAuthor;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property AuthorId: Int64 read FAuthorId write FAuthorId;
@@ -144,9 +144,9 @@ type
 
 implementation
 
-class procedure TBook.Configure(M: TModelInfo);
+class procedure TBook.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['author_id', 'title', 'price']);
+  Model.Fillable(['author_id', 'title', 'price']);
 end;
 ```
 

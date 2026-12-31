@@ -8,7 +8,7 @@ The units are `Clermont.Storage` and `Clermont.Storage.S3`, which turns on the `
 
 ```pascal
 Storage.Put('invoices/1.txt', 'content');
-S := Storage.Disk('s3').Get('invoices/1.txt');
+Content := Storage.Disk('s3').Get('invoices/1.txt');
 Path := Storage.PutFile('photos', Upload);  { random name, extension taken from the content }
 Link := Storage.TemporaryUrl('invoices/1.txt', Carbon.Now.AddMinutes(5));
 ```

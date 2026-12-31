@@ -4,7 +4,7 @@ Uma migration é uma unit que descreve uma mudança no banco. Ela fica em `datab
 
 ## Escrevendo uma migration
 
-A tabela é uma variável (`T := Schema.Create(...)`). Coluna de texto é `Str` e coluna de conjunto é `SetOf`.
+A tabela é uma variável (`Table := Schema.Create(...)`). Coluna de texto é `Str` e coluna de conjunto é `SetOf`.
 
 ```pascal
 unit m2026_12_31_120000_create_orders_table;   { o nome registrado é o da unit sem o m }
@@ -27,30 +27,30 @@ implementation
 
 procedure TCreateOrdersTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('orders');
-  T.Id;
-  T.ForeignId('customer_id').Constrained.CascadeOnDelete;        { customer_id -> customers.id }
-  T.Enum('status', ['new', 'paid']).Default('new').Index;
-  T.Decimal('total', 12, 2);
-  T.Json('items').Default(Raw('(JSON_ARRAY())'));
-  T.Timestamps;
-  T.Index(['customer_id', 'created_at']);
+  Table := Schema.Create('orders');
+  Table.Id;
+  Table.ForeignId('customer_id').Constrained.CascadeOnDelete;    { customer_id -> customers.id }
+  Table.Enum('status', ['new', 'paid']).Default('new').Index;
+  Table.Decimal('total', 12, 2);
+  Table.Json('items').Default(Raw('(JSON_ARRAY())'));
+  Table.Timestamps;
+  Table.Index(['customer_id', 'created_at']);
 
-  T := Schema.Table('customers');
-  T.Str('nickname', 60).Nullable.After('name');
-  T.Str('name', 150).Change;
+  Table := Schema.Table('customers');
+  Table.Str('nickname', 60).Nullable.After('name');
+  Table.Str('name', 150).Change;
   Db.Execute('UPDATE customers SET nickname = name');
 end;
 
 procedure TCreateOrdersTable.Down;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Schema.DropIfExists('orders');
-  T := Schema.Table('customers');
-  T.DropColumn('nickname');
+  Table := Schema.Table('customers');
+  Table.DropColumn('nickname');
 end;
 
 initialization
@@ -62,9 +62,9 @@ end.
 ## Quando o SQL roda
 
 Você não precisa mandar nada. O SQL de cada tabela roda sozinho antes da próxima consulta desta thread (`Db.Execute`,
-`Schema.HasTable` e outras) ou no fim do `Up` ou do `Down`. Para rodar na hora, chame `T.Build` ou `Schema.Flush`.
+`Schema.HasTable` e outras) ou no fim do `Up` ou do `Down`. Para rodar na hora, chame `Table.Build` ou `Schema.Flush`.
 
-- Depois de gravada a tabela, a variável `T` não aceita mais nada. Chame `Schema.Table` para continuar.
+- Depois de gravada a tabela, a variável `Table` não aceita mais nada. Chame `Schema.Table` para continuar.
 - Fora de uma migration, termine com `Schema.Flush`.
 - `Schema.Create` gera um único `CREATE TABLE`, com índices e chaves. Ou a tabela nasce inteira, ou não nasce.
 - `Schema.Table` junta tudo num único `ALTER TABLE` quando um passo não depende do outro. Renomear sai separado, e apagar e recriar o
@@ -77,20 +77,20 @@ Você não precisa mandar nada. O SQL de cada tabela roda sozinho antes da próx
 
 | Para | Escreva |
 |---|---|
-| Criar coluna de texto ou de conjunto | `T.Str('x', 50)` / `T.SetOf('x', [...])` |
+| Criar coluna de texto ou de conjunto | `Table.Str('x', 50)` / `Table.SetOf('x', [...])` |
 | Usar valor padrão calculado | `.Default(Raw('...'))` |
 | Usar valor padrão nulo | `.Default(DbNull)` (unit `Clermont.Db.Driver`) |
-| Criar chave para um model | `T.ForeignIdFor(TUser)` |
+| Criar chave para um model | `Table.ForeignIdFor(TUser)` |
 | Definir a posição da coluna | `.After('x')` em cada coluna |
-| Apagar coluna ou índice | `T.DropColumn(['a', 'b'])`, `T.DropIndex(['a'])` |
-| Apagar chave estrangeira | `T.DropForeign('name')` com o nome da chave, ou `T.DropForeign(['column'])` com as colunas |
+| Apagar coluna ou índice | `Table.DropColumn(['a', 'b'])`, `Table.DropIndex(['a'])` |
+| Apagar chave estrangeira | `Table.DropForeign('name')` com o nome da chave, ou `Table.DropForeign(['column'])` com as colunas |
 | Desligar as chaves por um momento | `Schema.WithoutForeignKeyConstraints(SomeMethod)` |
-| Definir opções da tabela | `T.Engine('InnoDB')`, `T.Comment`, `T.Temporary` |
+| Definir opções da tabela | `Table.Engine('InnoDB')`, `Table.Comment`, `Table.Temporary` |
 | Usar transação ou condição para rodar | `function WithinTransaction`, `function ShouldRun` |
 
-Há também atalhos: `T.Money` (15,2), `T.BigInt`, `T.Int`, `T.Bool` e `T.Blob` (longblob).
+Há também atalhos: `Table.Money` (15,2), `Table.BigInt`, `Table.Int`, `Table.Bool` e `Table.Blob` (longblob).
 
-`Id` e `ForeignId` são `bigint unsigned`. As colunas de `Timestamps` são `timestamp`, que só vai até 2038. Use `T.DateTime` se precisar
+`Id` e `ForeignId` são `bigint unsigned`. As colunas de `Timestamps` são `timestamp`, que só vai até 2038. Use `Table.DateTime` se precisar
 passar disso.
 
 ## Comandos

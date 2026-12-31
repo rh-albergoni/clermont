@@ -18,17 +18,17 @@ implementation
 
 procedure TCreateCacheTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('cache');
-  T.Str('key').Primary;
-  T.MediumText('value');
-  T.BigInteger('expiration').Index;
+  Table := Schema.Create('cache');
+  Table.Str('key').Primary;
+  Table.MediumText('value');
+  Table.BigInteger('expiration').Index;
 
-  T := Schema.Create('cache_locks');
-  T.Str('key').Primary;
-  T.Str('owner');
-  T.BigInteger('expiration').Index;
+  Table := Schema.Create('cache_locks');
+  Table.Str('key').Primary;
+  Table.Str('owner');
+  Table.BigInteger('expiration').Index;
 end;
 
 procedure TCreateCacheTable.Down;

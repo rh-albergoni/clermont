@@ -18,18 +18,18 @@ implementation
 
 procedure TCreateProductsTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('products');
-  T.Id;
-  T.Str('name', 120).Index;
-  T.Str('sku', 30).Unique;
-  T.Text('description').Nullable;
-  T.Decimal('price', 10, 2);
-  T.UnsignedInteger('stock').Default(0);   { unsigned: not even a bug can make the stock negative }
-  T.Str('photo').Nullable;
-  T.Timestamps;
-  T.SoftDeletes;
+  Table := Schema.Create('products');
+  Table.Id;
+  Table.Str('name', 120).Index;
+  Table.Str('sku', 30).Unique;
+  Table.Text('description').Nullable;
+  Table.Decimal('price', 10, 2);
+  Table.UnsignedInteger('stock').Default(0); { unsigned: not even a bug can make the stock negative }
+  Table.Str('photo').Nullable;
+  Table.Timestamps;
+  Table.SoftDeletes;
 end;
 
 procedure TCreateProductsTable.Down;

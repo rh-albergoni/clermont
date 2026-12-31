@@ -65,25 +65,25 @@ end;
 
 procedure ExampleCache;
 var
-  S: TReportService;
+  Service: TReportService;
   Name: string;
   Total: Integer;
   Active: Boolean;
-  J: TJson;
+  Summary: TJson;
 begin
-  S := TReportService.Create;
+  Service := TReportService.Create;
   Cache.Put('name', 'Anna', 600);
   Name := Cache.Get('name');
   Total := Cache.Get('total', 0);
   Cache.Put('active', True);
   Active := Cache.Get('active');
   Ok((Name = 'Anna') and (Total = 0) and Active, 'cache: values');
-  J := S.Summary(7);
-  J := S.Summary(7);
-  Ok((Arr.GetInt(J, 'total') = 10) and (S.Generated = 1), 'cache: Remember');
-  if Cache.Lock('closing', 10).Get(S.Close) then Total := S.Generated;
+  Summary := Service.Summary(7);
+  Summary := Service.Summary(7);
+  Ok((Arr.GetInt(Summary, 'total') = 10) and (Service.Generated = 1), 'cache: Remember');
+  if Cache.Lock('closing', 10).Get(Service.Close) then Total := Service.Generated;
   Ok(Total = 101, 'cache: Lock');
-  Cache.Lock('closing', 10).Block(5, S.Close);
+  Cache.Lock('closing', 10).Block(5, Service.Close);
   Cache.Tags(['customers', 'sp']).Put('list', '1,2', 60);
   Cache.Tags('sp').Flush;
   Ok(Cache.Tags(['customers', 'sp']).Missing('list'), 'cache: Tags');
@@ -92,12 +92,12 @@ end;
 
 procedure ExampleLimit;
 var
-  R: TThrottleResult;
+  Limit: TThrottleResult;
 begin
   if not RateLimiter.Attempt('send:7', 5) then Ok(False, 'limit');
   RateLimiter.Define('api', ApiLimit);
-  R := RateLimiter.Throttle('api', RateLimiter.Resolve('api', nil));
-  Ok(R.Allowed and (R.Remaining = 59), 'named limiter');
+  Limit := RateLimiter.Throttle('api', RateLimiter.Resolve('api', nil));
+  Ok(Limit.Allowed and (Limit.Remaining = 59), 'named limiter');
 end;
 
 procedure FilesExample;
@@ -118,17 +118,17 @@ end;
 
 procedure HttpExample;
 var
-  P: TRequestPool;
+  Pool: TRequestPool;
   Id: string;
 begin
   Http.Fake('api.example.com/*', '{"user":{"id":9}}');
   Http.PreventStrayRequests;
   Id := Http.WithToken('t').AcceptJson.Timeout(5).Retry(3, 100, OnlyFive).Post('https://api.example.com/users', ['name', 'Anna']).Throw.Value('user.id');
-  P := Http.Pool;
-  P.Add.Get('https://api.example.com/1');
-  P.Add('two').Get('https://api.example.com/2');
-  P.Send(5);
-  Ok((Id = '9') and P[0].Ok and P.Named('two').Ok, 'http');
+  Pool := Http.Pool;
+  Pool.Add.Get('https://api.example.com/1');
+  Pool.Add('two').Get('https://api.example.com/2');
+  Pool.Send(5);
+  Ok((Id = '9') and Pool[0].Ok and Pool.Named('two').Ok, 'http');
   Http.AssertSentCount(3);
   Http.StopFaking;
 end;
@@ -159,11 +159,11 @@ end;
 
 procedure LogExample;
 var
-  C: TLogConfig;
+  Settings: TLogConfig;
 begin
-  C := DefaultLogConfig('daily');
-  C.Path := TempDir('example') + '/clermont.log';
-  Log.AddChannel('journal', C);
+  Settings := DefaultLogConfig('daily');
+  Settings.Path := TempDir('example') + '/clermont.log';
+  Log.AddChannel('journal', Settings);
   Log.WithContext(['request-id', Str.Uuid]);
   Log.Channel('journal').Error('Order failed', ['id', 5]);
   Log.Stack(['journal', 'mem']).Warning('Low stock');

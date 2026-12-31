@@ -27,7 +27,7 @@ type
     FRoles: TCollection<TRole>;
     function GetInitial: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
     procedure Creating; override;
     class procedure OnlyActive(Query: TQuery<TCustomer>); static;
   public
@@ -57,7 +57,7 @@ type
     FPaid: Boolean;
     FCustomer: TCustomer;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property CustomerId: Int64 read FCustomerId write FCustomerId;
@@ -71,23 +71,23 @@ type
     FId: Int64;
     FName: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
   end;
 
-class procedure TCustomer.Configure(M: TModelInfo);
+class procedure TCustomer.Configure(Model: TModelInfo);
 begin
-  M.Table('x_customers');                       { without this: plural of the class name }
-  M.Fillable(['name', 'email', 'password', 'credit_limit', 'active', 'visit_at']);
-  M.Hidden(['password', 'deleted_at']);
-  M.Appends(['initial']);
-  M.Casts(['password', 'hashed']);
-  M.Default('active', True);
-  M.Nullable<TDateTime>('VisitAt', TCustomer(nil).FVisitAt);
-  M.SoftDeletes;
-  M.BelongsToMany('Roles', TRole).Table('x_customer_role').WithPivot(['level']);
+  Model.Table('x_customers');                   { without this: plural of the class name }
+  Model.Fillable(['name', 'email', 'password', 'credit_limit', 'active', 'visit_at']);
+  Model.Hidden(['password', 'deleted_at']);
+  Model.Appends(['initial']);
+  Model.Casts(['password', 'hashed']);
+  Model.Default('active', True);
+  Model.Nullable<TDateTime>('VisitAt', TCustomer(nil).FVisitAt);
+  Model.SoftDeletes;
+  Model.BelongsToMany('Roles', TRole).Table('x_customer_role').WithPivot(['level']);
 end;
 
 procedure TCustomer.Creating;
@@ -116,16 +116,16 @@ begin
   Result := Related<TRole>('roles');
 end;
 
-class procedure TOrder.Configure(M: TModelInfo);
+class procedure TOrder.Configure(Model: TModelInfo);
 begin
-  M.Table('x_orders');
-  M.Unguarded;
+  Model.Table('x_orders');
+  Model.Unguarded;
 end;
 
-class procedure TRole.Configure(M: TModelInfo);
+class procedure TRole.Configure(Model: TModelInfo);
 begin
-  M.Table('x_roles');
-  M.Unguarded;
+  Model.Table('x_roles');
+  Model.Unguarded;
 end;
 {end}
 
@@ -180,21 +180,22 @@ end;
 var
   Failures: Integer = 0;
 
-procedure Ok(C: Boolean; const N: string; const Extra: string = '');
+procedure Ok(Condition: Boolean; const Name: string; const Extra: string = '');
 begin
-  if C then WriteLn('ok    ', N) else begin WriteLn('FAILURE ', N, '  ', Extra); Inc(Failures); end;
+  if Condition then WriteLn('ok    ', Name) else begin WriteLn('FAILURE ', Name, '  ', Extra); Inc(Failures); end;
 end;
 
 procedure Mark(Lines: TJson); begin end;
 
 procedure Queries;
 var
-  J, Line: TJson;
-  N: Int64;
+  Orders, Line: TJson;
+  Changed: Int64;
+  Total: Int64 = 0;
   Tx: TTransaction;
 begin
 {doc:query}
-J := Db.Table('x_orders as p')
+Orders := Db.Table('x_orders as p')
   .Join('x_customers as c', 'c.id', 'p.customer_id')
   .Where('p.paid', True)
   .WhereGroup.Where('p.total', '>=', 100).OrWhereNull('c.deleted_at').EndGroup
@@ -205,14 +206,14 @@ J := Db.Table('x_orders as p')
   .OrderByDesc('sum').Limit(10)
   .Get;                                        { TJson: an array of objects }
 
-N := Db.Table('x_orders').Where('paid', False).Update(['paid', True, 'total', Db.Raw('total + 1')]);
+Changed := Db.Table('x_orders').Where('paid', False).Update(['paid', True, 'total', Db.Raw('total + 1')]);
 Db.Table('x_roles').Upsert([['id', 1, 'name', 'admin'], ['id', 2, 'name', 'reader']], ['id'], ['name']);
 Db.Table('x_roles').Where('id', 2).Increment('uses_count', 5);
 
 for Line in Db.Table('x_orders').Lazy(500) do   { in batches; each batch frees the previous one }
-  Inc(N, Line.Get('id').AsInt);
+  Inc(Total, Line.Get('id').AsInt);
 {end}
-  Ok((J.Count = 1) and (J[0].Get('name').AsString = 'Anna') and (N > 0), 'query', J.AsString);
+  Ok((Orders.Count = 1) and (Orders[0].Get('name').AsString = 'Anna') and (Changed + Total > 0), 'query', Orders.AsString);
 
 {doc:transaction}
 Tx := Db.BeginTransaction;                     { without Commit, it rolls back by itself at the end of the scope, even on an exception }
@@ -225,56 +226,56 @@ end;
 
 procedure Models;
 var
-  C: TCustomer;
-  P: TRole;
-  L: TCollection<TCustomer>;
+  Customer: TCustomer;
+  Role: TRole;
+  Customers: TCollection<TCustomer>;
   Names: TDbValues;
 begin
 {doc:usage}
-C := TCustomer.New(['name', 'Beth', 'email', 'BETH@x.com', 'password', 'secret']);   { create: only the Fillable fields go in }
-C.CreditLimit := 200;
-C.Save;                                        { UPDATE only what changed }
-C := TCustomer.FindOrFail(C.Id);                { 404 if there is none }
-C.VisitAt := Now;
-if C.IsDirty('visit_at') then C.Save;
-C.Update(['name', 'Bethany']);
+Customer := TCustomer.New(['name', 'Beth', 'email', 'BETH@x.com', 'password', 'secret']); { create: only the Fillable fields go in }
+Customer.CreditLimit := 200;
+Customer.Save;                                 { UPDATE only what changed }
+Customer := TCustomer.FindOrFail(Customer.Id);  { 404 if there is none }
+Customer.VisitAt := Now;
+if Customer.IsDirty('visit_at') then Customer.Save;
+Customer.Update(['name', 'Bethany']);
 TCustomer.UpdateOrCreate(['email', 'carl@x.com'], ['name', 'Carl']);
 
-L := TCustomer.Scope(TCustomer.OnlyActive).WhereNull('visit_at').OrderBy('name').Get;
-for C in L do WriteLn('      ', C.Name);
-Names := L.Where('credit_limit', '>', 0).SortBy('name').Pluck('name');
+Customers := TCustomer.Scope(TCustomer.OnlyActive).WhereNull('visit_at').OrderBy('name').Get;
+for Customer in Customers do WriteLn('      ', Customer.Name);
+Names := Customers.Where('credit_limit', '>', 0).SortBy('name').Pluck('name');
 
 TCustomer.Where('email', 'carl@x.com').First.Delete;      { soft delete }
 TCustomer.OnlyTrashed.Restore;
 {end}
-  Ok((TCustomer.Count = 3) and (L.Count = 2) and (Length(Names) = 1) and Hash.Check('secret', TCustomer.Find(2).Password), 'model');
+  Ok((TCustomer.Count = 3) and (Customers.Count = 2) and (Length(Names) = 1) and Hash.Check('secret', TCustomer.Find(2).Password), 'model');
 
 {doc:relations}
-L := TCustomer.Include('orders').Include('roles').WithCount('orders').WithSum('orders', 'total').Get;   { 3 queries in all }
-L := TCustomer.WhereHas('orders', TOrder.Where('total', '>', 50)).Get;
-L := TCustomer.WhereRelation('orders', 'paid', True).WhereDoesntHave('roles').Get;
+Customers := TCustomer.Include('orders').Include('roles').WithCount('orders').WithSum('orders', 'total').Get; { 3 queries in all }
+Customers := TCustomer.WhereHas('orders', TOrder.Where('total', '>', 50)).Get;
+Customers := TCustomer.WhereRelation('orders', 'paid', True).WhereDoesntHave('roles').Get;
 
-C := TCustomer.First;
-C.OrdersQuery.New(['total', 30]);             { saves with customer_id filled in }
-C.RolesQuery.Attach(1, ['level', 3]);
-C.RolesQuery.Sync([1, PivotRow(2, ['level', 9])]);
-C.Load('roles');
-for P in C.Roles do WriteLn('      ', P.Name, ' ', P.Pivot['level'].AsInt);
+Customer := TCustomer.First;
+Customer.OrdersQuery.New(['total', 30]);      { saves with customer_id filled in }
+Customer.RolesQuery.Attach(1, ['level', 3]);
+Customer.RolesQuery.Sync([1, PivotRow(2, ['level', 9])]);
+Customer.Load('roles');
+for Role in Customer.Roles do WriteLn('      ', Role.Name, ' ', Role.Pivot['level'].AsInt);
 {end}
-  Ok((C.Roles.Count = 2) and (C.Roles[1].Pivot['level'].AsInt = 9) and (L.Count = 1), 'relations', IntToStr(L.Count));
+  Ok((Customer.Roles.Count = 2) and (Customer.Roles[1].Pivot['level'].AsInt = 9) and (Customers.Count = 1), 'relations', IntToStr(Customers.Count));
 end;
 
 procedure Pages;
 var
-  S: string;
+  Json: string;
 begin
 {doc:pagination}
-S := ObjectToJson(TCustomer.OrderBy('name').Paginate(2));                  { current_page, data, total, links... }
-S := ObjectToJson(TCustomer.OrderBy('name').SimplePaginate(2));            { without the total }
-S := ObjectToJson(Db.Table('x_customers').OrderBy('id').CursorPaginate(2)); { next_cursor, prev_cursor }
-S := TCustomerResource.Collection(TCustomer.Include('orders').Paginate(2).WithQueryString).ToJson;   { data, links, meta }
+Json := ObjectToJson(TCustomer.OrderBy('name').Paginate(2));               { current_page, data, total, links... }
+Json := ObjectToJson(TCustomer.OrderBy('name').SimplePaginate(2));         { without the total }
+Json := ObjectToJson(Db.Table('x_customers').OrderBy('id').CursorPaginate(2)); { next_cursor, prev_cursor }
+Json := TCustomerResource.Collection(TCustomer.Include('orders').Paginate(2).WithQueryString).ToJson; { data, links, meta }
 {end}
-  Ok((Pos('{"data":[{"id":1,"name":"Anna","credit_limit":490,"orders":[', S) = 1) and (Pos('"meta":{"current_page":1', S) > 0) and (Pos('"paid":', S) > 0), 'pagination in a resource', S);
+  Ok((Pos('{"data":[{"id":1,"name":"Anna","credit_limit":490,"orders":[', Json) = 1) and (Pos('"meta":{"current_page":1', Json) > 0) and (Pos('"paid":', Json) > 0), 'pagination in a resource', Json);
 end;
 
 begin

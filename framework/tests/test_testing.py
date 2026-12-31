@@ -40,10 +40,10 @@ r = run(f"{dir_}/build/test/app", "test"); ok("refuses without APP_ENV=testing",
 
 # with a database
 r = art("make:model", "Product", "-mf"); m = [x for x in os.listdir(f"{dir_}/database/migrations") if "create_products_table" in x][0]
-swap(f"database/migrations/{m}", "T.Id;", "T.Id;\n  T.Str('name', 80);")
+swap(f"database/migrations/{m}", "Table.Id;", "Table.Id;\n  Table.Str('name', 80);")
 swap("app/Models/Product.pas", "    FId: Int64;", "    FId: Int64;\n    FName: string;")
 swap("app/Models/Product.pas", "write FId;", "write FId;\n    property Name: string read FName write FName;")
-swap("app/Models/Product.pas", "M.Fillable([]);", "M.Fillable(['name']);")
+swap("app/Models/Product.pas", "Model.Fillable([]);", "Model.Fillable(['name']);")
 swap("database/factories/ProductFactory.pas", "{ Model.Name := Faker.Name; }", "Model.Name := Faker.Name;")
 def charClass(n, body):
     return f"""unit {n};

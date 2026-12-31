@@ -18,7 +18,7 @@ type
     FProduct: TProduct;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property OrderId: Int64 read FOrderId write FOrderId;
@@ -32,10 +32,10 @@ type
 
 implementation
 
-class procedure TOrderItem.Configure(M: TModelInfo);
+class procedure TOrderItem.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['product_id', 'quantity', 'unit_price']);
-  M.BelongsTo('Product', TProduct).WithTrashed;
+  Model.Fillable(['product_id', 'quantity', 'unit_price']);
+  Model.BelongsTo('Product', TProduct).WithTrashed;
 end;
 
 initialization

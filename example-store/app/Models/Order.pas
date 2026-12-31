@@ -23,7 +23,7 @@ type
     FItems: TCollection<TOrderItem>;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   public
     function ItemsQuery: TQuery<TOrderItem>;
   published
@@ -51,10 +51,10 @@ begin
   Result := GetEnumName(TypeInfo(TOrderStatus), Ord(Status));
 end;
 
-class procedure TOrder.Configure(M: TModelInfo);
+class procedure TOrder.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['customer_id']);
-  M.BelongsTo('Customer', TCustomer).WithTrashed;   { an old order still shows its deleted customer }
+  Model.Fillable(['customer_id']);
+  Model.BelongsTo('Customer', TCustomer).WithTrashed; { an old order still shows its deleted customer }
 end;
 
 function TOrder.ItemsQuery: TQuery<TOrderItem>;

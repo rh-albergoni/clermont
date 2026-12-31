@@ -26,7 +26,7 @@ type
     FRoles: TCollection<TRole>;
     function GetInitial: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
     procedure Creating; override;
     class procedure OnlyActive(Query: TQuery<TCustomer>); static;
   public
@@ -56,7 +56,7 @@ type
     FPaid: Boolean;
     FCustomer: TCustomer;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property CustomerId: Int64 read FCustomerId write FCustomerId;
@@ -70,23 +70,23 @@ type
     FId: Int64;
     FName: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
   end;
 
-class procedure TCustomer.Configure(M: TModelInfo);
+class procedure TCustomer.Configure(Model: TModelInfo);
 begin
-  M.Table('x_customers');                  { sem isto: plural do nome da classe }
-  M.Fillable(['name', 'email', 'password', 'credit_limit', 'active', 'visit_at']);
-  M.Hidden(['password', 'deleted_at']);
-  M.Appends(['initial']);
-  M.Casts(['password', 'hashed']);
-  M.Default('active', True);
-  M.Nullable<TDateTime>('VisitAt', TCustomer(nil).FVisitAt);
-  M.SoftDeletes;
-  M.BelongsToMany('Roles', TRole).Table('x_customer_role').WithPivot(['level']);
+  Model.Table('x_customers');              { sem isto: plural do nome da classe }
+  Model.Fillable(['name', 'email', 'password', 'credit_limit', 'active', 'visit_at']);
+  Model.Hidden(['password', 'deleted_at']);
+  Model.Appends(['initial']);
+  Model.Casts(['password', 'hashed']);
+  Model.Default('active', True);
+  Model.Nullable<TDateTime>('VisitAt', TCustomer(nil).FVisitAt);
+  Model.SoftDeletes;
+  Model.BelongsToMany('Roles', TRole).Table('x_customer_role').WithPivot(['level']);
 end;
 
 procedure TCustomer.Creating;
@@ -115,16 +115,16 @@ begin
   Result := Related<TRole>('roles');
 end;
 
-class procedure TOrder.Configure(M: TModelInfo);
+class procedure TOrder.Configure(Model: TModelInfo);
 begin
-  M.Table('x_orders');
-  M.Unguarded;
+  Model.Table('x_orders');
+  Model.Unguarded;
 end;
 
-class procedure TRole.Configure(M: TModelInfo);
+class procedure TRole.Configure(Model: TModelInfo);
 begin
-  M.Table('x_roles');
-  M.Unguarded;
+  Model.Table('x_roles');
+  Model.Unguarded;
 end;
 ```
 
@@ -133,18 +133,18 @@ end;
 Criar, buscar, alterar, filtrar e apagar:
 
 ```pascal
-C := TCustomer.New(['name', 'Beth', 'email', 'BETH@x.com', 'password', 'secret']);   { cria: só entram os campos de Fillable }
-C.CreditLimit := 200;
-C.Save;                                        { UPDATE só do que mudou }
-C := TCustomer.FindOrFail(C.Id);               { 404 se não houver }
-C.VisitAt := Now;
-if C.IsDirty('visit_at') then C.Save;
-C.Update(['name', 'Bethany']);
+Customer := TCustomer.New(['name', 'Beth', 'email', 'BETH@x.com', 'password', 'secret']); { cria: só entram os campos de Fillable }
+Customer.CreditLimit := 200;
+Customer.Save;                                 { UPDATE só do que mudou }
+Customer := TCustomer.FindOrFail(Customer.Id); { 404 se não houver }
+Customer.VisitAt := Now;
+if Customer.IsDirty('visit_at') then Customer.Save;
+Customer.Update(['name', 'Bethany']);
 TCustomer.UpdateOrCreate(['email', 'carl@x.com'], ['name', 'Carl']);
 
-L := TCustomer.Scope(TCustomer.OnlyActive).WhereNull('visit_at').OrderBy('name').Get;
-for C in L do WriteLn('      ', C.Name);
-Names := L.Where('credit_limit', '>', 0).SortBy('name').Pluck('name');
+Customers := TCustomer.Scope(TCustomer.OnlyActive).WhereNull('visit_at').OrderBy('name').Get;
+for Customer in Customers do WriteLn('      ', Customer.Name);
+Names := Customers.Where('credit_limit', '>', 0).SortBy('name').Pluck('name');
 
 TCustomer.Where('email', 'carl@x.com').First.Delete;      { soft delete }
 TCustomer.OnlyTrashed.Restore;
@@ -156,20 +156,20 @@ Tudo do capítulo [Consultas](queries.md) vale direto na classe: `TCustomer.Wher
 
 | Para | Use |
 | --- | --- |
-| Definir tabela, campos liberados, campos ocultos e conversões | `M.Table`, `M.Fillable`, `M.Hidden`, `M.Casts` em `Configure` |
+| Definir tabela, campos liberados, campos ocultos e conversões | `Model.Table`, `Model.Fillable`, `Model.Hidden`, `Model.Casts` em `Configure` |
 | Criar e gravar | `TCustomer.New([...])` (`Create` é o construtor do Pascal) |
 | Apagar pela chave | `TCustomer.Delete([1, 2])` |
 | Comparar models ou tirar alguns da lista | `IsSame` / `IsNot` / `Except_` |
 | Carregar relações | `Include('orders')` (`with` é palavra reservada) |
 | Escrever um escopo | `class procedure OnlyActive(Query: TQuery<TCustomer>); static;` e `.Scope(TCustomer.OnlyActive)` |
 | Escrever um escopo com argumento | `class procedure InState(Query: TQuery<TCustomer>; const Args: array of TDbValue); static;` e `.Scope(TCustomer.InState, ['NY'])` |
-| Criar um escopo global | `AddGlobalScope(M, 'active', OnlyActive)` em `Configure` |
-| Calcular um campo | uma propriedade só de leitura, que entra no JSON com `M.Appends` |
+| Criar um escopo global | `AddGlobalScope(Model, 'active', OnlyActive)` em `Configure` |
+| Calcular um campo | uma propriedade só de leitura, que entra no JSON com `Model.Appends` |
 | Tratar um valor na atribuição | um método `SetX` |
 | Escolher o tipo da coluna | o tipo da propriedade: `Int64`, `Boolean`, um enumerado, `TJson` |
-| Gravar um enumerado | o nome do item, como está no Pascal: `TStatus = (pending, paid)` grava `'pending'`. Combine com `T.Enum('status', ['pending', 'paid'])` |
+| Gravar um enumerado | o nome do item, como está no Pascal: `TStatus = (pending, paid)` grava `'pending'`. Combine com `Table.Enum('status', ['pending', 'paid'])` |
 | Converter com regra | `hashed`, `encrypted`, `decimal:2`, `date:d/m/Y`, `datetime:Y-m-d H:i` |
-| Usar UUID, ULID e soft delete | `M.HasUuids`, `M.HasUlids`, `M.SoftDeletes` |
+| Usar UUID, ULID e soft delete | `Model.HasUuids`, `Model.HasUlids`, `Model.SoftDeletes` |
 | Limpar registros antigos de tempos em tempos | `class function Prunable: TModelQuery; override`, e `PruneModels([TLog])` |
 | Ligar o modo rigoroso | `TModelBase.ShouldBeStrict` |
 
@@ -204,9 +204,9 @@ TCustomer.Observe(TCustomerObserver);     { no boot }
 
 Estas regras decidem o que chega ao banco.
 
-- **Sem `Fillable` nem `Guarded`, nenhum campo entra** por `New`, `Fill` ou `Update`. Para liberar tudo, use `M.Unguarded`.
+- **Sem `Fillable` nem `Guarded`, nenhum campo entra** por `New`, `Fill` ou `Update`. Para liberar tudo, use `Model.Unguarded`.
 - **Texto vazio que você não informou** fica fora do INSERT, e vale o padrão da coluna.
-- **Número, booleano, enumerado e `TNullable` vão sempre** (0, False, NULL), porque o Pascal não sabe se alguém os preencheu. Se a coluna tem um padrão, repita em `M.Default`.
+- **Número, booleano, enumerado e `TNullable` vão sempre** (0, False, NULL), porque o Pascal não sabe se alguém os preencheu. Se a coluna tem um padrão, repita em `Model.Default`.
 - **Gravar um registro que não existe mais** gera 404.
 - **Em `Updated` e `Saved`, use `WasChanged`.** O que acabou de ser gravado já não está `IsDirty`.
 - **`Update` e `Delete` pela consulta** não disparam eventos.
@@ -217,12 +217,12 @@ Estas regras decidem o que chega ao banco.
 Datas e valores `Currency` seguem algumas regras na entrada e no JSON.
 
 - **Data pura (`TDate`) que chega com hora e fuso** guarda o dia escrito: `2026-12-31T00:00:00Z` é dia 31. Em `TDateTime`, o horário é convertido para o fuso da aplicação.
-- **Datas no JSON** saem em ISO 8601 UTC (`2026-12-31T15:00:00.000000Z`), convertidas a partir do fuso de `Carbon.SetTimezone`. Um `TDate` sai como `2026-12-31`. Mude com `M.DateFormat` ou com uma conversão.
+- **Datas no JSON** saem em ISO 8601 UTC (`2026-12-31T15:00:00.000000Z`), convertidas a partir do fuso de `Carbon.SetTimezone`. Um `TDate` sai como `2026-12-31`. Mude com `Model.DateFormat` ou com uma conversão.
 - **`Currency`** sai como número, ou como texto com `decimal:2`.
 
 ## Coleções
 
-`Get` devolve uma `TCollection<T>`, que você percorre com `for C in L do`. Estes métodos trabalham na memória:
+`Get` devolve uma `TCollection<T>`, que você percorre com `for Customer in Customers do`. Estes métodos trabalham na memória:
 
 - Buscar: `Find`, `FindOrFail` (404), `Only`, `Except_`, `Diff`
 - Filtrar e transformar: `Filter`, `Reject`, `Map`, `Pluck`, `Sum`

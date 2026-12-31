@@ -6,8 +6,8 @@
 
 | Para | Use |
 | --- | --- |
-| Enviar o link | `Password.SendResetLink(['email', E])`, que devolve `psResetLinkSent`, `psInvalidUser` ou `psResetThrottled` |
-| Trocar a senha | `Password.Reset(['email', E, 'token', T, 'password', P], SavePassword)`, que devolve `psPasswordReset`, `psInvalidToken` ou `psInvalidUser` |
+| Enviar o link | `Password.SendResetLink(['email', Email])`, que devolve `psResetLinkSent`, `psInvalidUser` ou `psResetThrottled` |
+| Trocar a senha | `Password.Reset(['email', Email, 'token', Token, 'password', NewPassword], SavePassword)`, que devolve `psPasswordReset`, `psInvalidToken` ou `psInvalidUser` |
 | Usar outro broker ou cuidar dos tokens você mesmo | `Password.Broker('admins')`, `CreateToken`, `TokenExists`, `DeleteToken` |
 | Mudar o endereço e o texto do e-mail | `ResetUrlUsing := ScreenAddress`, `ResetMailUsing := MyMessage` |
 | Enviar a verificação | `EmailVerification.SendNotification(User)` |

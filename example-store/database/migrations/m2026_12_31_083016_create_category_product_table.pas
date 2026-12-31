@@ -18,12 +18,12 @@ implementation
 
 procedure TCreateCategoryProductTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('category_product');
-  T.ForeignId('category_id').Constrained.CascadeOnDelete;
-  T.ForeignId('product_id').Constrained.CascadeOnDelete;
-  T.Primary(['category_id', 'product_id']);
+  Table := Schema.Create('category_product');
+  Table.ForeignId('category_id').Constrained.CascadeOnDelete;
+  Table.ForeignId('product_id').Constrained.CascadeOnDelete;
+  Table.Primary(['category_id', 'product_id']);
 end;
 
 procedure TCreateCategoryProductTable.Down;

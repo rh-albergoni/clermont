@@ -8,10 +8,10 @@ the URL come from the request, as long as `Clermont.Database` is in the program.
 There are three kinds: with a total, without a total, and by cursor.
 
 ```pascal
-S := ObjectToJson(TCustomer.OrderBy('name').Paginate(2));                  { current_page, data, total, links... }
-S := ObjectToJson(TCustomer.OrderBy('name').SimplePaginate(2));            { without the total }
-S := ObjectToJson(Db.Table('x_customers').OrderBy('id').CursorPaginate(2)); { next_cursor, prev_cursor }
-S := TCustomerResource.Collection(TCustomer.Include('orders').Paginate(2).WithQueryString).ToJson;   { data, links, meta }
+Json := ObjectToJson(TCustomer.OrderBy('name').Paginate(2));               { current_page, data, total, links... }
+Json := ObjectToJson(TCustomer.OrderBy('name').SimplePaginate(2));         { without the total }
+Json := ObjectToJson(Db.Table('x_customers').OrderBy('id').CursorPaginate(2)); { next_cursor, prev_cursor }
+Json := TCustomerResource.Collection(TCustomer.Include('orders').Paginate(2).WithQueryString).ToJson; { data, links, meta }
 ```
 
 | To | Write |

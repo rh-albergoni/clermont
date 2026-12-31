@@ -27,7 +27,7 @@ Inclua `Clermont.Auth` no seu `uses`.
 | Pegar o usuário atual | `Auth.User<TUser>`, `Request.User<TUser>` (sem tipo: `Auth.User`) |
 | Pegar o id do usuário | `Auth.Id` (inteiro, 0 = visitante) ou `Auth.Key` (texto, para UUID) |
 | Saber se alguém está logado | `Auth.Check`, `Auth.Guest` |
-| Entrar com e-mail e senha | `Auth.Attempt(['email', E, 'password', P, 'active', True])` |
+| Entrar com e-mail e senha | `Auth.Attempt(['email', Email, 'password', PlainPassword, 'active', True])` |
 | Validar, entrar e sair | `Auth.Validate`, `Once`, `Login`, `LoginUsingId`, `OnceUsingId`, `Logout` |
 | Escolher o guard | `Auth.Guard('api')` |
 | Fazer um guard com uma função | `Auth.ViaRequest('key', ByKey)` |

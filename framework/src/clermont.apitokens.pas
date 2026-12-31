@@ -23,7 +23,7 @@ type
     FLastUsedAt, FExpiresAt: TNullDateTime;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   public
     { nil if the text does not belong to an existing token. Does not check expiry }
     class function FindToken(const PlainText: string): TPersonalAccessToken;
@@ -143,13 +143,13 @@ end;
 
 { ---------- TPersonalAccessToken ---------- }
 
-class procedure TPersonalAccessToken.Configure(M: TModelInfo);
+class procedure TPersonalAccessToken.Configure(Model: TModelInfo);
 begin
-  M.Table('personal_access_tokens');
-  M.Fillable(['name', 'token', 'abilities', 'expires_at']);
-  M.Hidden(['token']);
-  M.specialize Nullable<TDateTime>('LastUsedAt', TPersonalAccessToken(nil).FLastUsedAt);
-  M.specialize Nullable<TDateTime>('ExpiresAt', TPersonalAccessToken(nil).FExpiresAt);
+  Model.Table('personal_access_tokens');
+  Model.Fillable(['name', 'token', 'abilities', 'expires_at']);
+  Model.Hidden(['token']);
+  Model.specialize Nullable<TDateTime>('LastUsedAt', TPersonalAccessToken(nil).FLastUsedAt);
+  Model.specialize Nullable<TDateTime>('ExpiresAt', TPersonalAccessToken(nil).FExpiresAt);
 end;
 
 class function TPersonalAccessToken.FindToken(const PlainText: string): TPersonalAccessToken;

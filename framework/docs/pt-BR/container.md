@@ -10,7 +10,7 @@ Diga ao container o que criar e por quanto tempo aquilo vive:
 App.Bind(IPayment, TPixPayment);           { um novo a cada vez }
 App.Scoped(TCart);                         { um por requisição, job ou comando }
 App.Singleton(TQuote);                     { um para o app inteiro, precisa aguentar várias threads }
-P := App.Make<IPayment>;
+Payment := App.Make<IPayment>;
 ```
 
 Registrar de novo troca a dependência na hora, o que ajuda nos testes.

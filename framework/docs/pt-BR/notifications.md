@@ -68,7 +68,7 @@ Notification.Extend('sms', TSmsChannel);
 Notification.RouteUsing(TUser, UserRoute);
 ```
 
-O seu canal é um `TSmsChannel = class(TNotificationChannel)` com um método `Send(Notifiable, N)`. O endereço vem de `Notification.RouteFor(Notifiable, 'sms', N)`.
+O seu canal é um `TSmsChannel = class(TNotificationChannel)` com um método `Send(Notifiable, Message)`. O endereço vem de `Notification.RouteFor(Notifiable, 'sms', Message)`.
 
 ## Leia as notificações do banco
 

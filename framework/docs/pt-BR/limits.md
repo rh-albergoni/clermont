@@ -123,7 +123,7 @@ Quatro motivos explicam a maior parte da lista:
 - **Uma coleção própria por model:** não há.
 - **`#[Refreshes]`:** chame `Refresh` depois de gravar.
 - **Relações dinâmicas (`resolveRelationUsing`) e chave primária composta:** não há.
-- **Uma propriedade `TNullable`** precisa ficar em `public` e ser registrada com `M.Nullable`, porque o FPC 3.2 não publica records.
+- **Uma propriedade `TNullable`** precisa ficar em `public` e ser registrada com `Model.Nullable`, porque o FPC 3.2 não publica records.
 - **Microssegundos (`DATETIME(6)`):** `Db.Table` lê e grava as 6 casas. `Now` e o JSON dos models têm milissegundos.
 - **Tetos:** 64 relações por model e 32 conexões nomeadas.
 

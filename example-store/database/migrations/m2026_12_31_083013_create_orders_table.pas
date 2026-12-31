@@ -18,17 +18,17 @@ implementation
 
 procedure TCreateOrdersTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('orders');
-  T.Id;
-  T.ForeignId('user_id').Constrained;
-  T.ForeignId('customer_id').Constrained;
-  T.Enum('status', ['pending', 'paid', 'sent', 'canceled']).Default('pending');
-  T.Decimal('total', 12, 2).Default(0);
-  T.Str('tracking', 40).Nullable;
-  T.Timestamps;
-  T.Index(['status', 'created_at']);
+  Table := Schema.Create('orders');
+  Table.Id;
+  Table.ForeignId('user_id').Constrained;
+  Table.ForeignId('customer_id').Constrained;
+  Table.Enum('status', ['pending', 'paid', 'sent', 'canceled']).Default('pending');
+  Table.Decimal('total', 12, 2).Default(0);
+  Table.Str('tracking', 40).Nullable;
+  Table.Timestamps;
+  Table.Index(['status', 'created_at']);
 end;
 
 procedure TCreateOrdersTable.Down;

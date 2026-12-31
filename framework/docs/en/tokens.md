@@ -9,7 +9,7 @@ Tokens look like `id|secret` (sha256, crc32b) and live in the `personal_access_t
 | To | Use |
 | --- | --- |
 | Create a token | `User.CreateToken('mobile', ['orders:read']).PlainTextToken` |
-| Set an expiry | `User.CreateToken(N, A, AppNow() + 7)` |
+| Set an expiry | `User.CreateToken(Name, Abilities, AppNow() + 7)` |
 | Revoke tokens | `User.Tokens.Delete`, `User.Tokens.Where('id', Id).Delete` |
 | Revoke the current token | `Request.User.CurrentAccessToken.Delete` |
 | Check an ability | `User.TokenCan('x')`, `User.TokenCant('x')` |

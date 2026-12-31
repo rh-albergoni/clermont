@@ -40,7 +40,7 @@ When you need more control, build the response yourself:
 
 `Obj(['a', 1])` and `ListOf([1, 2])` build JSON. For dates use `Carbon.Now`, which follows the app time zone, and not `Now`.
 
-`Response.Stream(S, ContentType)` is a special case: the server reads and frees the stream on another thread. Never give it
+`Response.Stream(Content, ContentType)` is a special case: the server reads and frees the stream on another thread. Never give it
 something that depends on the request.
 
 ## Reading a TJson
@@ -70,7 +70,7 @@ It inherits from `TFormRequest`, so everything in `Request` works inside it:
 The request type goes in the route (`Route.Post<TSellRequest>(...)`) or in `TApiController<TModel, TStore, TUpdate>`.
 
 `Index` in a `TApiController` always receives a plain `TRequest`. To validate the filters of a list, give the method another name
-and register `Route.Get<TFindRequest>('/products', C.Find)`.
+and register `Route.Get<TFindRequest>('/products', Products.Find)`.
 
 ## Input rules worth knowing
 

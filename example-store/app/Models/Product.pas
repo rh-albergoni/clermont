@@ -19,7 +19,7 @@ type
     FCategories: TCollection<TCategory>;
     FCreatedAt, FUpdatedAt, FDeletedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   public
     { scopes: TProduct.Scope(TProduct.LowStock, [5]) }
     class procedure Available(Query: TQuery<TProduct>); static;
@@ -41,11 +41,11 @@ type
 
 implementation
 
-class procedure TProduct.Configure(M: TModelInfo);
+class procedure TProduct.Configure(Model: TModelInfo);
 begin
-  M.Fillable(['name', 'sku', 'description', 'price', 'stock']);
-  M.SoftDeletes;
-  M.BelongsToMany('Categories', TCategory);   { category_product table }
+  Model.Fillable(['name', 'sku', 'description', 'price', 'stock']);
+  Model.SoftDeletes;
+  Model.BelongsToMany('Categories', TCategory); { category_product table }
 end;
 
 class procedure TProduct.Available(Query: TQuery<TProduct>);

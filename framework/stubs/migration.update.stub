@@ -18,18 +18,18 @@ implementation
 
 procedure {{ class }}.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Table('{{ table }}');
-  { T.Str('column').Nullable; }
+  Table := Schema.Table('{{ table }}');
+  { Table.Str('column').Nullable; }
 end;
 
 procedure {{ class }}.Down;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Table('{{ table }}');
-  { T.DropColumn('column'); }
+  Table := Schema.Table('{{ table }}');
+  { Table.DropColumn('column'); }
 end;
 
 initialization

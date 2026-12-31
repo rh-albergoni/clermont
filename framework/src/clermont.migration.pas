@@ -298,12 +298,12 @@ end;
 
 procedure TMigrator.CreateRepository;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := FSchema.Create(MigrationTable);
-  T.Increments('id');
-  T.Str('migration');
-  T.Integer('batch');
+  Table := FSchema.Create(MigrationTable);
+  Table.Increments('id');
+  Table.Str('migration');
+  Table.Integer('batch');
   FSchema.Flush;
 end;
 

@@ -18,11 +18,11 @@ implementation
 
 procedure {{ class }}.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('{{ table }}');
-  T.Id;
-  T.Timestamps;
+  Table := Schema.Create('{{ table }}');
+  Table.Id;
+  Table.Timestamps;
 end;
 
 procedure {{ class }}.Down;

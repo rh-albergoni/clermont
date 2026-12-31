@@ -8,7 +8,7 @@ uses
   Clermont.Container;
 
 type
-  { to use it: property X: {{ class }} read FX write FX; in the published section of a controller, service, job... }
+  { to use it: property Service: {{ class }} read FService write FService; in the published section of a controller, service, job... }
   {{ class }} = class(TService)
   published
     { dependencies, filled in by the container:

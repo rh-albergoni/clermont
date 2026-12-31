@@ -18,12 +18,12 @@ implementation
 
 procedure TCreatePasswordResetTokensTable.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('password_reset_tokens');
-  T.Str('email').Primary;
-  T.Str('token');
-  T.Timestamp('created_at').Nullable;
+  Table := Schema.Create('password_reset_tokens');
+  Table.Str('email').Primary;
+  Table.Str('token');
+  Table.Timestamp('created_at').Nullable;
 end;
 
 procedure TCreatePasswordResetTokensTable.Down;

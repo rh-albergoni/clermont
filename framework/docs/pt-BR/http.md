@@ -40,7 +40,7 @@ Quando precisar de mais controle, monte a resposta você mesmo:
 
 `Obj(['a', 1])` e `ListOf([1, 2])` montam JSON. Nas datas use `Carbon.Now`, que segue o fuso do app, e não `Now`.
 
-`Response.Stream(S, ContentType)` é um caso à parte: o servidor lê e libera o stream em outra thread. Nunca passe algo que dependa da
+`Response.Stream(Content, ContentType)` é um caso à parte: o servidor lê e libera o stream em outra thread. Nunca passe algo que dependa da
 requisição.
 
 ## Lendo um TJson
@@ -70,7 +70,7 @@ Ele herda de `TFormRequest`, então tudo de `Request` vale lá dentro:
 O tipo do request vai na rota (`Route.Post<TSellRequest>(...)`) ou no `TApiController<TModel, TStore, TUpdate>`.
 
 O `Index` de um `TApiController` recebe sempre um `TRequest` comum. Para validar os filtros de uma listagem, dê outro nome ao método e
-registre `Route.Get<TFindRequest>('/products', C.Find)`.
+registre `Route.Get<TFindRequest>('/products', Products.Find)`.
 
 ## Regras de entrada que vale saber
 
