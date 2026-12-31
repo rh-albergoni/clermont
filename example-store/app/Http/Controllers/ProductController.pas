@@ -5,7 +5,7 @@ unit ProductController;
 interface
 
 uses
-  Fw.Http, Fw.Routing, Product, ProductRepository, StoreProductRequest, UpdateProductRequest, SearchProductRequest;
+  Clermont.Http, Clermont.Routing, Product, ProductRepository, StoreProductRequest, UpdateProductRequest, SearchProductRequest;
 
 type
   TProductController = class(TApiController<TProduct, TStoreProductRequest, TUpdateProductRequest>)

@@ -5,7 +5,7 @@ unit {{ unit }};
 interface
 
 uses
-  Fw.Json, Fw.Validation;
+  Clermont.Json, Clermont.Validation;
 
 type
   { Rule.Use({{ class }}.Create);  or, at boot, Validator.Extend('rule_name', {{ class }}) }

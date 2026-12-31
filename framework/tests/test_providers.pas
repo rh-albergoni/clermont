@@ -1,9 +1,9 @@
-{ Fw.Providers fully wired: config, log, cache, throttle, locale, database commands. No database. }
+{ Clermont.Providers fully wired: config, log, cache, throttle, locale, database commands. No database. }
 program test_providers;
 {$mode delphi}{$H+}
 uses
-  {$ifdef unix}cthreads, cwstring,{$endif} Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Container, Fw.Lang, Fw.Http, Fw.Routing,
-  Fw.Middleware, Fw.Exceptions, Fw.App, Fw.Console, Fw.Commands, Fw.Commands.Local, Fw.Log, Fw.Cache, Fw.RateLimiter, Fw.Storage, Fw.Db, Fw.Db.Driver, Fw.Support, Fw.Providers;
+  {$ifdef unix}cthreads, cwstring,{$endif} Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Container, Clermont.Lang, Clermont.Http, Clermont.Routing,
+  Clermont.Middleware, Clermont.Exceptions, Clermont.App, Clermont.Console, Clermont.Commands, Clermont.Commands.Local, Clermont.Log, Clermont.Cache, Clermont.RateLimiter, Clermont.Storage, Clermont.Db, Clermont.Db.Driver, Clermont.Support, Clermont.Providers;
 type
   TUser = class(TBindable)
   public Id: string; function GetRouteKey: string; override;
@@ -88,11 +88,11 @@ begin
   T('  offset', FormatDateTime('dd hh:nn', MakeRequest('GET', '/?d=2026-07-02T01:30:00%2B02:00', '', []).Date('d')) = '01 20:30');
   Cache.Put('a', 5, 60); T('cache', Integer(Cache.Get('a')) = 5);
   T('prefix from the project folder', Pos(BasePath, Storage.Path('x')) = 1, Storage.Path('x'));
-  T('database commands in Clermont', Clermont.Has('migrate') and Clermont.Has('db:seed') and Clermont.Has('migrate:rollback'));
-  Cod := Clermont.Call('migrate:status', [], S); T('no database: clear error, code 1', (Cod = 1) and (Pos('atabase', S) > 0), S);
-  try Clermont.Call('migrate', ['--crooked'], S); T('wrong option', False); except on E: EConsole do T('wrong option', Pos('--crooked', E.Message) > 0); end;
-  Cod := Clermont.Call('lang:publish', [], S); T('lang:publish', (Cod = 0) and FileExists(BasePath('lang/pt_BR/http.json')) and FileExists(BasePath('lang/en/validation.json')), S);
-  Cod := Clermont.Call('lang:publish', [], S); T('lang:publish does not replace existing files', Pos('0 file', S) = 1, S);
+  T('database commands in Clermont', Cli.Has('migrate') and Cli.Has('db:seed') and Cli.Has('migrate:rollback'));
+  Cod := Cli.Call('migrate:status', [], S); T('no database: clear error, code 1', (Cod = 1) and (Pos('atabase', S) > 0), S);
+  try Cli.Call('migrate', ['--crooked'], S); T('wrong option', False); except on E: EConsole do T('wrong option', Pos('--crooked', E.Message) > 0); end;
+  Cod := Cli.Call('lang:publish', [], S); T('lang:publish', (Cod = 0) and FileExists(BasePath('lang/pt_BR/http.json')) and FileExists(BasePath('lang/en/validation.json')), S);
+  Cod := Cli.Call('lang:publish', [], S); T('lang:publish does not replace existing files', Pos('0 file', S) = 1, S);
 end;
 begin
   Folder := GetTempDir + 'test_prov_' + IntToStr(GetProcessID);
@@ -105,10 +105,10 @@ begin
   App.Boot;
   T('numbers and dates in the app locale', (Number.Currency(1234.5) = '$1,234.50') and (Carbon.Now.SubDays(3).DiffForHumans = '3 days ago'), Number.Currency(1234.5));
   BeginScope;
-  Cache.Put('a', 1); Cache.Put('b', 2); T('cache:forget', (Clermont.Call('cache:forget', ['a']) = 0) and not Cache.Has('a') and Cache.Has('b'));
-  T('cache:clear', (Clermont.Call('cache:clear') = 0) and not Cache.Has('b'));
-  Cache.Tags(['x']).Put('c', 1); Cache.Put('d', 1); T('cache:clear --tags', (Clermont.Call('cache:clear', ['--tags=x']) = 0) and not Cache.Tags(['x']).Has('c') and Cache.Has('d'));
-  try Clermont.Call('cache:clear', ['nothing']); T('missing cache', False); except on E: EConsole do T('missing cache', Pos('nothing', E.Message) > 0); end; Cache.Flush;
+  Cache.Put('a', 1); Cache.Put('b', 2); T('cache:forget', (Cli.Call('cache:forget', ['a']) = 0) and not Cache.Has('a') and Cache.Has('b'));
+  T('cache:clear', (Cli.Call('cache:clear') = 0) and not Cache.Has('b'));
+  Cache.Tags(['x']).Put('c', 1); Cache.Put('d', 1); T('cache:clear --tags', (Cli.Call('cache:clear', ['--tags=x']) = 0) and not Cache.Tags(['x']).Has('c') and Cache.Has('d'));
+  try Cli.Call('cache:clear', ['nothing']); T('missing cache', False); except on E: EConsole do T('missing cache', Pos('nothing', E.Message) > 0); end; Cache.Flush;
   EndScope;
   BeginScope; Tests; EndScope;
   App.Shutdown;

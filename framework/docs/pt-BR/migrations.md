@@ -14,7 +14,7 @@ unit m2026_12_31_120000_create_orders_table;   { o nome registrado é o da unit 
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateOrdersTable = class(TMigration)
@@ -79,7 +79,7 @@ Você não precisa mandar nada. O SQL de cada tabela roda sozinho antes da próx
 |---|---|
 | Criar coluna de texto ou de conjunto | `T.Str('x', 50)` / `T.SetOf('x', [...])` |
 | Usar valor padrão calculado | `.Default(Raw('...'))` |
-| Usar valor padrão nulo | `.Default(DbNull)` (unit `Fw.Db.Driver`) |
+| Usar valor padrão nulo | `.Default(DbNull)` (unit `Clermont.Db.Driver`) |
 | Criar chave para um model | `T.ForeignIdFor(TUser)` |
 | Definir a posição da coluna | `.After('x')` em cada coluna |
 | Apagar coluna ou índice | `T.DropColumn(['a', 'b'])`, `T.DropIndex(['a'])` |
@@ -95,8 +95,8 @@ passar disso.
 
 ## Comandos
 
-Cite `Fw.Db.Register` no `uses` do programa e os comandos entram no `Clermont`. Você pode rodá-los no terminal (`./app migrate`) ou no
-código (`Clermont.Call('migrate', ['--force'])`).
+Cite `Clermont.Db.Register` no `uses` do programa e os comandos entram no `Clermont`. Você pode rodá-los no terminal (`./app migrate`) ou no
+código (`Cli.Call('migrate', ['--force'])`).
 
 ```text
 migrate [--pretend] [--step] [--seed] [--seeder=X] [--force] [--isolated] [--graceful] [--schema-path=F] [--schema-only]
@@ -128,5 +128,5 @@ O `migrate` carrega o arquivo quando nenhuma migration rodou ainda. Arquivos fei
 
 ## Usando outro banco
 
-Todo o SQL de estrutura está em `TDbDialect`, em `fw.db.driver.pas`. `CompileTable` recebe a tabela como dados e devolve os comandos.
+Todo o SQL de estrutura está em `TDbDialect`, em `clermont.db.driver.pas`. `CompileTable` recebe a tabela como dados e devolve os comandos.
 O migrator, o blueprint e os comandos não mudam.

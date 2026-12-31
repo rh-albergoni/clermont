@@ -1,6 +1,6 @@
 program test_scope;
 {$mode objfpc}{$H+}
-uses {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Contnrs, Fw.Scope;
+uses {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Contnrs, Clermont.Scope;
 var
   Alive: Integer = 0; Failures: Integer = 0; I: Integer;
 type

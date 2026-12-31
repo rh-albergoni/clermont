@@ -1,5 +1,5 @@
 { Breaking cases for migrations, dump and faker, some with two processes: the program calls itself with a
-  command (./test_schema_rev migrate --force) and responds like a real app, through Fw.App and Fw.Db.Register.
+  command (./test_schema_rev migrate --force) and responds like a real app, through Clermont.App and Clermont.Db.Register.
   DELETES everything in the DB_* database, whose name must start with fw_schema. Uses the second connection DB_DATABASE2 if set. }
 program test_schema_rev;
 
@@ -7,8 +7,8 @@ program test_schema_rev;
 
 uses
   {$ifdef unix}cthreads, cwstring, BaseUnix,{$endif}
-  SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Config, Fw.App, Fw.Console, Fw.Db.Driver, Fw.Db.MySql, Fw.Db,
-  Fw.Schema, Fw.Schema.State, Fw.Migration, Fw.Seeder, Fw.Db.Cli, Fw.Db.Commands, Fw.Db.Register, Fw.Faker;
+  SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Config, Clermont.App, Clermont.Console, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db,
+  Clermont.Schema, Clermont.Schema.State, Clermont.Migration, Clermont.Seeder, Clermont.Db.Cli, Clermont.Db.Commands, Clermont.Db.Register, Clermont.Faker;
 
 var
   Fails, Total: Integer;
@@ -159,7 +159,7 @@ procedure TOtherDatabase.Up;
 begin
   { straight to the database of the connection, without going through any table }
   Schema.Connection('second').Db.Execute('INSERT INTO target VALUES (1)');
-  Fw.Db.Db.Execute('INSERT INTO target VALUES (1)');
+  Clermont.Db.Db.Execute('INSERT INTO target VALUES (1)');
 end;
 
 function TCallSeeder.ShouldRun: Boolean;
@@ -171,7 +171,7 @@ procedure TCallSeeder.Up;
 var
   Text: string;
 begin
-  if Clermont.Call('db:seed', ['--force'], Text) <> 0 then raise Exception.Create(Text);
+  if Cli.Call('db:seed', ['--force'], Text) <> 0 then raise Exception.Create(Text);
 end;
 
 procedure TDatabaseSeeder.Run;
@@ -391,7 +391,7 @@ begin
   Check((Run(['migrate'], ['APP_ENV=local', 'REV_MODE=pending']) = 1) and Schema.HasTable('two'),
     'Error in Up with a pending DROP: the event listener does not make the DROP run', Said);
   Check((Run(['migrate'], ['APP_ENV=local', 'REV_MODE=seeder']) = 0) and (Sql('SELECT n FROM one ORDER BY id DESC LIMIT 1') = '7') and
-    (Pos('call_seeder', Said) > 0) and (Pos('DONE', Said) > 0), 'Migration that calls Clermont.Call(db:seed)', Said);
+    (Pos('call_seeder', Said) > 0) and (Pos('DONE', Said) > 0), 'Migration that calls Cli.Call(db:seed)', Said);
 
   if Second <> nil then
   begin

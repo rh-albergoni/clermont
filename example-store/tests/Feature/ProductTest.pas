@@ -5,7 +5,7 @@ unit ProductTest;
 interface
 
 uses
-  Fw.Testing, TestCase;
+  Clermont.Testing, TestCase;
 
 type
   TProductTest = class(TTestCase)
@@ -22,7 +22,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Json, Fw.Storage, Category, CategoryFactory, Product, ProductFactory;
+  SysUtils, Clermont.Json, Clermont.Storage, Category, CategoryFactory, Product, ProductFactory;
 
 procedure TProductTest.TestPublicSearchWithFilters;
 var

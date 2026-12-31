@@ -5,8 +5,8 @@ program test_gate;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Container, Fw.Config, Fw.Http, Fw.Routing, Fw.App, Fw.Auth, Fw.Auth.Core,
-  Fw.Gate, Fw.ApiTokens, authkit;
+  Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Container, Clermont.Config, Clermont.Http, Clermont.Routing, Clermont.App, Clermont.Auth, Clermont.Auth.Core,
+  Clermont.Gate, Clermont.ApiTokens, authkit;
 
 type
   { dependency injected into the policy }

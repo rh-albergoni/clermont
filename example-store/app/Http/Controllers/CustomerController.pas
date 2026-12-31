@@ -5,7 +5,7 @@ unit CustomerController;
 interface
 
 uses
-  Fw.Http, Fw.Routing, Customer, StoreCustomerRequest, UpdateCustomerRequest;
+  Clermont.Http, Clermont.Routing, Customer, StoreCustomerRequest, UpdateCustomerRequest;
 
 type
   TCustomerController = class(TApiController<TCustomer, TStoreCustomerRequest, TUpdateCustomerRequest>)
@@ -20,7 +20,7 @@ type
 implementation
 
 uses
-  Fw.Orm, CustomerResource;
+  Clermont.Orm, CustomerResource;
 
 function TCustomerController.Index(Request: TRequest): TObject;
 var

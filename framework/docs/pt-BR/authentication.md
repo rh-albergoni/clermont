@@ -20,7 +20,7 @@ Um comando entrega cadastro, login, redefinição de senha e verificação de e-
 
 ## Como trabalhar com o usuário
 
-Inclua `Fw.Auth` no seu `uses`.
+Inclua `Clermont.Auth` no seu `uses`.
 
 | Para | Use |
 | --- | --- |
@@ -70,7 +70,7 @@ Route.Get('/me', Account.Me).Middleware('auth:tokens');
 
 ## Guard e provider próprios
 
-Este guard reconhece o usuário por uma chave de API. `api_token` é uma coluna que você cria. Ela guarda o sha256 de um valor sorteado, como `Str.Random(40)`. `Sha256Hex` vem de `Fw.Encryption`.
+Este guard reconhece o usuário por uma chave de API. `api_token` é uma coluna que você cria. Ela guarda o sha256 de um valor sorteado, como `Str.Random(40)`. `Sha256Hex` vem de `Clermont.Encryption`.
 
 ```pascal
 function ByKey(Request: TRequest): TAuthenticatable;
@@ -96,7 +96,7 @@ Se preferir JWT, instale o guard e crie a chave:
 ./clermont jwt:secret
 ```
 
-Escolha HS256, RS256 ou ES256 em `config/jwt.pas` e inclua `Fw.Jwt` no seu `uses`.
+Escolha HS256, RS256 ou ES256 em `config/jwt.pas` e inclua `Clermont.Jwt` no seu `uses`.
 
 ```pascal
 Token := Jwt.Attempt(['email', Request.Input('email'), 'password', Request.Input('password')]);   { '' = não conferiu }
@@ -112,7 +112,7 @@ Jwt.Invalidate(Request.BearerToken);                             { logout }
 
 ## Eventos
 
-Para reagir a um login ou a uma tentativa que falhou, inclua `Fw.Auth.Events` no `uses` do app e chame `Event.Listen` para os eventos que quiser:
+Para reagir a um login ou a uma tentativa que falhou, inclua `Clermont.Auth.Events` no `uses` do app e chame `Event.Listen` para os eventos que quiser:
 
 - `TLogin`, `TLogout`, `TFailed`, `TLockout`
 - `TRegistered`, `TVerified`

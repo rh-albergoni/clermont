@@ -4,11 +4,11 @@
 
 | Unit | What it has |
 | --- | --- |
-| `Fw.Db` | connections and transactions |
-| `Fw.Query` | `Db.Table` |
-| `Fw.Db.MySql` | the driver |
+| `Clermont.Db` | connections and transactions |
+| `Clermont.Query` | `Db.Table` |
+| `Clermont.Db.MySql` | the driver |
 
-List `Fw.Database` in your program. It already brings the driver and connects pagination, locale, hashing and encryption.
+List `Clermont.Database` in your program. It already brings the driver and connects pagination, locale, hashing and encryption.
 The examples here are compiled in `tests/examples_database.pas`.
 
 ## Building queries

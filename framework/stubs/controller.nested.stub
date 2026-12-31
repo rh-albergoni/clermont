@@ -5,7 +5,7 @@ unit {{ unit }};
 interface
 
 uses
-  Fw.Http, Fw.Json, Fw.Routing, {{ parent }}, {{ model }}{{ requestUnits }};
+  Clermont.Http, Clermont.Json, Clermont.Routing, {{ parent }}, {{ model }}{{ requestUnits }};
 
 type
   { Route.ApiResource('parents.children', {{ class }}); }

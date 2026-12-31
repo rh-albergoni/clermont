@@ -5,7 +5,7 @@ unit OrderPolicy;
 interface
 
 uses
-  Fw.Gate, User, Order;
+  Clermont.Gate, User, Order;
 
 type
   { each seller sees their own orders; the administrator sees all of them }

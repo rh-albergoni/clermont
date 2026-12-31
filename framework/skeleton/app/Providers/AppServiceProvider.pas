@@ -5,7 +5,7 @@ unit AppServiceProvider;
 interface
 
 uses
-  Fw.App;
+  Clermont.App;
 
 type
   TAppServiceProvider = class(TServiceProvider)

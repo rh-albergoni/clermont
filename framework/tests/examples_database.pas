@@ -7,7 +7,7 @@ program examples_database;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Nullable, Fw.Db, Fw.Db.Driver, Fw.Query, Fw.Orm, Fw.Resources, Fw.Hash, Fw.Database;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Nullable, Clermont.Db, Clermont.Db.Driver, Clermont.Query, Clermont.Orm, Clermont.Resources, Clermont.Hash, Clermont.Database;
 
 {doc:model}
 type

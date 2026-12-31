@@ -6,7 +6,7 @@ unit Tool.Make.Queue;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Console, Tool.Project, Tool.Generator;
+  SysUtils, Clermont.Contracts, Clermont.Console, Tool.Project, Tool.Generator;
 
 type
   TMakeJob = class(TGeneratorCommand)
@@ -108,6 +108,6 @@ function TMakeNotification.Stub: string; begin Result := 'notification'; end;
 function TMakeNotification.Folder: string; begin Result := 'app/Notifications'; end;
 
 initialization
-  Clermont.Add([TMakeJob, TMakeJobMiddleware, TMakeEvent, TMakeListener, TMakeNotification]);
+  Cli.Add([TMakeJob, TMakeJobMiddleware, TMakeEvent, TMakeListener, TMakeNotification]);
 
 end.

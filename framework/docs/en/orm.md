@@ -2,7 +2,7 @@
 
 A model is a class that maps to a table. You declare the columns as typed properties, and the ORM reads, saves and serializes them for you.
 
-It lives in the `Fw.Orm` unit. Add `Fw.Nullable` for columns that need to tell NULL from empty. The examples here are compiled in `framework/tests/examples_database.pas`.
+It lives in the `Clermont.Orm` unit. Add `Clermont.Nullable` for columns that need to tell NULL from empty. The examples here are compiled in `framework/tests/examples_database.pas`.
 
 ## Defining models
 

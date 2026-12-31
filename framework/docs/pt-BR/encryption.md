@@ -1,6 +1,6 @@
 # Criptografia e hash
 
-Cifre o que você precisa ler de novo depois. Use hash nas senhas, que ninguém deve ler de volta. As units são `Fw.Encryption` e `Fw.Hash`.
+Cifre o que você precisa ler de novo depois. Use hash nas senhas, que ninguém deve ler de volta. As units são `Clermont.Encryption` e `Clermont.Hash`.
 
 ## As funções
 

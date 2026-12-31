@@ -2,7 +2,7 @@
 
 An event says that something happened. Listeners react to it. The code that creates an order doesn't need to know who updates the stock or who writes to the customer.
 
-The unit is `Fw.Events`. Create the classes with these commands:
+The unit is `Clermont.Events`. Create the classes with these commands:
 
 ```bash
 ./clermont make:event OrderCreated

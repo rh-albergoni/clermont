@@ -48,7 +48,7 @@ end;
 
 ## Where to use it
 
-You can check a permission from the user, the controller, the route or a validation rule. The user methods come from `Fw.Auth`. `Gate` and the controller's `Authorize` come from `Fw.Gate`.
+You can check a permission from the user, the controller, the route or a validation rule. The user methods come from `Clermont.Auth`. `Gate` and the controller's `Authorize` come from `Clermont.Gate`.
 
 | To | Use |
 | --- | --- |

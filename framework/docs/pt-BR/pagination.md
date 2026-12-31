@@ -1,7 +1,7 @@
 # Paginação
 
-A paginação divide uma lista longa em páginas e monta o JSON de que a sua API precisa. A unit é `Fw.Pagination`. A página, o cursor e a
-URL vêm da requisição, desde que `Fw.Database` esteja no programa.
+A paginação divide uma lista longa em páginas e monta o JSON de que a sua API precisa. A unit é `Clermont.Pagination`. A página, o cursor e a
+URL vêm da requisição, desde que `Clermont.Database` esteja no programa.
 
 ## Paginando uma consulta
 

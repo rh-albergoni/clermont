@@ -6,8 +6,8 @@ program test_orm;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Nullable, Fw.Json, Fw.Contracts, Fw.Db.Driver, Fw.Db.MySql, Fw.Db, Fw.Query,
-  Fw.Pagination, Fw.Orm;
+  Classes, SysUtils, Clermont.Scope, Clermont.Nullable, Clermont.Json, Clermont.Contracts, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db, Clermont.Query,
+  Clermont.Pagination, Clermont.Orm;
 
 type
   TStatus = (fresh, paid, canceled);

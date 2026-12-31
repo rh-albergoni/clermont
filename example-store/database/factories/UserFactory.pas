@@ -5,7 +5,7 @@ unit UserFactory;
 interface
 
 uses
-  Fw.Factory, User;
+  Clermont.Factory, User;
 
 type
   TUserFactory = class(TFactory<TUser>)

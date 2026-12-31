@@ -5,7 +5,7 @@ unit CategoryFactory;
 interface
 
 uses
-  Fw.Factory, Category;
+  Clermont.Factory, Category;
 
 type
   TCategoryFactory = class(TFactory<TCategory>)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Support;
+  Clermont.Support;
 
 procedure TCategoryFactory.Definition(Model: TCategory);
 begin

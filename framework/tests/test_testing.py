@@ -35,7 +35,7 @@ r = art("test", "tests/Unit"); ok("folder", r[0] == 0 and "2 passed" in r[1], r)
 r = art("test", "--filter=nothing"); ok("no tests = 1", r[0] == 1 and "No tests" in r[1], r)
 r = art("test", "--crooked"); ok("unknown option = 1", r[0] == 1 and "--crooked" in r[1], r)
 r = art("list"); ok("list and help", "make:test" in r[1] and "Run the tests" in r[1] and "--parallel" in art("help", "test")[1], r)
-r = art("route:list"); ok("the normal app does not include the tests", r[0] == 0 and "Fw.Testing" not in read("bootstrap/cache/Autoload.pas") and b"TStatusTest" not in open(f"{dir_}/build/dev/app", "rb").read(), r)
+r = art("route:list"); ok("the normal app does not include the tests", r[0] == 0 and "Clermont.Testing" not in read("bootstrap/cache/Autoload.pas") and b"TStatusTest" not in open(f"{dir_}/build/dev/app", "rb").read(), r)
 r = run(f"{dir_}/build/test/app", "test"); ok("refuses without APP_ENV=testing", r[0] == 1 and "APP_ENV=testing" in r[1], r)
 
 # with a database
@@ -49,7 +49,7 @@ def charClass(n, body):
     return f"""unit {n};
 {{$mode delphi}}{{$H+}}
 interface
-uses SysUtils, Fw.Testing, Fw.Db, TestCase, Product, ProductFactory;
+uses SysUtils, Clermont.Testing, Clermont.Db, TestCase, Product, ProductFactory;
 type
   T{n} = class(TTestCase)
   public function Traits: TTestTraits; override;

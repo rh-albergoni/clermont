@@ -5,7 +5,7 @@ unit ProductResource;
 interface
 
 uses
-  Fw.Json, Fw.Resources, Product;
+  Clermont.Json, Clermont.Resources, Product;
 
 type
   TProductResource = class(TResource<TProduct>)
@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  Fw.Routing, CategoryResource;
+  Clermont.Routing, CategoryResource;
 
 function TProductResource.PhotoUrl: TJsonValue;
 begin

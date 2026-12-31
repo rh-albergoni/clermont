@@ -5,7 +5,7 @@ unit m2026_12_31_083015_add_admin_to_users_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TAddAdminToUsersTable = class(TMigration)

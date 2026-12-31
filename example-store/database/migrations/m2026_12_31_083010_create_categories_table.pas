@@ -5,7 +5,7 @@ unit m2026_12_31_083010_create_categories_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateCategoriesTable = class(TMigration)

@@ -81,7 +81,7 @@ Faker generates the fake data. Inside a factory, call `Faker`. Anywhere else, us
 - `Fake.Optional(0.7).X` sometimes returns `''` or 0.
 - `Fake.Seed(1234)` repeats the same sequence.
 
-These are the methods you'll use most. The full list is in `framework/src/fw.faker.pas`.
+These are the methods you'll use most. The full list is in `framework/src/clermont.faker.pas`.
 
 - People and contact: `Name`, `SafeEmail`, `PhoneNumber`, `Company`
 - Addresses: `Address`, `City`, `StateAbbr`, `Postcode`, `Cep`

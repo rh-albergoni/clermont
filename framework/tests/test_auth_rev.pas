@@ -5,9 +5,9 @@ program test_auth_rev;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, DateUtils, mormot.core.os, Fw.Scope, Fw.Json, Fw.Nullable, Fw.Contracts, Fw.Config, Fw.Http, Fw.Routing, Fw.App,
-  Fw.Db, Fw.Db.Driver, Fw.Orm, Fw.Hash, Fw.Cache, Fw.RateLimiter, Fw.Encryption, Fw.Mail, Fw.Auth, Fw.Auth.Core, Fw.Auth.Orm,
-  Fw.Gate, Fw.ApiTokens, Fw.Jwt, Fw.Passwords, Fw.HttpClient, authkit;
+  Classes, SysUtils, DateUtils, mormot.core.os, Clermont.Scope, Clermont.Json, Clermont.Nullable, Clermont.Contracts, Clermont.Config, Clermont.Http, Clermont.Routing, Clermont.App,
+  Clermont.Db, Clermont.Db.Driver, Clermont.Orm, Clermont.Hash, Clermont.Cache, Clermont.RateLimiter, Clermont.Encryption, Clermont.Mail, Clermont.Auth, Clermont.Auth.Core, Clermont.Auth.Orm,
+  Clermont.Gate, Clermont.ApiTokens, Clermont.Jwt, Clermont.Passwords, Clermont.HttpClient, authkit;
 
 type
   { model with soft delete }

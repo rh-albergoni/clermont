@@ -5,7 +5,7 @@ unit m0001_01_01_000000_create_users_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateUsersTable = class(TMigration)

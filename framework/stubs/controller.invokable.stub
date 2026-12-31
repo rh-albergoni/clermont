@@ -5,7 +5,7 @@ unit {{ unit }};
 interface
 
 uses
-  Fw.Http, Fw.Json, Fw.Routing;
+  Clermont.Http, Clermont.Json, Clermont.Routing;
 
 type
   { Route.Post('/path', {{ class }}); }

@@ -5,7 +5,7 @@ unit UpdateCategoryRequest;
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   TUpdateCategoryRequest = class(TFormRequest)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Validation;
+  Clermont.Validation;
 
 function TUpdateCategoryRequest.Rules: TStringArray;
 begin

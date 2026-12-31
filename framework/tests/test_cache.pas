@@ -1,12 +1,12 @@
-{ Fw.Cache (array, file, database, redis, null), locks, tags, Remember/Flexible and Fw.RateLimiter.
+{ Clermont.Cache (array, file, database, redis, null), locks, tags, Remember/Flexible and Clermont.RateLimiter.
   Redis on port 18211; database fw_infra. }
 program test_cache;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Support, Fw.Db, Fw.Db.MySql,
-  Fw.Redis, Fw.Cache, Fw.Cache.Database, Fw.RateLimiter, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Support, Clermont.Db, Clermont.Db.MySql,
+  Clermont.Redis, Clermont.Cache, Clermont.Cache.Database, Clermont.RateLimiter, InfraKit;
 
 type
   TOwner = class(TManaged)

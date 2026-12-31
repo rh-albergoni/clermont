@@ -5,7 +5,7 @@ unit StoreCustomerRequest;
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   TStoreCustomerRequest = class(TFormRequest)
@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  Fw.Validation, Fw.Validation.BR, Mask;
+  Clermont.Validation, Clermont.Validation.BR, Mask;
 
 function TStoreCustomerRequest.Rules: TStringArray;
 begin

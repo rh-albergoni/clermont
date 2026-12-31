@@ -5,7 +5,7 @@ unit ProductRepository;
 interface
 
 uses
-  Fw.Container, Fw.Http, Fw.Json, Fw.Orm, Fw.Pagination, Product;
+  Clermont.Container, Clermont.Http, Clermont.Json, Clermont.Orm, Clermont.Pagination, Product;
 
 type
   { product queries that are used in more than one place, or that deserve a name }

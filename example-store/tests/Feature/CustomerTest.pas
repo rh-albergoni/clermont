@@ -5,7 +5,7 @@ unit CustomerTest;
 interface
 
 uses
-  Fw.Testing, TestCase;
+  Clermont.Testing, TestCase;
 
 type
   TCustomerTest = class(TTestCase)
@@ -20,7 +20,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Json, Customer, CustomerFactory;
+  SysUtils, Clermont.Json, Customer, CustomerFactory;
 
 procedure TCustomerTest.TestCreatesWithUnmaskedDocument;
 var

@@ -112,7 +112,7 @@ Four reasons explain most of the list:
 - **Closures:** `where(fn)`, `when(fn)` and `with(['x' => fn])` become `WhereGroup`/`EndGroup`, `When(Condition)` and queries passed as arguments. For `findOr` and `firstOr` with a closure, test for nil.
 - **`cursor()`** reads the whole result little by little and holds a connection. `Lazy` does the same job in batches, without holding one.
 - **`Db`:** no multiple result sets, named parameters or `useWritePdo`. To reach the write server, read inside a transaction.
-- **Other databases:** no Vitess, PostgreSQL, SQLite or SQL Server. All MySQL-specific SQL lives in the dialect (`Fw.Db.Driver` and `Fw.Db.MySql`).
+- **Other databases:** no Vitess, PostgreSQL, SQLite or SQL Server. All MySQL-specific SQL lives in the dialect (`Clermont.Db.Driver` and `Clermont.Db.MySql`).
 - **`afterQuery`:** not available.
 
 ### Models
@@ -149,7 +149,7 @@ Four reasons explain most of the list:
 ### Events and scheduler
 
 - **Events:** no `shouldBeDiscovered`, broadcast or `event:cache`, since everything is resolved at compile time. There is no `Defer` for model events, which have their own observers.
-- **Scheduler:** no `emailOutputTo` and no `Call` tasks in the background. You cannot use `Schedule` directly on `Clermont.Command(...)`. Use `Schedule.Command`.
+- **Scheduler:** no `emailOutputTo` and no `Call` tasks in the background. You cannot use `Schedule` directly on `Cli.Command(...)`. Use `Schedule.Command`.
 
 ### Notifications
 
@@ -178,7 +178,7 @@ Four reasons explain most of the list:
 
 ### Behavior to keep in mind
 
-- **`Clermont('x')` alone does not run.** End with `.Run` or an assertion. Otherwise the test fails and tells you so.
+- **`Cli('x')` alone does not run.** End with `.Run` or an assertion. Otherwise the test fails and tells you so.
 - **`RefreshDatabase` and other threads:** `Http.Pool`, background cache renewal and the like use another connection and do not see the test's transaction. Use `DatabaseTruncation`.
 - **Routes, observers, `Db.Listen` listeners and limiters** registered inside a test stay until the process ends. Register them at boot.
 - **A cache in `file`, `redis` or `database`** is not cleared between tests. Only `array` is. With `--parallel`, the processes share them. The `.env.testing` file already uses `array`.

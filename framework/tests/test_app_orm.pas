@@ -6,8 +6,8 @@ program test_app_orm;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Http, Fw.Routing, Fw.App, Fw.Config, Fw.Hash, Fw.Encryption,
-  Fw.Db, Fw.Db.Driver, Fw.Query, Fw.Orm, Fw.Resources, Fw.Database;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Http, Clermont.Routing, Clermont.App, Clermont.Config, Clermont.Hash, Clermont.Encryption,
+  Clermont.Db, Clermont.Db.Driver, Clermont.Query, Clermont.Orm, Clermont.Resources, Clermont.Database;
 
 type
   TCustomer = class;

@@ -5,7 +5,7 @@ unit m0001_01_01_000002_create_cache_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateCacheTable = class(TMigration)

@@ -2,7 +2,7 @@
 
 Save files on the server or in the cloud with the same code. Each place is a disk, and you choose the default one in `.env`.
 
-The units are `Fw.Storage` and `Fw.Storage.S3`, which turns on the `s3` driver (AWS, MinIO, R2).
+The units are `Clermont.Storage` and `Clermont.Storage.S3`, which turns on the `s3` driver (AWS, MinIO, R2).
 
 ## Save and read files
 

@@ -137,7 +137,7 @@ Para conferir quais jobs foram despachados, veja [Filas](queues.md).
 Você pode testar um comando do console ou colocar uma classe falsa no lugar de um serviço:
 
 ```pascal
-Clermont('greeting').ExpectsQuestion('Your name?', 'Anna').ExpectsOutput('Hi, Anna').AssertExitCode(0);
+Cli('greeting').ExpectsQuestion('Your name?', 'Anna').ExpectsOutput('Hi, Anna').AssertExitCode(0);
 
 TFakePayment = class(TSpy, IPayment)
   function Charge(Value: Currency): Boolean;         { begin Called('Charge', [Value]); Result := True; end; }
@@ -154,5 +154,5 @@ Para o resto, há `Mail.Fake`, `Http.Fake` e `Storage.Fake`.
 
 ## Se você escreve módulos do framework
 
-- `ActingAsHook` (`Fw.Testing.Http`) é chamado em `ActingAs` e antes de cada requisição, já no escopo dela. Com `Fw.Auth` no app, o hook padrão faz `Auth.User` valer também no corpo do teste.
+- `ActingAsHook` (`Clermont.Testing.Http`) é chamado em `ActingAs` e antes de cada requisição, já no escopo dela. Com `Clermont.Auth` no app, o hook padrão faz `Auth.User` valer também no corpo do teste.
 - `AfterEachTest(Proc)` desfaz o estado global do módulo, como `Queue.Fake`. `BeforeEachTest` e `ParallelToken` completam o conjunto.

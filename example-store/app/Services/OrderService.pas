@@ -5,7 +5,7 @@ unit OrderService;
 interface
 
 uses
-  Fw.Container, Fw.Json, Fw.Orm, User, Order, Product, ProductRepository;
+  Clermont.Container, Clermont.Json, Clermont.Orm, User, Order, Product, ProductRepository;
 
 type
   TOrderService = class(TService)
@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  Fw.Db, Fw.Http, Fw.Lang, Fw.Support, OrderItem, OrderCreated, RequestPickup, InsufficientStockException;
+  Clermont.Db, Clermont.Http, Clermont.Lang, Clermont.Support, OrderItem, OrderCreated, RequestPickup, InsufficientStockException;
 
 function TOrderService.Place(User: TUser; CustomerId: Int64; Items: TJson): TOrder;
 var

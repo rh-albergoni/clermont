@@ -5,7 +5,7 @@ unit RequestPickup;
 interface
 
 uses
-  SysUtils, Fw.Queue, Order, CarrierService;
+  SysUtils, Clermont.Queue, Order, CarrierService;
 
 type
   { calls the carrier; if it fails, tries again later }
@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  Fw.Log;
+  Clermont.Log;
 
 constructor TRequestPickup.Create(AOrder: TOrder);
 begin

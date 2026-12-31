@@ -5,7 +5,7 @@ unit OrderItemFactory;
 interface
 
 uses
-  Fw.Factory, OrderItem;
+  Clermont.Factory, OrderItem;
 
 type
   TOrderItemFactory = class(TFactory<TOrderItem>)

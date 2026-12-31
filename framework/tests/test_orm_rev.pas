@@ -6,8 +6,8 @@ program test_orm_rev;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Nullable, Fw.Json, Fw.Contracts, Fw.Support, Fw.Db.Driver, Fw.Db.MySql, Fw.Db, Fw.Query,
-  Fw.Pagination, Fw.Orm, Fw.Resources, Fw.Database;
+  Classes, SysUtils, Clermont.Scope, Clermont.Nullable, Clermont.Json, Clermont.Contracts, Clermont.Support, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db, Clermont.Query,
+  Clermont.Pagination, Clermont.Orm, Clermont.Resources, Clermont.Database;
 
 type
   TOwner = class; TChild = class; TGrandchild = class; TTag = class; TNo = class; TSmallInvoice = class; TBigItem = class; TSorted = class;

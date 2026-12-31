@@ -5,7 +5,7 @@ unit LowStock;
 interface
 
 uses
-  Fw.Console;
+  Clermont.Console;
 
 type
   TLowStock = class(TCommand)
@@ -18,7 +18,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Orm, Product;
+  SysUtils, Clermont.Orm, Product;
 
 function TLowStock.Signature: string;
 begin
@@ -44,6 +44,6 @@ begin
 end;
 
 initialization
-  Clermont.Add(TLowStock);
+  Cli.Add(TLowStock);
 
 end.

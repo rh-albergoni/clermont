@@ -6,7 +6,7 @@ unit Tool.Make.Layers;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Console, Tool.Project, Tool.Generator;
+  SysUtils, Clermont.Contracts, Clermont.Console, Tool.Project, Tool.Generator;
 
 type
   TMakeService = class(TGeneratorCommand)
@@ -109,6 +109,6 @@ function TMakeRule.Stub: string; begin Result := 'rule'; end;
 function TMakeRule.Folder: string; begin Result := 'app/Rules'; end;
 
 initialization
-  Clermont.Add([TMakeService, TMakeRepository, TMakeObserver, TMakeMail, TMakeRule]);
+  Cli.Add([TMakeService, TMakeRepository, TMakeObserver, TMakeMail, TMakeRule]);
 
 end.

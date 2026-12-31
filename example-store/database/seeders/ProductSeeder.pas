@@ -5,7 +5,7 @@ unit ProductSeeder;
 interface
 
 uses
-  Fw.Seeder;
+  Clermont.Seeder;
 
 type
   TProductSeeder = class(TSeeder)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Orm, Product, Category, ProductFactory;
+  Clermont.Orm, Product, Category, ProductFactory;
 
 procedure TProductSeeder.Run;
 var

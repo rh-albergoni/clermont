@@ -70,4 +70,4 @@ Config.Put('app.name', Env('APP_NAME', 'API'));
 - **Tests:** `APP_ENV=testing` in the system reads `.env.testing`.
 - **Startup only:** once the server is running, `Config.Put` raises an error.
 
-The `Fw.Providers` unit passes `config/*.pas` on to log, cache, Redis, files, email and database.
+The `Clermont.Providers` unit passes `config/*.pas` on to log, cache, Redis, files, email and database.

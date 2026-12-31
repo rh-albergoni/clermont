@@ -1,6 +1,6 @@
 # Passwords and email verification
 
-`install:api` already creates the routes and controllers for resetting a password and verifying an email. Use this chapter to customize them or build your own. Everything here is in the `Fw.Passwords` unit.
+`install:api` already creates the routes and controllers for resetting a password and verifying an email. Use this chapter to customize them or build your own. Everything here is in the `Clermont.Passwords` unit.
 
 ## The pieces
 

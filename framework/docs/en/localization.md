@@ -1,6 +1,6 @@
 # Localization
 
-Keep the texts of your API in files and answer each client in their language. The unit is `Fw.Lang`.
+Keep the texts of your API in files and answer each client in their language. The unit is `Clermont.Lang`.
 
 The framework texts ship inside the binary in `en` and `pt_BR`. The default and the fallback are both `en`. Change them with `APP_LOCALE` and `APP_FALLBACK_LOCALE`.
 

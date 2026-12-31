@@ -8,7 +8,7 @@ interface
 implementation
 
 uses
-  Fw.Config;
+  Clermont.Config;
 
 procedure Load;
 begin

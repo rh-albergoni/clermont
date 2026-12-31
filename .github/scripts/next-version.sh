@@ -2,7 +2,7 @@
 # Creates the tag of the next version and prints its name.
 # Last tag + 1 at the end (v0.2.0 -> v0.2.1). A higher FrameworkVersion in the code wins: that is how you move to 0.3.0.
 set -eu
-FILE=framework/src/fw.app.pas
+FILE=framework/src/clermont.app.pas
 CODE=$(sed -n "s/^ *FrameworkVersion = '\([0-9]*\.[0-9]*\.[0-9]*\)';.*/\1/p" "$FILE")
 [ -n "$CODE" ] || { echo "FrameworkVersion not found in $FILE" >&2; exit 1; }
 LAST=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)

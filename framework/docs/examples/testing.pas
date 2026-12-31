@@ -6,8 +6,8 @@ program ExampleTesting;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Json, Fw.Config, Fw.Container, Fw.Http, Fw.Routing, Fw.App, Fw.Console, Fw.Support, Fw.Migration, Fw.Orm,
-  Fw.Factory, Fw.Db, Fw.Database, Fw.Mail, Fw.HttpClient, Fw.Storage, Fw.Testing, Fw.Testing.Runner;
+  SysUtils, Clermont.Json, Clermont.Config, Clermont.Container, Clermont.Http, Clermont.Routing, Clermont.App, Clermont.Console, Clermont.Support, Clermont.Migration, Clermont.Orm,
+  Clermont.Factory, Clermont.Db, Clermont.Database, Clermont.Mail, Clermont.HttpClient, Clermont.Storage, Clermont.Testing, Clermont.Testing.Runner;
 
 type
   TCustomer = class;
@@ -195,7 +195,7 @@ end;
 
 procedure TCustomerTest.TestQuestion;
 begin
-  Clermont('greeting')
+  Cli('greeting')
     .ExpectsQuestion('Your name?', 'Anna')
     .ExpectsOutput('Hi, Anna')
     .AssertExitCode(0);
@@ -217,7 +217,7 @@ begin
   Db.ConfigureFromEnv;
   App.Bind(IPayment, TRealPayment);
   RegisterMigration('2026_01_01_000000_create_customers_table', TCreateCustomers);
-  Clermont.Command('greeting', Greeting);
+  Cli.Command('greeting', Greeting);
   RegisterTest(TCustomerTest);
   App.WithRouting(Routes).Run;   { ./ExampleTesting test }
 end.

@@ -5,7 +5,7 @@ unit ExpireOrders;
 interface
 
 uses
-  Fw.Console, OrderService;
+  Clermont.Console, OrderService;
 
 type
   TExpireOrders = class(TCommand)
@@ -22,7 +22,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Support, Order;
+  SysUtils, Clermont.Support, Order;
 
 function TExpireOrders.Signature: string;
 begin
@@ -50,6 +50,6 @@ begin
 end;
 
 initialization
-  Clermont.Add(TExpireOrders);
+  Cli.Add(TExpireOrders);
 
 end.

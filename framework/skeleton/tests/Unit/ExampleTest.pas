@@ -5,7 +5,7 @@ unit ExampleTest;
 interface
 
 uses
-  Fw.Testing;
+  Clermont.Testing;
 
 type
   TExampleTest = class(TTestCase)

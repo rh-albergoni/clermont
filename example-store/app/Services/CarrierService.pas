@@ -5,7 +5,7 @@ unit CarrierService;
 interface
 
 uses
-  Fw.Container, Order;
+  Clermont.Container, Order;
 
 type
   { callers depend on the interface; AppServiceProvider picks the implementation }
@@ -29,7 +29,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Config, Fw.HttpClient;
+  SysUtils, Clermont.Config, Clermont.HttpClient;
 
 { the job may run again: the Idempotency-Key lets the other side recognize the repeat }
 function THttpCarrier.Request(Order: TOrder): string;

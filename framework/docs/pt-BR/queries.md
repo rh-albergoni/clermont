@@ -4,11 +4,11 @@
 
 | Unit | O que tem |
 | --- | --- |
-| `Fw.Db` | conexões e transações |
-| `Fw.Query` | `Db.Table` |
-| `Fw.Db.MySql` | o driver |
+| `Clermont.Db` | conexões e transações |
+| `Clermont.Query` | `Db.Table` |
+| `Clermont.Db.MySql` | o driver |
 
-Cite `Fw.Database` no programa. Ela já traz o driver e liga paginação, idioma, hash e criptografia.
+Cite `Clermont.Database` no programa. Ela já traz o driver e liga paginação, idioma, hash e criptografia.
 Os exemplos daqui são compilados em `tests/examples_database.pas`.
 
 ## Montando consultas

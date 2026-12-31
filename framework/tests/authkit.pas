@@ -6,8 +6,8 @@ unit authkit;
 interface
 
 uses
-  Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Nullable, Fw.Contracts, Fw.Config, Fw.Db, Fw.Db.Driver, Fw.Database, Fw.Orm,
-  Fw.Hash, Fw.Http, Fw.Routing, Fw.App, Fw.Auth, Fw.Auth.Core;
+  Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Nullable, Clermont.Contracts, Clermont.Config, Clermont.Db, Clermont.Db.Driver, Clermont.Database, Clermont.Orm,
+  Clermont.Hash, Clermont.Http, Clermont.Routing, Clermont.App, Clermont.Auth, Clermont.Auth.Core;
 
 type
   TUser = class;
@@ -86,7 +86,7 @@ procedure ToServer(S: TServer);
 implementation
 
 uses
-  mormot.core.os, Fw.HttpClient;
+  mormot.core.os, Clermont.HttpClient;
 
 procedure T(const Name: string; Right: Boolean; const Extra: string);
 begin

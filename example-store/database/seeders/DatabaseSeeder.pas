@@ -5,7 +5,7 @@ unit DatabaseSeeder;
 interface
 
 uses
-  Fw.Seeder;
+  Clermont.Seeder;
 
 type
   TDatabaseSeeder = class(TSeeder)

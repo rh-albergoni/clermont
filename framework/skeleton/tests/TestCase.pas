@@ -6,10 +6,10 @@ unit TestCase;
 interface
 
 uses
-  Fw.Testing;
+  Clermont.Testing;
 
 type
-  TTestCase = class(Fw.Testing.TTestCase)
+  TTestCase = class(Clermont.Testing.TTestCase)
   protected
     procedure SetUp; override;
   end;

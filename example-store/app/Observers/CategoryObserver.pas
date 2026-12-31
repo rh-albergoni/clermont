@@ -5,7 +5,7 @@ unit CategoryObserver;
 interface
 
 uses
-  Fw.Orm, Category;
+  Clermont.Orm, Category;
 
 type
   TCategoryObserver = class(TObserver<TCategory>)
@@ -18,7 +18,7 @@ type
 implementation
 
 uses
-  Fw.Support, CategoryRepository;
+  Clermont.Support, CategoryRepository;
 
 procedure TCategoryObserver.Saving(Model: TCategory);
 begin

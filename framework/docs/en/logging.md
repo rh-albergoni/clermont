@@ -1,6 +1,6 @@
 # Logging
 
-Record what happens in your app so you can find out later what went wrong. The unit is `Fw.Log`.
+Record what happens in your app so you can find out later what went wrong. The unit is `Clermont.Log`.
 
 A line looks like this:
 

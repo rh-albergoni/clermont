@@ -5,7 +5,7 @@ unit OrderResource;
 interface
 
 uses
-  Fw.Json, Fw.Resources, Order;
+  Clermont.Json, Clermont.Resources, Order;
 
 type
   TOrderResource = class(TResource<TOrder>)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Lang, CustomerResource, OrderItemResource;
+  Clermont.Lang, CustomerResource, OrderItemResource;
 
 function TOrderResource.ToArray: TJson;
 begin

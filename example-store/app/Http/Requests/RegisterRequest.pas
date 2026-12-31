@@ -5,7 +5,7 @@ unit RegisterRequest;
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   TRegisterRequest = class(TFormRequest)

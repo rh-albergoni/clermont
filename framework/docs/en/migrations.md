@@ -15,7 +15,7 @@ unit m2026_12_31_120000_create_orders_table;   { the registered name is the unit
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateOrdersTable = class(TMigration)
@@ -80,7 +80,7 @@ You don't have to send anything. The SQL of each table runs by itself before the
 |---|---|
 | Add a text or set column | `T.Str('x', 50)` / `T.SetOf('x', [...])` |
 | Use a computed default | `.Default(Raw('...'))` |
-| Use a null default | `.Default(DbNull)` (unit `Fw.Db.Driver`) |
+| Use a null default | `.Default(DbNull)` (unit `Clermont.Db.Driver`) |
 | Add a key to a model | `T.ForeignIdFor(TUser)` |
 | Set the column position | `.After('x')` on each column |
 | Drop a column or an index | `T.DropColumn(['a', 'b'])`, `T.DropIndex(['a'])` |
@@ -96,8 +96,8 @@ need to go past that.
 
 ## Commands
 
-List `Fw.Db.Register` in the `uses` of your program and the commands become part of `Clermont`. You can run them from the terminal
-(`./app migrate`) or from code (`Clermont.Call('migrate', ['--force'])`).
+List `Clermont.Db.Register` in the `uses` of your program and the commands become part of `Clermont`. You can run them from the terminal
+(`./app migrate`) or from code (`Cli.Call('migrate', ['--force'])`).
 
 ```text
 migrate [--pretend] [--step] [--seed] [--seeder=X] [--force] [--isolated] [--graceful] [--schema-path=F] [--schema-only]
@@ -129,5 +129,5 @@ queries, without `mysqldump`. The file has tables, views, routines, triggers and
 
 ## Supporting another database
 
-All the schema SQL is in `TDbDialect`, in `fw.db.driver.pas`. `CompileTable` receives the table as data and returns the statements.
+All the schema SQL is in `TDbDialect`, in `clermont.db.driver.pas`. `CompileTable` receives the table as data and returns the statements.
 The migrator, the blueprint and the commands don't change.

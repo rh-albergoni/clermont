@@ -5,7 +5,7 @@ unit UpdateProductRequest;
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   TUpdateProductRequest = class(TFormRequest)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Validation;
+  Clermont.Validation;
 
 function TUpdateProductRequest.Rules: TStringArray;
 begin

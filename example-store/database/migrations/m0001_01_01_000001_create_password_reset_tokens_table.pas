@@ -5,7 +5,7 @@ unit m0001_01_01_000001_create_password_reset_tokens_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreatePasswordResetTokensTable = class(TMigration)

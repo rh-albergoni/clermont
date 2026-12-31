@@ -5,7 +5,7 @@ unit StatusTest;
 interface
 
 uses
-  Fw.Testing, TestCase;
+  Clermont.Testing, TestCase;
 
 type
   TStatusTest = class(TTestCase)
@@ -18,7 +18,7 @@ type
 implementation
 
 uses
-  Fw.Config;
+  Clermont.Config;
 
 procedure TStatusTest.TestServerIsUp;
 begin

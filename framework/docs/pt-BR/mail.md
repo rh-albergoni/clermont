@@ -1,6 +1,6 @@
 # E-mail
 
-Cada e-mail é uma classe que sabe se montar. A unit é `Fw.Mail`.
+Cada e-mail é uma classe que sabe se montar. A unit é `Clermont.Mail`.
 
 ## Escreva um e-mail
 

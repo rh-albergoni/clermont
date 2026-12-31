@@ -6,8 +6,8 @@ program test_schedule;
 
 uses
   {$ifdef unix}cthreads, cwstring, BaseUnix,{$endif}
-  SysUtils, Fw.Redis, Classes, Process, Fw.Scope, Fw.Contracts, Fw.Config, Fw.Console, Fw.App, Fw.Support, Fw.Cron, Fw.Cache, Fw.HttpClient,
-  Fw.Middleware, Fw.Queue, Fw.Queue.Worker, Fw.Events, Fw.Schedule, Fw.Exceptions, InfraKit;
+  SysUtils, Clermont.Redis, Classes, Process, Clermont.Scope, Clermont.Contracts, Clermont.Config, Clermont.Console, Clermont.App, Clermont.Support, Clermont.Cron, Clermont.Cache, Clermont.HttpClient,
+  Clermont.Middleware, Clermont.Queue, Clermont.Queue.Worker, Clermont.Events, Clermont.Schedule, Clermont.Exceptions, InfraKit;
 
 type
   TClean = class(TJob)
@@ -340,7 +340,7 @@ begin
   Cache.Driver.Acquire(Schedule.Item(0).MutexName, 'other', 300);
   Go;
   Ok((Le = '') and (Pos('still in progress', Screen) > 0), 'WithoutOverlapping skips');
-  Clermont.Call('schedule:clear-cache --quiet');
+  Cli.Call('schedule:clear-cache --quiet');
   Go;
   Go;
   Same(Le, 'a a', 'schedule:clear-cache releases it; and the lock is gone after each run');
@@ -390,10 +390,10 @@ begin
   Go;
   Same(Le, 'b', 'maintenance');
   DeleteFile(MaintenanceFile);
-  Clermont.Call('schedule:pause --quiet');
+  Cli.Call('schedule:pause --quiet');
   Go;
   Same(Le, 'b', 'schedule:pause');
-  Clermont.Call('schedule:continue --quiet');
+  Cli.Call('schedule:continue --quiet');
   Go;
   Same(Le, 'a b', 'schedule:continue');
 
@@ -411,14 +411,14 @@ begin
   Schedule.Clear;
   Schedule.Command('hello anna').DailyAt('9:00');
   Schedule.Call(A).Name('by seconds').EveryTenSeconds;
-  Clermont.Call('schedule:list', ['--next'], Screen);
+  Cli.Call('schedule:list', ['--next'], Screen);
   I := Pos('by seconds', Screen);
   Ok((I > 0) and (Pos('hello anna', Screen) > I) and (Pos('2027-01-01 09:00:00 UTC', Screen) > 0), 'schedule:list');
-  Clermont.Call('schedule:test', ['--name=by seconds'], Screen);
+  Cli.Call('schedule:test', ['--name=by seconds'], Screen);
   Same(Le, 'a', 'schedule:test');
-  Clermont.Call('schedule:test', ['--name=seconds'], Screen);
+  Cli.Call('schedule:test', ['--name=seconds'], Screen);
   Same(Le, 'a', 'schedule:test with part of the name');
-  Ok((Clermont.Call('schedule:test', ['--name=o'], Screen) = 1) and (Clermont.Call('schedule:test', ['--name=nothing'], Screen) = 1) and (Le = ''), 'schedule:test: ambiguous or unknown name');
+  Ok((Cli.Call('schedule:test', ['--name=o'], Screen) = 1) and (Cli.Call('schedule:test', ['--name=nothing'], Screen) = 1) and (Le = ''), 'schedule:test: ambiguous or unknown name');
   Schedule.Clear;
   Carbon.SetTestNow;
 end;
@@ -432,8 +432,8 @@ end;
 
 procedure Definition;
 begin
-  Clermont.Command('hello {name}', Hello);
-  Clermont.Command('slow', Hello);
+  Cli.Command('hello {name}', Hello);
+  Cli.Command('slow', Hello);
   if GetEnvironmentVariable('TASKS') = 'deep' then
   begin
     Schedule.Command('hello deep').RunInBackground.WithoutOverlapping.SendOutputTo(Dir + '/deep.txt').OnSuccess(WithOutput);
@@ -490,7 +490,7 @@ begin
   while Carbon.Now.Second > 50 do Sleep(200);
   P := Child('schedule:run --quiet', 'seconds');
   Sleep(3300);
-  Clermont.Call('schedule:interrupt --quiet');
+  Cli.Call('schedule:interrupt --quiet');
   T := GetTickCount64;
   P.WaitOnExit(5000);
   Ok(not P.Running and (GetTickCount64 - T < 1500), 'schedule:interrupt');
@@ -504,7 +504,7 @@ begin
   while Carbon.Now.Second > 50 do Sleep(200);
   for I := 0 to High(Several) do Several[I] := Child('schedule:run --quiet', 'elected');
   Sleep(3300);
-  Clermont.Call('schedule:interrupt --quiet');
+  Cli.Call('schedule:interrupt --quiet');
   for I := 0 to High(Several) do
   begin
     Several[I].WaitOnExit(5000);

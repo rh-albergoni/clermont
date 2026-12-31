@@ -6,7 +6,7 @@ program test_injection;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Db.Driver, Fw.Db, Fw.Db.MySql, Fw.Query, Fw.Orm;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Db.Driver, Clermont.Db, Clermont.Db.MySql, Clermont.Query, Clermont.Orm;
 
 type
   TCustomer = class;

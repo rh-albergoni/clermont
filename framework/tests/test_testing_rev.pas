@@ -1,12 +1,12 @@
-{ Fw.Testing: what one test leaves for the next. The tests in each class come in pairs: one leaves a mess, the other checks.
+{ Clermont.Testing: what one test leaves for the next. The tests in each class come in pairs: one leaves a mess, the other checks.
   DROPS the tables of the DB_* database, which must have "test" in its name. HEAPTRC="log=file" must give 0. }
 program test_testing_rev;
 {$mode delphi}{$H+}
 uses
   {$ifdef unix}cthreads, cwstring,{$endif} SysUtils,
-  Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Container, Fw.Http, Fw.Exceptions, Fw.Routing, Fw.App, Fw.Console, Fw.Support, Fw.Log,
-  Fw.Db, Fw.Db.Driver, Fw.Database, Fw.Migration, Fw.Schema, Fw.Cache, Fw.Mail, Fw.Queue, Fw.Queue.Database, Fw.Events, Fw.Notifications,
-  Fw.Auth.Core, Fw.Testing, Fw.Testing.Core, Fw.Testing.Http, Fw.Testing.Db, Fw.Testing.Runner, InfraKit;
+  Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Container, Clermont.Http, Clermont.Exceptions, Clermont.Routing, Clermont.App, Clermont.Console, Clermont.Support, Clermont.Log,
+  Clermont.Db, Clermont.Db.Driver, Clermont.Database, Clermont.Migration, Clermont.Schema, Clermont.Cache, Clermont.Mail, Clermont.Queue, Clermont.Queue.Database, Clermont.Events, Clermont.Notifications,
+  Clermont.Auth.Core, Clermont.Testing, Clermont.Testing.Core, Clermont.Testing.Http, Clermont.Testing.Db, Clermont.Testing.Runner, InfraKit;
 
 type
   TPerson = class(TAuthenticatable)

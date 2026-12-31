@@ -2,7 +2,7 @@
 
 Um model é uma classe que representa uma tabela. Você declara as colunas como propriedades com tipo, e o ORM lê, grava e gera o JSON.
 
-Ele fica na unit `Fw.Orm`. Use também `Fw.Nullable` nas colunas que precisam distinguir NULL de vazio. Os exemplos daqui são compilados em `framework/tests/examples_database.pas`.
+Ele fica na unit `Clermont.Orm`. Use também `Clermont.Nullable` nas colunas que precisam distinguir NULL de vazio. Os exemplos daqui são compilados em `framework/tests/examples_database.pas`.
 
 ## Como definir os models
 

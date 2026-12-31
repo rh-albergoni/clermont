@@ -4,7 +4,7 @@ Deixe as tarefas recorrentes no código, junto com o resto do app. O servidor s�
 
 ## Defina as tarefas
 
-A unit é `Fw.Schedule`, e as tarefas ficam em `routes/console.pas`:
+A unit é `Clermont.Schedule`, e as tarefas ficam em `routes/console.pas`:
 
 ```pascal
 Schedule.Command('report:generate --month').MonthlyOn(1, '6:00').When(MonthClosed);

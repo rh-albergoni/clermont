@@ -5,7 +5,7 @@ unit EmailVerificationController;
 interface
 
 uses
-  Fw.Http, Fw.Json, Fw.Routing, Fw.Auth;
+  Clermont.Http, Clermont.Json, Clermont.Routing, Clermont.Auth;
 
 type
   TEmailVerificationController = class(TController)
@@ -19,7 +19,7 @@ type
 implementation
 
 uses
-  Fw.Passwords;
+  Clermont.Passwords;
 
 function TEmailVerificationController.Verify(Request: TRequest): TObject;
 begin

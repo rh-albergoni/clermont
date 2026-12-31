@@ -1,11 +1,11 @@
-{ ConfigureFromEnv of each module, with a reader in place of the environment (the same hook Fw.Config will use) }
+{ ConfigureFromEnv of each module, with a reader in place of the environment (the same hook Clermont.Config will use) }
 program test_infra_env;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Fw.Scope, Fw.Support, Fw.Encryption, Fw.Hash, Fw.Redis, Fw.Cache, Fw.Cache.Database,
-  Fw.RateLimiter, Fw.Log, Fw.Storage, Fw.Storage.S3, Fw.Mail, Fw.Db, Fw.Db.MySql, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Clermont.Scope, Clermont.Support, Clermont.Encryption, Clermont.Hash, Clermont.Redis, Clermont.Cache, Clermont.Cache.Database,
+  Clermont.RateLimiter, Clermont.Log, Clermont.Storage, Clermont.Storage.S3, Clermont.Mail, Clermont.Db, Clermont.Db.MySql, InfraKit;
 
 var
   V: TStringList;

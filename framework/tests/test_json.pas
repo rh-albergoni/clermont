@@ -1,7 +1,7 @@
 { Reads one JSON line at a time and answers with the rewritten JSON, or ERROR }
 program test_json;
 {$mode objfpc}{$H+}
-uses SysUtils, Fw.Scope, Fw.Json;
+uses SysUtils, Clermont.Scope, Clermont.Json;
 type
   TNum = class(TManaged) private FV: Double; published property V: Double read FV write FV; end;
 var L: string; N: TNum;

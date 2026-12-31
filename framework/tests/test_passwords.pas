@@ -5,8 +5,8 @@ program test_passwords;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Db, Fw.Db.Driver, Fw.Orm, Fw.Hash, Fw.Mail, Fw.Encryption, Fw.Support,
-  Fw.Console, Fw.Http, Fw.Routing, Fw.App, Fw.Auth, Fw.Auth.Core, Fw.Passwords, authkit;
+  Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Db, Clermont.Db.Driver, Clermont.Orm, Clermont.Hash, Clermont.Mail, Clermont.Encryption, Clermont.Support,
+  Clermont.Console, Clermont.Http, Clermont.Routing, Clermont.App, Clermont.Auth, Clermont.Auth.Core, Clermont.Passwords, authkit;
 
 type
   TC = class(TController)
@@ -105,7 +105,7 @@ begin
   Code := Password.CreateToken(Anna);
   Db.Execute('UPDATE password_reset_tokens SET created_at = ? WHERE email = ?', [AppNow() - 61 / 1440, 'anna@x.com']);
   T('expired', Password.Reset(['email', 'anna@x.com', 'token', Code, 'password', 'x']) = psInvalidToken);
-  T('auth:clear-resets', (Clermont.Call('auth:clear-resets', []) = 0) and (Db.Scalar('SELECT COUNT(*) FROM password_reset_tokens', nil).AsInt = 0));
+  T('auth:clear-resets', (Cli.Call('auth:clear-resets', []) = 0) and (Db.Scalar('SELECT COUNT(*) FROM password_reset_tokens', nil).AsInt = 0));
   T('StatusText', Password.StatusText(psInvalidToken) = 'This link is no longer valid.');
 end;
 

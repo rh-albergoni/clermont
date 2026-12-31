@@ -5,7 +5,7 @@ unit ProductPhotoController;
 interface
 
 uses
-  Fw.Http, Fw.Routing, Product, SavePhotoRequest;
+  Clermont.Http, Clermont.Routing, Product, SavePhotoRequest;
 
 type
   TProductPhotoController = class(TController)
@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  Fw.Lang, Fw.Storage, ProductResource;
+  Clermont.Lang, Clermont.Storage, ProductResource;
 
 function TProductPhotoController.Show(Product: TProduct): TObject;
 begin

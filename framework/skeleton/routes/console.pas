@@ -10,7 +10,7 @@ procedure ConsoleRoutes;
 implementation
 
 uses
-  Fw.Console, Fw.Schedule;
+  Clermont.Console, Clermont.Schedule;
 
 procedure Inspire(Command: TCommand);
 begin
@@ -19,7 +19,7 @@ end;
 
 procedure ConsoleRoutes;
 begin
-  Clermont.Command('inspire', Inspire).Purpose('Show a quote');
+  Cli.Command('inspire', Inspire).Purpose('Show a quote');
 
   { Scheduled tasks. On the server, one line in cron: * * * * * /path/to/app schedule:run }
   { Schedule.Command('queue:prune-failed').Daily; }

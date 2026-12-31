@@ -14,7 +14,7 @@ unit DatabaseSeeder;                       { database/seeders/DatabaseSeeder.pas
 interface
 
 uses
-  Fw.Seeder, CustomerSeeder;
+  Clermont.Seeder, CustomerSeeder;
 
 type
   TDatabaseSeeder = class(TSeeder)

@@ -1,10 +1,10 @@
-{ Fw.Mail against local Python SMTP servers (18251 to 18254); the messages are parsed by Python's email library }
+{ Clermont.Mail against local Python SMTP servers (18251 to 18254); the messages are parsed by Python's email library }
 program test_mail;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Support, Fw.Log, Fw.Mail, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Support, Clermont.Log, Clermont.Mail, InfraKit;
 
 type
   TWelcome = class(TMailable)

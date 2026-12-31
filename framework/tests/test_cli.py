@@ -99,7 +99,7 @@ if "DB_DATABASE" in database:   # test database: its tables are deleted
     swap("app/Http/Controllers/ProductController.pas", "UpdateProductRequest;", "UpdateProductRequest, ProductResource;")
     swap("app/Http/Controllers/ProductController.pas", "Result := TProduct.Paginate;", "Result := TProductResource.Collection(TProduct.OrderBy('id').Paginate(2));")
     swap("database/factories/ProductFactory.pas", "{ Model.Name := Faker.Name; }", "Model.Name := Faker.Unique.Name;\n  Model.Price := 9.9;")
-    swap("database/seeders/ProductSeeder.pas", "  Fw.Seeder;", "  Fw.Seeder, ProductFactory;"); swap("database/seeders/ProductSeeder.pas", "{ ... }", "TProductFactory.New.Count(3).Create;")
+    swap("database/seeders/ProductSeeder.pas", "  Clermont.Seeder;", "  Clermont.Seeder, ProductFactory;"); swap("database/seeders/ProductSeeder.pas", "{ ... }", "TProductFactory.New.Count(3).Create;")
     swap("routes/api.pas", "InvalidOrder;", "InvalidOrder, ProductController, CategoryController, MarkController, StoreController, User;")
     swap("routes/api.pas", "  Route.ApiResource('customers',", "  Route.ApiResource('products', TProductController);\n  Route.ApiResource('categories', TCategoryController);\n  Route.ApiResource('stores', TStoreController);\n  Route.ApiResource('customers',")
     r = art("migrate:fresh", "--force"); ok("migrate:fresh with DB_* only in .env", r[0] == 0 and "create_products_table" in r[1] and "create_users_table" in r[1], r)

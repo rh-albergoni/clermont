@@ -48,7 +48,7 @@ end;
 
 ## Onde usar
 
-Você pode conferir uma permissão pelo usuário, no controller, na rota ou numa regra de validação. Os métodos do usuário vêm de `Fw.Auth`. O `Gate` e o `Authorize` do controller vêm de `Fw.Gate`.
+Você pode conferir uma permissão pelo usuário, no controller, na rota ou numa regra de validação. Os métodos do usuário vêm de `Clermont.Auth`. O `Gate` e o `Authorize` do controller vêm de `Clermont.Gate`.
 
 | Para | Use |
 | --- | --- |

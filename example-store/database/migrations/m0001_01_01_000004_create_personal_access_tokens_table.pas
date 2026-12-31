@@ -5,7 +5,7 @@ unit m0001_01_01_000004_create_personal_access_tokens_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreatePersonalAccessTokensTable = class(TMigration)

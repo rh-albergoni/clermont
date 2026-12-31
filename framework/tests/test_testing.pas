@@ -1,13 +1,13 @@
-{ Fw.Testing testing itself: the "Good" classes must pass in full; every method of the "Bad" ones must fail with the
+{ Clermont.Testing testing itself: the "Good" classes must pass in full; every method of the "Bad" ones must fail with the
   right message. DROPS the tables of the DB_* database, which must have "test" in its name. HEAPTRC="log=file" must give 0. }
 program test_testing;
 {$mode delphi}{$H+}
 uses
   {$ifdef unix}cthreads, cwstring,{$endif} Classes, SysUtils,
-  Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Container, Fw.Http, Fw.Exceptions, Fw.Routing, Fw.App, Fw.Console, Fw.Support,
-  Fw.Db, Fw.Db.Driver, Fw.Database, Fw.Migration, Fw.Seeder, Fw.Factory, Fw.Orm, Fw.Query, Fw.Schema,
-  Fw.Cache, Fw.RateLimiter, Fw.Mail, Fw.HttpClient, Fw.Storage, Fw.Lang,
-  Fw.Testing, Fw.Testing.Core, Fw.Testing.Http, Fw.Testing.Db, Fw.Testing.Runner;
+  Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Container, Clermont.Http, Clermont.Exceptions, Clermont.Routing, Clermont.App, Clermont.Console, Clermont.Support,
+  Clermont.Db, Clermont.Db.Driver, Clermont.Database, Clermont.Migration, Clermont.Seeder, Clermont.Factory, Clermont.Orm, Clermont.Query, Clermont.Schema,
+  Clermont.Cache, Clermont.RateLimiter, Clermont.Mail, Clermont.HttpClient, Clermont.Storage, Clermont.Lang,
+  Clermont.Testing, Clermont.Testing.Core, Clermont.Testing.Http, Clermont.Testing.Db, Clermont.Testing.Runner;
 
 { ================= the app ================= }
 type
@@ -485,12 +485,12 @@ procedure TGoodBinding.TestBOtherConnectionCameBack; begin AssertDatabaseEmpty('
 { ---- commands ---- }
 procedure TGoodCommand.TestQuestions;
 begin
-  Clermont('question').ExpectsQuestion('Your name?', 'Anna').ExpectsChoice('Language?', 'Pascal', ['C', 'Pascal']).ExpectsConfirmation('Continue?', 'yes').ExpectsOutput('Anna uses Pascal').DoesntExpectOutput('Anna uses C')
+  Cli('question').ExpectsQuestion('Your name?', 'Anna').ExpectsChoice('Language?', 'Pascal', ['C', 'Pascal']).ExpectsConfirmation('Continue?', 'yes').ExpectsOutput('Anna uses Pascal').DoesntExpectOutput('Anna uses C')
     .ExpectsOutputToContain('uses').ExpectsTable(['ID', 'Name'], ['1', 'Anna', '2', 'Beth']).AssertExitCode(0);
-  Clermont('question').ExpectsQuestion('Your name?', 'Anna').ExpectsQuestion('Language?', 'C').ExpectsConfirmation('Continue?').AssertFailed.ExpectsOutput('Stopped');
+  Cli('question').ExpectsQuestion('Your name?', 'Anna').ExpectsQuestion('Language?', 'C').ExpectsConfirmation('Continue?').AssertFailed.ExpectsOutput('Stopped');
 end;
 procedure TGoodCommand.TestOutputAndCode;
-begin Clermont('question', ['--silent']).DoesntExpectOutput.AssertSuccessful; Clermont('question --silent --code=7').AssertExitCode(7).AssertNotExitCode(0); AssertEquals(1, Clermont('no:exists').Run); end;
+begin Cli('question', ['--silent']).DoesntExpectOutput.AssertSuccessful; Cli('question --silent --code=7').AssertExitCode(7).AssertNotExitCode(0); AssertEquals(1, Cli('no:exists').Run); end;
 
 { ---- bad ones ---- }
 procedure TBadGeneral.TestEqual; begin AssertEquals(10, 11); end;
@@ -499,9 +499,9 @@ procedure TBadGeneral.TestStrayException; begin raise EInvalidOrder.Create('blew
 procedure TBadGeneral.TestDidNotGenerate; begin ExpectException(EInvalidOrder); AssertTrue(True); end;
 procedure TBadGeneral.TestWrongMessage; begin ExpectException(EInvalidOrder); ExpectExceptionMessage('other thing'); raise EInvalidOrder.Create('this'); end;
 procedure TBadGeneral.TestLeaks; var P: Pointer; begin GetMem(P, 1000); SetLength(Leak, Length(Leak) + 1); Leak[High(Leak)] := P; AssertTrue(True); end;
-procedure TBadGeneral.TestForgottenCommand; begin Clermont('question'); AssertTrue(True); end;
-procedure TBadGeneral.TestUnexpectedQuestion; begin Clermont('question').ExpectsQuestion('Your name?', 'Anna').AssertExitCode(0); end;
-procedure TBadGeneral.TestWrongOutput; begin Clermont('question --silent').ExpectsOutput('something').AssertExitCode(0); end;
+procedure TBadGeneral.TestForgottenCommand; begin Cli('question'); AssertTrue(True); end;
+procedure TBadGeneral.TestUnexpectedQuestion; begin Cli('question').ExpectsQuestion('Your name?', 'Anna').AssertExitCode(0); end;
+procedure TBadGeneral.TestWrongOutput; begin Cli('question --silent').ExpectsOutput('something').AssertExitCode(0); end;
 procedure TBadGeneral.TestSpy; begin Mock<TFakePayment>(IPayment).AssertCalled('Charge'); end;
 procedure TBadFinish.TearDown; begin inherited TearDown; raise EInvalidOrder.Create('at the end'); end;
 procedure TBadFinish.TestFailureInTearDown; begin AssertTrue(True); end;
@@ -589,7 +589,7 @@ begin
   Db.ConfigureFromEnv;
   RegisterMigration('2026_01_01_000000_create_t_customers_table', TCreateCustomers); RegisterSeeder(TCustomerSeeder); RegisterSeeder(TOtherSeeder);
   App.Bind(IPayment, TRealPayment); App.Singleton(TCounter);
-  Clermont.Add(TQuestion);
+  Cli.Add(TQuestion);
   App.WithRouting(nil, nil, '/up', 'api', Routes).WithMiddleware(Mw);
   RegisterTests([TGoodAssertions, TGoodSequence, TGoodHttp, TGoodDatabase, TGoodSeeded, TGoodTruncate, TGoodRollback, TGoodMigrate, TGoodState, TGoodCommand, TGoodBinding]);
   AfterEachTest(Clear); Db.AddConnection('other', Db.Config);

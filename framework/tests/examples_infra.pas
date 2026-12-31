@@ -6,8 +6,8 @@ program examples_infra;
 
 uses
   { out of order on purpose: shutdown must not depend on it }
-  {$ifdef unix}cthreads,{$endif} Fw.Cache, Fw.Cache.Database, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Support, Fw.Encryption, Fw.Hash,
-  Fw.Redis, Fw.RateLimiter, Fw.Log, Fw.Storage, Fw.Storage.S3, Fw.HttpClient, Fw.Mail, Fw.Db, Fw.Db.MySql, InfraKit;
+  {$ifdef unix}cthreads,{$endif} Clermont.Cache, Clermont.Cache.Database, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Support, Clermont.Encryption, Clermont.Hash,
+  Clermont.Redis, Clermont.RateLimiter, Clermont.Log, Clermont.Storage, Clermont.Storage.S3, Clermont.HttpClient, Clermont.Mail, Clermont.Db, Clermont.Db.MySql, InfraKit;
 
 type
   TReportService = class(TManaged)

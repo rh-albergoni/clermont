@@ -5,7 +5,7 @@ unit {{ unit }};
 interface
 
 uses
-  Fw.Contracts, Fw.Json, Fw.Mail, Fw.Queue, Fw.Notifications;
+  Clermont.Contracts, Clermont.Json, Clermont.Mail, Clermont.Queue, Clermont.Notifications;
 
 type
   { Notify(User, {{ class }}.Create). Without ShouldQueue it is delivered right away }

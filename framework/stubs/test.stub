@@ -5,7 +5,7 @@ unit {{ unit }};
 interface
 
 uses
-  Fw.Testing, TestCase;
+  Clermont.Testing, TestCase;
 
 type
   {{ class }} = class(TTestCase)

@@ -5,7 +5,7 @@ unit OrderItemResource;
 interface
 
 uses
-  Fw.Json, Fw.Resources, OrderItem;
+  Clermont.Json, Clermont.Resources, OrderItem;
 
 type
   TOrderItemResource = class(TResource<TOrderItem>)

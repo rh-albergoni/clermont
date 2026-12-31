@@ -1,11 +1,11 @@
-{ Fw.Factory and Fw.Schema with real models. Needs a test MySQL in the DB_* variables. DELETES and recreates the f_* tables. }
+{ Clermont.Factory and Clermont.Schema with real models. Needs a test MySQL in the DB_* variables. DELETES and recreates the f_* tables. }
 program test_factory_orm;
 
 {$mode delphi}{$H+}
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Db.Driver, Fw.Db, Fw.Query, Fw.Orm, Fw.Schema, Fw.Faker, Fw.Factory, Fw.Support, Fw.Database;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Db.Driver, Clermont.Db, Clermont.Query, Clermont.Orm, Clermont.Schema, Clermont.Faker, Clermont.Factory, Clermont.Support, Clermont.Database;
 
 type
   TCustomer = class; TOrder = class; TRole = class;

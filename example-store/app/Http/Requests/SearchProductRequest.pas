@@ -5,7 +5,7 @@ unit SearchProductRequest;
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   TSearchProductRequest = class(TFormRequest)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Validation;
+  Clermont.Validation;
 
 function TSearchProductRequest.Rules: TStringArray;
 begin

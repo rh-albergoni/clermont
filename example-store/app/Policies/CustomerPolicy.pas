@@ -5,7 +5,7 @@ unit CustomerPolicy;
 interface
 
 uses
-  Fw.Gate, User, Customer;
+  Clermont.Gate, User, Customer;
 
 type
   TCustomerPolicy = class(TPolicy<TUser, TCustomer>)
@@ -20,7 +20,7 @@ type
 implementation
 
 uses
-  Fw.Lang;
+  Clermont.Lang;
 
 function TCustomerPolicy.ViewAny(User: TUser): TAccessResponse;
 begin

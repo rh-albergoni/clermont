@@ -2,7 +2,7 @@
 
 Guarde o resultado de um trabalho demorado e use de novo. O mesmo lugar também serve para travas e limites de requisições.
 
-As units são `Fw.Cache`, `Fw.Cache.Database` (liga o driver `database`) e `Fw.RateLimiter`. Há exemplos compilados em `framework/tests/examples_infra.pas`.
+As units são `Clermont.Cache`, `Clermont.Cache.Database` (liga o driver `database`) e `Clermont.RateLimiter`. Há exemplos compilados em `framework/tests/examples_infra.pas`.
 
 ## Grave e leia valores
 

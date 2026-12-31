@@ -5,7 +5,7 @@ unit CategoryRepository;
 interface
 
 uses
-  Fw.Container, Fw.Json, Fw.Cache;
+  Clermont.Container, Clermont.Json, Clermont.Cache;
 
 type
   TCategoryRepository = class(TService)

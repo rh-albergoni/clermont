@@ -5,7 +5,7 @@ unit CustomerResource;
 interface
 
 uses
-  Fw.Json, Fw.Resources, Customer;
+  Clermont.Json, Clermont.Resources, Customer;
 
 type
   TCustomerResource = class(TResource<TCustomer>)

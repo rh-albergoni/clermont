@@ -7,7 +7,7 @@ unit Tool.Generator;
 interface
 
 uses
-  Classes, SysUtils, Fw.Contracts, Fw.Config, Fw.Console, Fw.Commands.Local, Tool.Project;
+  Classes, SysUtils, Clermont.Contracts, Clermont.Config, Clermont.Console, Clermont.Commands.Local, Tool.Project;
 
 type
   { Creates a unit from a stub. In the stub, {{ unit }} and {{ class }} are already filled in }
@@ -224,6 +224,6 @@ begin
 end;
 
 initialization
-  Clermont.Add(TStubPublishCommand);
+  Cli.Add(TStubPublishCommand);
 
 end.

@@ -5,7 +5,7 @@ unit AuthenticationTest;
 interface
 
 uses
-  Fw.Testing, TestCase;
+  Clermont.Testing, TestCase;
 
 type
   TAuthenticationTest = class(TTestCase)

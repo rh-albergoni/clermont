@@ -5,7 +5,7 @@ unit OrderConfirmed;
 interface
 
 uses
-  Fw.Mail, Order;
+  Clermont.Mail, Order;
 
 type
   TOrderConfirmed = class(TMailable)
@@ -19,7 +19,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Support, OrderItem;
+  SysUtils, Clermont.Support, OrderItem;
 
 constructor TOrderConfirmed.Create(AOrder: TOrder);
 begin

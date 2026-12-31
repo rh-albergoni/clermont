@@ -5,7 +5,7 @@ unit SavePhotoRequest;
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   TSavePhotoRequest = class(TFormRequest)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Validation;
+  Clermont.Validation;
 
 function TSavePhotoRequest.Rules: TStringArray;
 begin

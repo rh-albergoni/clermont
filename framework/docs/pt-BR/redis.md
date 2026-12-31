@@ -1,6 +1,6 @@
 # Redis
 
-A unit `Fw.Redis` traz o cliente Redis do próprio framework (RESP2), com pool de conexões. Não há nada a instalar no servidor da
+A unit `Clermont.Redis` traz o cliente Redis do próprio framework (RESP2), com pool de conexões. Não há nada a instalar no servidor da
 aplicação.
 
 ## Usando o Redis

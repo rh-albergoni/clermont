@@ -6,7 +6,7 @@ program test_query_rev;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Db.Driver, Fw.Db.MySql, Fw.Db, Fw.Query, Fw.Pagination;
+  Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db, Clermont.Query, Clermont.Pagination;
 
 type
   TAction = procedure;

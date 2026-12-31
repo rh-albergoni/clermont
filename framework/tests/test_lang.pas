@@ -1,11 +1,11 @@
-{ Fw.Lang: Trans, TransChoice, files, locale per request and per thread }
+{ Clermont.Lang: Trans, TransChoice, files, locale per request and per thread }
 program test_lang;
 
 {$mode delphi}{$H+}
 
 uses
   {$ifdef unix}cthreads,{$endif}
-  SysUtils, Classes, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Lang, Fw.Lang.Data, Fw.Unicode;
+  SysUtils, Classes, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Lang, Clermont.Lang.Data, Clermont.Unicode;
 
 var
   Total, Failures: Integer;

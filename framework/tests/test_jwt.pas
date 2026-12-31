@@ -7,8 +7,8 @@ program test_jwt;
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
   Classes, SysUtils, Process, DateUtils, mormot.core.os, mormot.core.base, mormot.core.buffers,
-  Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Cache, Fw.Encryption, Fw.Console, Fw.Http, Fw.Routing,
-  Fw.App, Fw.Auth, Fw.Auth.Core, Fw.Jwt, authkit;
+  Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Cache, Clermont.Encryption, Clermont.Console, Clermont.Http, Clermont.Routing,
+  Clermont.App, Clermont.Auth, Clermont.Auth.Core, Clermont.Jwt, authkit;
 
 const
   Secret = '0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -429,12 +429,12 @@ begin
 
   SetBasePath(Folder);
   FileFromString('APP_NAME=x'#10'JWT_SECRET='#10'OTHER=1'#10, Folder + '/.env');
-  T('jwt:secret', Clermont.Call('jwt:secret', []) = 0);
+  T('jwt:secret', Cli.Call('jwt:secret', []) = 0);
   Text := StringFromFile(Folder + '/.env');
   T('  writes to .env without touching the rest', (Pos('APP_NAME=x'#10'JWT_SECRET=', Text) = 1) and (Pos(#10'OTHER=1'#10, Text) > 0) and (Length(Text) = 11 + 11 + 64 + 1 + 8), Text);
-  Clermont.Call('jwt:secret', []);
+  Cli.Call('jwt:secret', []);
   T('  does not replace without --force', StringFromFile(Folder + '/.env') = Text);
-  T('  replaces with --force', (Clermont.Call('jwt:secret', ['--force']) = 0) and (StringFromFile(Folder + '/.env') <> Text));
+  T('  replaces with --force', (Cli.Call('jwt:secret', ['--force']) = 0) and (StringFromFile(Folder + '/.env') <> Text));
 end;
 
 procedure Bench;

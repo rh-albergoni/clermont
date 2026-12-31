@@ -7,7 +7,7 @@ program test_make;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Classes, Process, Fw.Db.Cli, Fw.Make, Fw.Db.Driver, Fw.Db.MySql, Fw.Db, Fw.Schema;
+  SysUtils, Classes, Process, Clermont.Db.Cli, Clermont.Make, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db, Clermont.Schema;
 
 var
   Fails, Total: Integer;
@@ -202,10 +202,10 @@ procedure TestProject;
 var
   Before, Tables: string;
 begin
-  Save('app/Models/Customer.pas', 'unit Customer;'#10'{$mode delphi}{$H+}'#10'interface'#10'uses Fw.Scope;'#10 +
+  Save('app/Models/Customer.pas', 'unit Customer;'#10'{$mode delphi}{$H+}'#10'interface'#10'uses Clermont.Scope;'#10 +
     'type'#10'  TCustomer = class(TManaged)'#10'  end;'#10'implementation'#10'end.');
   Save('api.pas', 'program api;'#10'{$mode delphi}{$H+}'#10'uses'#10 +
-    '  {$ifdef unix}cthreads, cwstring,{$endif}'#10'  Fw.App, Fw.Database, Migrations, Seeders, CustomerFactory;'#10 +
+    '  {$ifdef unix}cthreads, cwstring,{$endif}'#10'  Clermont.App, Clermont.Database, Migrations, Seeders, CustomerFactory;'#10 +
     'begin'#10'  App.Run;'#10'end.');
   Exe := Project + 'build/debug/api';
   Check(Run(Project, '/usr/bin/env', ['OUT=' + Project + 'build', 'EXTRA=-Fudatabase/migrations -Fudatabase/seeders ' +

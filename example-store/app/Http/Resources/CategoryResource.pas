@@ -5,7 +5,7 @@ unit CategoryResource;
 interface
 
 uses
-  Fw.Json, Fw.Resources, Category;
+  Clermont.Json, Clermont.Resources, Category;
 
 type
   TCategoryResource = class(TResource<TCategory>)

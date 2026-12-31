@@ -63,7 +63,7 @@ begin
 end;
 ```
 
-To run a command from inside the app, use `Clermont.Call('mail:send', ['1'])`.
+To run a command from inside the app, use `Cli.Call('mail:send', ['1'])`.
 
 ## Units that load themselves
 

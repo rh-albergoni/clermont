@@ -5,7 +5,7 @@ unit CategorySeeder;
 interface
 
 uses
-  Fw.Seeder;
+  Clermont.Seeder;
 
 type
   TCategorySeeder = class(TSeeder)

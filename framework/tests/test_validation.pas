@@ -1,12 +1,12 @@
-{ Fw.Validation, Fw.Validation.BR, Fw.Validation.Db and Fw.Regex. The database is optional: without DB_DATABASE, that part is skipped }
+{ Clermont.Validation, Clermont.Validation.BR, Clermont.Validation.Db and Clermont.Regex. The database is optional: without DB_DATABASE, that part is skipped }
 program test_validation;
 
 {$mode delphi}{$H+}
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Classes, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Lang, Fw.Regex, Fw.Validation, Fw.Validation.Compile,
-  Fw.Validation.Checks, Fw.Validation.Files, Fw.Validation.BR, Fw.Db, Fw.Db.Driver, Fw.Db.MySql, Fw.Validation.Db;
+  SysUtils, Classes, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Lang, Clermont.Regex, Clermont.Validation, Clermont.Validation.Compile,
+  Clermont.Validation.Checks, Clermont.Validation.Files, Clermont.Validation.BR, Clermont.Db, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Validation.Db;
 
 var
   Total, Failures: Integer;

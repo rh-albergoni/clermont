@@ -2,7 +2,7 @@
 
 Uma notificação é um aviso curto para alguém, como "seu pedido foi pago". Você escreve uma vez e escolhe por quais canais ela sai: e-mail, banco ou um canal seu.
 
-A unit é `Fw.Notifications`. Crie a classe, e também a tabela se for usar o canal `database`:
+A unit é `Clermont.Notifications`. Crie a classe, e também a tabela se for usar o canal `database`:
 
 ```bash
 ./clermont make:notification OrderPaid

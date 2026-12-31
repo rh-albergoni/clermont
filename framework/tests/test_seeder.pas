@@ -7,8 +7,8 @@ program test_seeder;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Classes, Fw.Scope, Fw.Json, Fw.Db.Driver, Fw.Db.MySql, Fw.Db, Fw.Schema, Fw.Migration, Fw.Faker, Fw.Orm, Fw.Factory,
-  Fw.Seeder, Fw.Db.Cli, Fw.Db.Commands;
+  SysUtils, Classes, Clermont.Scope, Clermont.Json, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db, Clermont.Schema, Clermont.Migration, Clermont.Faker, Clermont.Orm, Clermont.Factory,
+  Clermont.Seeder, Clermont.Db.Cli, Clermont.Db.Commands;
 
 type
   {$M+}

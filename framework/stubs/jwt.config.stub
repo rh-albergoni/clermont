@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  Fw.Config, Fw.Jwt;
+  Clermont.Config, Clermont.Jwt;
 
 procedure Load;
 begin

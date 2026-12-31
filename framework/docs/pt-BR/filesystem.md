@@ -2,7 +2,7 @@
 
 Guarde arquivos no servidor ou na nuvem com o mesmo código. Cada lugar é um disco, e você escolhe o padrão no `.env`.
 
-As units são `Fw.Storage` e `Fw.Storage.S3`, que liga o driver `s3` (AWS, MinIO, R2).
+As units são `Clermont.Storage` e `Clermont.Storage.S3`, que liga o driver `s3` (AWS, MinIO, R2).
 
 ## Grave e leia arquivos
 

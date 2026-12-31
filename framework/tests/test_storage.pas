@@ -1,11 +1,11 @@
-{ Fw.Storage: local disk (atomic, links, ../) and S3 (official AWS examples and a local server on 18241) }
+{ Clermont.Storage: local disk (atomic, links, ../) and S3 (official AWS examples and a local server on 18241) }
 program test_storage;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} BaseUnix, SysUtils, Classes, Process, Fw.Scope, Fw.Contracts, Fw.Support, Fw.Encryption,
-  Fw.HttpClient, Fw.Storage, Fw.Storage.S3, InfraKit;
+  {$ifdef unix}cthreads,{$endif} BaseUnix, SysUtils, Classes, Process, Clermont.Scope, Clermont.Contracts, Clermont.Support, Clermont.Encryption,
+  Clermont.HttpClient, Clermont.Storage, Clermont.Storage.S3, InfraKit;
 
 const
   Secret = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';

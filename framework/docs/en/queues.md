@@ -2,7 +2,7 @@
 
 Some work is too slow to do while the client waits: sending an invoice, importing a spreadsheet. Put it in a job, and a worker runs it in the background.
 
-The units are `Fw.Queue` and `Fw.Queue.Middleware`. With `Fw.Providers` in your app, everything is already wired up. Create a job with `./clermont make:job SendInvoice`.
+The units are `Clermont.Queue` and `Clermont.Queue.Middleware`. With `Clermont.Providers` in your app, everything is already wired up. Create a job with `./clermont make:job SendInvoice`.
 
 ## Write a job
 

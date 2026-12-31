@@ -2,7 +2,7 @@
 
 A resource decides what a model looks like in your API. You choose the fields, and the database columns stay out of sight.
 
-Resources live in the `Fw.Resources` unit. The examples are compiled in `framework/tests/examples_database.pas` and, with routes, in `framework/tests/test_app_orm.pas`.
+Resources live in the `Clermont.Resources` unit. The examples are compiled in `framework/tests/examples_database.pas` and, with routes, in `framework/tests/test_app_orm.pas`.
 
 ## Writing a resource
 

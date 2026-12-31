@@ -3,8 +3,8 @@
 program http_example;
 {$mode delphi}{$H+}
 uses
-  {$ifdef unix}cthreads, cwstring,{$endif} SysUtils, DateUtils, Fw.Scope, Fw.Json, Fw.Config, Fw.Container, Fw.Http, Fw.Routing,
-  Fw.Exceptions, Fw.Console, Fw.RateLimiter, Fw.Throttle, Fw.App, Fw.Commands;
+  {$ifdef unix}cthreads, cwstring,{$endif} SysUtils, DateUtils, Clermont.Scope, Clermont.Json, Clermont.Config, Clermont.Container, Clermont.Http, Clermont.Routing,
+  Clermont.Exceptions, Clermont.Console, Clermont.RateLimiter, Clermont.Throttle, Clermont.App, Clermont.Commands;
 
 type
   { ---- fake model: a real one inherits from TModel ---- }
@@ -219,6 +219,6 @@ begin
   Show(App.Handle('POST', '/api/customers/5/close', '{"name":"Anna","total":10.5}', ['X-Role', 'cashier']));
   Show(App.Handle('GET', Copy(Url.TemporarySignedRoute('admin.invoices.show', Now + 30 * OneMinute, ['id', 7]), Length('http://localhost') + 1, MaxInt)));
   EndScope;
-  ExitCode := Clermont.Call('mail:send', ['1', '--queue=slow']);
+  ExitCode := Cli.Call('mail:send', ['1', '--queue=slow']);
   App.Shutdown;
 end.

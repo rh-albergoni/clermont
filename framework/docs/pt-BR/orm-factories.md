@@ -81,7 +81,7 @@ O Faker gera os dados falsos. Dentro da factory, chame `Faker`. Em qualquer outr
 - `Fake.Optional(0.7).X` às vezes devolve `''` ou 0.
 - `Fake.Seed(1234)` repete a mesma sequência.
 
-Estes são os métodos que você mais vai usar. A lista completa está em `framework/src/fw.faker.pas`.
+Estes são os métodos que você mais vai usar. A lista completa está em `framework/src/clermont.faker.pas`.
 
 - Pessoas e contato: `Name`, `SafeEmail`, `PhoneNumber`, `Company`
 - Endereços: `Address`, `City`, `StateAbbr`, `Postcode`, `Cep`

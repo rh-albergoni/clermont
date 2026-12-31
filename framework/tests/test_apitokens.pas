@@ -6,8 +6,8 @@ program test_apitokens;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Db, Fw.Db.Driver, Fw.Orm, Fw.Console, Fw.Http, Fw.Routing,
-  Fw.HttpClient, Fw.App, Fw.Auth, Fw.Auth.Core, Fw.ApiTokens, authkit;
+  Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Db, Clermont.Db.Driver, Clermont.Orm, Clermont.Console, Clermont.Http, Clermont.Routing,
+  Clermont.HttpClient, Clermont.App, Clermont.Auth, Clermont.Auth.Core, Clermont.ApiTokens, authkit;
 
 type
   TC = class(TController)
@@ -175,7 +175,7 @@ begin
   T('tokens.expiration applies to all', (Status('me', N.PlainTextToken) = 401) and (Status('me', Anna.CreateToken('fresh').PlainTextToken) = 200));
   T('pruning respects the hours', ApiTokens.PruneExpired(24) = 0);
   ApiTokens.Expiration := 0;
-  T('tokens:prune-expired command', (Clermont.Call('tokens:prune-expired', ['--hours=0']) = 0) and
+  T('tokens:prune-expired command', (Cli.Call('tokens:prune-expired', ['--hours=0']) = 0) and
     (TPersonalAccessToken.Find(Short.AccessToken.Id) = nil) and (TPersonalAccessToken.Find(N.AccessToken.Id) <> nil));
 end;
 

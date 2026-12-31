@@ -6,8 +6,8 @@ program examples_queues;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Container, Fw.Config, Fw.App, Fw.Console, Fw.Cache, Fw.RateLimiter, Fw.Mail, Fw.Serializer,
-  Fw.Queue, Fw.Queue.Database, Fw.Queue.Middleware, Fw.Queue.Commands, Fw.Events, Fw.Schedule, Fw.Notifications, InfraKit;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Container, Clermont.Config, Clermont.App, Clermont.Console, Clermont.Cache, Clermont.RateLimiter, Clermont.Mail, Clermont.Serializer,
+  Clermont.Queue, Clermont.Queue.Database, Clermont.Queue.Middleware, Clermont.Queue.Commands, Clermont.Events, Clermont.Schedule, Clermont.Notifications, InfraKit;
 
 type
   TOrder = class(TBindable)

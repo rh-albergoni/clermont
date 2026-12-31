@@ -5,9 +5,9 @@ program test_hostile;
 {$mode objfpc}{$H+}{$modeswitch advancedrecords}
 
 uses
-  cthreads, SysUtils, Classes, Process, mormot.crypt.core, InfraKit, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Support, Fw.Cache,
-  Fw.Cache.Database, Fw.Db, Fw.Db.MySql, Fw.Log, Fw.Regex, Fw.Mail, Fw.Redis, Fw.HttpClient, Fw.Encryption, Fw.Storage,
-  Fw.Validation;
+  cthreads, SysUtils, Classes, Process, mormot.crypt.core, InfraKit, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Support, Clermont.Cache,
+  Clermont.Cache.Database, Clermont.Db, Clermont.Db.MySql, Clermont.Log, Clermont.Regex, Clermont.Mail, Clermont.Redis, Clermont.HttpClient, Clermont.Encryption, Clermont.Storage,
+  Clermont.Validation;
 
 const
   B = 'http://127.0.0.1:18501';

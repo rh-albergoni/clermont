@@ -7,7 +7,7 @@ interface
 implementation
 
 uses
-  Fw.Config, Fw.Auth, Fw.Passwords, User;
+  Clermont.Config, Clermont.Auth, Clermont.Passwords, User;
 
 procedure Load;
 begin

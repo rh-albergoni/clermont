@@ -114,11 +114,11 @@ end;
 
 `Fillable` lists the fields a request is allowed to fill. `HasMany` says that one author has many books.
 
-Now `app/Models/Book.pas`. Add `Author` to the `uses` at the top of the file:
+Now `app/Models/Book.pas`. Add `Author` to the `uses` at the top of the file. Units that start with `Clermont.` belong to the framework and live in `framework/src`. The others, like `Author`, are yours:
 
 ```pascal
 uses
-  Fw.Orm, Fw.Serializer, Author;
+  Clermont.Orm, Clermont.Serializer, Author;
 
 type
   TBook = class;
@@ -191,13 +191,13 @@ An update may send only some of the fields. That is what `sometimes` is for: the
   ];
 ```
 
-`UpdateAuthorRequest.pas` has one more detail. When you save an author without changing the email, the `unique` rule must ignore that author's own row. Add `Fw.Validation` to a `uses` below `implementation`:
+`UpdateAuthorRequest.pas` has one more detail. When you save an author without changing the email, the `unique` rule must ignore that author's own row. Add `Clermont.Validation` to a `uses` below `implementation`:
 
 ```pascal
 implementation
 
 uses
-  Fw.Validation;
+  Clermont.Validation;
 ```
 
 Then write the rules:
@@ -282,7 +282,7 @@ In `routes/api.pas`, add the two controllers to `uses`:
 
 ```pascal
 uses
-  Fw.Routing, StatusController, AuthorController, BookController;
+  Clermont.Routing, StatusController, AuthorController, BookController;
 ```
 
 Then add these lines inside `ApiRoutes`, after `begin`:

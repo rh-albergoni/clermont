@@ -3,7 +3,7 @@ program test_server;
 {$mode delphi}{$H+}
 uses
   {$ifdef unix}cthreads, cwstring,{$endif} Classes, SysUtils, mormot.crypt.core,
-  Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Container, Fw.Http, Fw.Routing, Fw.Middleware, Fw.Exceptions, Fw.App, Fw.Commands;
+  Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Container, Clermont.Http, Clermont.Routing, Clermont.Middleware, Clermont.Exceptions, Clermont.App, Clermont.Commands;
 
 type
   TCounter = class(TInjectable)

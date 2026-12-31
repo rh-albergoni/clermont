@@ -5,7 +5,7 @@ unit Customer;
 interface
 
 uses
-  Fw.Orm, Fw.Serializer;
+  Clermont.Orm, Clermont.Serializer;
 
 type
   TCustomer = class;

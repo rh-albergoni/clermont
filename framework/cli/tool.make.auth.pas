@@ -6,7 +6,7 @@ unit Tool.Make.Auth;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Config, Fw.Console, Fw.Make, Fw.Commands.Local, Tool.Project, Tool.Generator;
+  SysUtils, Clermont.Contracts, Clermont.Config, Clermont.Console, Clermont.Make, Clermont.Commands.Local, Tool.Project, Tool.Generator;
 
 type
   TMakePolicy = class(TGeneratorCommand)
@@ -58,7 +58,7 @@ begin
   { policy for User itself: the unit cannot appear twice in uses }
   if M = 'User' then
   begin
-    Replace('model', 'Fw.Orm');
+    Replace('model', 'Clermont.Orm');
     Replace('modelClass', 'TUser');
     Exit;
   end;
@@ -173,6 +173,6 @@ begin
 end;
 
 initialization
-  Clermont.Add([TMakePolicy, TInstallApi]);
+  Cli.Add([TMakePolicy, TInstallApi]);
 
 end.

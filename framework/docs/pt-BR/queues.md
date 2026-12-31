@@ -2,7 +2,7 @@
 
 Tem trabalho que demora demais para o cliente ficar esperando, como enviar uma nota ou importar uma planilha. Coloque isso em um job, e um worker executa em segundo plano.
 
-As units são `Fw.Queue` e `Fw.Queue.Middleware`. Com `Fw.Providers` no app, tudo já vem ligado. Crie um job com `./clermont make:job SendInvoice`.
+As units são `Clermont.Queue` e `Clermont.Queue.Middleware`. Com `Clermont.Providers` no app, tudo já vem ligado. Crie um job com `./clermont make:job SendInvoice`.
 
 ## Escreva um job
 

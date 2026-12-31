@@ -6,10 +6,10 @@ unit TestCase;
 interface
 
 uses
-  Fw.Testing;
+  Clermont.Testing;
 
 type
-  TTestCase = class(Fw.Testing.TTestCase)
+  TTestCase = class(Clermont.Testing.TTestCase)
   public
     { each test runs in a transaction, rolled back at the end }
     function Traits: TTestTraits; override;

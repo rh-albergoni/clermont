@@ -1,6 +1,6 @@
 # Helpers
 
-Small tools for text, JSON, numbers and dates: `Str`, `Arr`, `Number` and `Carbon`. They're all in the `Fw.Support` unit.
+Small tools for text, JSON, numbers and dates: `Str`, `Arr`, `Number` and `Carbon`. They're all in the `Clermont.Support` unit.
 
 ## A quick look
 
@@ -23,7 +23,7 @@ To change any of this, call these at boot: `Carbon.SetLocale`, `Number.UseLocale
 - `Str.EscapeHtml` protects text that goes inside HTML.
 - `Str` counts UTF-8 characters.
 - `Random`, `Password`, `Uuid`, `Uuid7` and `Ulid` use a cryptographic generator.
-- With `Fw.Support` in your `uses`, Pascal's own `Str()` is `System.Str()`.
+- With `Clermont.Support` in your `uses`, Pascal's own `Str()` is `System.Str()`.
 
 Some names avoid Pascal's reserved words:
 

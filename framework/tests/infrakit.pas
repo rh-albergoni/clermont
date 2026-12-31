@@ -6,7 +6,7 @@ unit InfraKit;
 interface
 
 uses
-  SysUtils, Classes, Process, Fw.Scope;
+  SysUtils, Classes, Process, Clermont.Scope;
 
 type
   TProc = procedure;

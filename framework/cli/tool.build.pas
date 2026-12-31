@@ -6,7 +6,7 @@ unit Tool.Build;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Console, Tool.Project;
+  SysUtils, Clermont.Contracts, Clermont.Console, Tool.Project;
 
 type
   TBuildCommand = class(TCommand)
@@ -43,6 +43,6 @@ begin
 end;
 
 initialization
-  Clermont.Add(TBuildCommand);
+  Cli.Add(TBuildCommand);
 
 end.

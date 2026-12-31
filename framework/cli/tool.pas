@@ -6,10 +6,10 @@ program ClermontTool;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Contracts, Fw.Config, Fw.Console, Fw.Commands.Local,
+  SysUtils, Clermont.Contracts, Clermont.Config, Clermont.Console, Clermont.Commands.Local,
   Tool.Project, Tool.Generator, Tool.Build,
   { units with make:* commands; those of other modules go here }
-  Tool.Make.Http, Tool.Make.Model, Tool.Make.Auth, Tool.Make.Queue, Tool.Make.Layers, Tool.Test, Fw.Make, Fw.Console.Cli;
+  Tool.Make.Http, Tool.Make.Model, Tool.Make.Auth, Tool.Make.Queue, Tool.Make.Layers, Tool.Test, Clermont.Make, Clermont.Console.Cli;
 
 var
   Args, Rest: TStringArray;
@@ -52,19 +52,19 @@ begin
   ProjectPath := BasePath;
   StubPath := FrameworkPath('stubs');
   RegisterCli(MakeCommands);
-  Clermont.Command('install:migrations', @InstallMigrations).Purpose('Write the default migrations of a new project');
+  Cli.Command('install:migrations', @InstallMigrations).Purpose('Write the default migrations of a new project');
   Args := CommandLine;
   try
     First := CommandOf(Args);
     if First = 'help' then First := CommandOf(Copy(Args, 1, MaxInt));
-    if (First <> '') and Clermont.Has(First) then
+    if (First <> '') and Cli.Has(First) then
     begin
-      ExitCode := Clermont.Run(Args);
+      ExitCode := Cli.Run(Args);
       Exit;
     end;
     if not InProject then
     begin
-      ExitCode := Clermont.Run(Args);
+      ExitCode := Cli.Run(Args);
       Exit;
     end;
     Mode := DefaultMode;
@@ -72,8 +72,8 @@ begin
     if ((First = '') and not AsksVersion(Args)) or (First = 'list') then
     begin
       { both catalogs: the tool's first, which is printed even if the app does not compile }
-      Clermont.Title := 'Project tool';
-      Clermont.Run(Args);
+      Cli.Title := 'Project tool';
+      Cli.Run(Args);
       WriteLn;
     end;
     Rest := nil;

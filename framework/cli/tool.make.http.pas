@@ -6,7 +6,7 @@ unit Tool.Make.Http;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Config, Fw.Console, Tool.Project, Tool.Generator;
+  SysUtils, Clermont.Contracts, Clermont.Config, Clermont.Console, Tool.Project, Tool.Generator;
 
 type
   TMakeController = class(TGeneratorCommand)
@@ -207,6 +207,6 @@ begin
 end;
 
 initialization
-  Clermont.Add([TMakeController, TMakeMiddleware, TMakeRequest, TMakeProvider, TMakeCommand, TMakeException]);
+  Cli.Add([TMakeController, TMakeMiddleware, TMakeRequest, TMakeProvider, TMakeCommand, TMakeException]);
 
 end.

@@ -5,7 +5,7 @@ unit InsufficientStockException;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Http;
+  SysUtils, Clermont.Contracts, Clermont.Http;
 
 type
   { becomes a 409 with the product data; see ConfigureExceptions in bootstrap/app.pas }
@@ -21,7 +21,7 @@ function RenderInsufficientStock(E: Exception; Request: TRequest): TResponse;
 implementation
 
 uses
-  Fw.Json, Fw.Lang;
+  Clermont.Json, Clermont.Lang;
 
 constructor EInsufficientStock.Create(AProductId: Int64; const Name: string; AOrder, AAvailable: Integer);
 begin

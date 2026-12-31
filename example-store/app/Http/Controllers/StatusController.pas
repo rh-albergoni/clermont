@@ -5,7 +5,7 @@ unit StatusController;
 interface
 
 uses
-  Fw.Http, Fw.Json, Fw.Routing;
+  Clermont.Http, Clermont.Json, Clermont.Routing;
 
 type
   TStatusController = class(TController)
@@ -16,7 +16,7 @@ type
 implementation
 
 uses
-  Fw.Config, Fw.Support;
+  Clermont.Config, Clermont.Support;
 
 function TStatusController.Index(Request: TRequest): TObject;
 begin

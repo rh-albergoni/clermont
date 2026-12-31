@@ -1,10 +1,10 @@
-{ Fw.HttpClient against a local server (18221 http, 18222 valid https, 18223 https with another name) }
+{ Clermont.HttpClient against a local server (18221 http, 18222 valid https, 18223 https with another name) }
 program test_httpclient;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Support, Fw.HttpClient, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Support, Clermont.HttpClient, InfraKit;
 
 const
   B = 'http://127.0.0.1:18221';
@@ -115,7 +115,7 @@ begin
   Raises(@WithoutServer, EHttpConnection, 'no server');
   Raises(@NoDns, EHttpConnection, 'no DNS');
   I := GetTickCount64;
-  Raises(@Stall, EHttpConnection, 'timeout', 'Timed out');
+  Raises(@Stall, EHttpConnection, 'timeout', 'imed out');
   Ok(GetTickCount64 - I < 1500, 'respects the Timeout');
   I := GetTickCount64;
   Raises(@Drip, EHttpConnection, 'a slow trickle response also times out');

@@ -5,7 +5,7 @@ unit ProductPolicy;
 interface
 
 uses
-  Fw.Gate, User, Product;
+  Clermont.Gate, User, Product;
 
 type
   { everyone can view (public routes); only administrators can make changes }

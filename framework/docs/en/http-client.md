@@ -1,6 +1,6 @@
 # HTTP client
 
-Use the client to call other APIs from your app. The unit is `Fw.HttpClient`.
+Use the client to call other APIs from your app. The unit is `Clermont.HttpClient`.
 
 ## Send a request
 

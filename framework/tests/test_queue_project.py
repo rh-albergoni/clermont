@@ -60,7 +60,7 @@ save("app/Services/Journal.pas", """unit Journal;
 interface
 
 uses
-  Fw.Container;
+  Clermont.Container;
 
 type
   TJournal = class(TService)
@@ -71,7 +71,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Config;
+  SysUtils, Clermont.Config;
 
 procedure TJournal.Write(const S: string);
 var
@@ -91,14 +91,14 @@ def body(p, charClass, signature, line):
 def service(p):
     t = read(p)
     t = t.replace("  public\n    procedure Handle(Event", "  private\n    FJournal: TJournal;\n  public\n    procedure Handle(Event", 1)
-    t = t.replace("override;\n  end;", "override;\n  published\n    property Journal: TJournal read FJournal write FJournal;\n  end;", 1).replace("Fw.Events,", "SysUtils, Journal, Fw.Events,", 1)
+    t = t.replace("override;\n  end;", "override;\n  published\n    property Journal: TJournal read FJournal write FJournal;\n  end;", 1).replace("Clermont.Events,", "SysUtils, Journal, Clermont.Events,", 1)
     save(p, t)
 service("app/Listeners/NotifyCustomer.pas"); service("app/Listeners/Tally.pas")
 body("app/Listeners/NotifyCustomer.pas", "TNotifyCustomer", "Handle", "  Journal.Write('notify ' + IntToStr(Event.OrderId));\n")
 body("app/Listeners/Tally.pas", "TTally", "Handle", "  Journal.Write('tally ' + IntToStr(Event.OrderId));\n")
 p = "app/Jobs/SendInvoice.pas"
 swap(p, "    FOrderId: Int64;", "    FOrderId: Int64;\n    FJournal: TJournal;"); swap(p, "write FOrderId;", "write FOrderId;\n    property Journal: TJournal read FJournal write FJournal;")
-swap(p, "Fw.Queue;", "SysUtils, Journal, Register, Fw.Queue;"); swap(p, "procedure Handle; override;", "procedure Handle; override;\n    function Middleware: TJobMiddlewares; override;")
+swap(p, "Clermont.Queue;", "SysUtils, Journal, Register, Clermont.Queue;"); swap(p, "procedure Handle; override;", "procedure Handle; override;\n    function Middleware: TJobMiddlewares; override;")
 body(p, "TSendInvoice", "Handle", "  Journal.Write('invoice ' + IntToStr(OrderId));\n")
 swap(p, "initialization", "function TSendInvoice.Middleware: TJobMiddlewares;\nbegin\n  Result := [TRegister.Create];\nend;\n\ninitialization")
 swap("app/Notifications/OrderPaid.pas", "['mail']", "['mail', 'database']"); swap("app/Notifications/OrderPaid.pas", "Obj([])", "Obj(['order', OrderId])")
@@ -109,7 +109,7 @@ save("app/Http/Controllers/OrderController.pas", """unit OrderController;
 interface
 
 uses
-  Fw.Json, Fw.Http, Fw.Routing;
+  Clermont.Json, Clermont.Http, Clermont.Routing;
 
 type
   TOrderController = class(TController)
@@ -121,7 +121,7 @@ type
 implementation
 
 uses
-  Fw.Db, Fw.Queue, Fw.Notifications, SendInvoice, OrderCreated, OrderPaid, User;
+  Clermont.Db, Clermont.Queue, Clermont.Notifications, SendInvoice, OrderCreated, OrderPaid, User;
 
 function TOrderController.Store(Request: TRequest): TObject;
 var
@@ -146,9 +146,9 @@ end.
 swap("routes/api.pas", "StatusController;", "StatusController, OrderController;")
 swap("routes/api.pas", "  Status: TStatusController;", "  Status: TStatusController;\n  Orders: TOrderController;")
 swap("routes/api.pas", "end;\n\nend.", "  Orders := Route.Controller<TOrderController>;\n  Route.Post('/orders', Orders.Store);\n  Route.Get('/notices', Orders.Notices);\nend;\n\nend.")
-swap("routes/console.pas", "  Fw.Console, Fw.Schedule;", "  Fw.Console, Fw.Schedule, SendInvoice;")
+swap("routes/console.pas", "  Clermont.Console, Clermont.Schedule;", "  Clermont.Console, Clermont.Schedule, SendInvoice;")
 swap("routes/console.pas", "  { Schedule.Command('queue:prune-failed').Daily; }", "  Schedule.Command('inspire').EveryMinute.AppendOutputTo(StoragePath('app/planner.txt'));\n  Schedule.Job(TSendInvoice.Create(99), 'invoices').Name('invoice 99').EveryMinute.WithoutOverlapping;\n  Schedule.Command('queue:prune-failed').DailyAt('3:00');")
-swap("routes/console.pas", "Fw.Console, Fw.Schedule,", "Fw.Config, Fw.Console, Fw.Schedule,")
+swap("routes/console.pas", "Clermont.Console, Clermont.Schedule,", "Clermont.Config, Clermont.Console, Clermont.Schedule,")
 
 r = art("migrate:fresh", "--force"); ok("migrate:fresh (jobs, notifications, users)", r[0] == 0, r)
 srv = subprocess.Popen(["./clermont", "serve", f"--port={port}"], cwd=dir_, env=env, stdout=open(f"{dir_}/serve.txt", "w"), stderr=subprocess.STDOUT)

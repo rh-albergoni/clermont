@@ -5,7 +5,7 @@ unit m2026_12_31_083011_create_customers_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateCustomersTable = class(TMigration)

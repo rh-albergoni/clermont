@@ -1,6 +1,6 @@
 # Senhas e verificação de e-mail
 
-`install:api` já cria as rotas e os controllers para redefinir a senha e verificar o e-mail. Use este capítulo para personalizar ou montar os seus. Tudo daqui fica na unit `Fw.Passwords`.
+`install:api` já cria as rotas e os controllers para redefinir a senha e verificar o e-mail. Use este capítulo para personalizar ou montar os seus. Tudo daqui fica na unit `Clermont.Passwords`.
 
 ## As peças
 

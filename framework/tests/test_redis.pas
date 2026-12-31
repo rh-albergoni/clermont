@@ -1,10 +1,10 @@
-{ Fw.Redis against a real redis-server (ports 18201, and 18202 with TLS) }
+{ Clermont.Redis against a real redis-server (ports 18201, and 18202 with TLS) }
 program test_redis;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Fw.Scope, Fw.Contracts, Fw.Support, Fw.Redis, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Clermont.Scope, Clermont.Contracts, Clermont.Support, Clermont.Redis, InfraKit;
 
 const
   Password = 'test secret';

@@ -5,7 +5,7 @@ unit m0001_01_01_000003_create_jobs_table;
 interface
 
 uses
-  Fw.Migration;
+  Clermont.Migration;
 
 type
   TCreateJobsTable = class(TMigration)

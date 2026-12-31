@@ -4,7 +4,7 @@ program test_support;
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Fw.Scope, Fw.Json, Fw.Support, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Clermont.Scope, Clermont.Json, Clermont.Support, InfraKit;
 
 function UnTab(const S: string): string;
 begin

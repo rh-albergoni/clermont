@@ -1,10 +1,10 @@
-{ Fw.Log: format, channels, context, rotation, batches, shutdown, webhook (local server 18231) }
+{ Clermont.Log: format, channels, context, rotation, batches, shutdown, webhook (local server 18231) }
 program test_log;
 
 {$mode objfpc}{$H+}
 
 uses
-  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Support, Fw.HttpClient, Fw.Log, InfraKit;
+  {$ifdef unix}cthreads,{$endif} SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Support, Clermont.HttpClient, Clermont.Log, InfraKit;
 
 var
   Dir: string;

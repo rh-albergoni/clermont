@@ -2,7 +2,7 @@
 
 Um resource decide como o model aparece na sua API. Você escolhe os campos, e as colunas do banco não ficam expostas.
 
-Os resources ficam na unit `Fw.Resources`. Os exemplos são compilados em `framework/tests/examples_database.pas` e, com rotas, em `framework/tests/test_app_orm.pas`.
+Os resources ficam na unit `Clermont.Resources`. Os exemplos são compilados em `framework/tests/examples_database.pas` e, com rotas, em `framework/tests/test_app_orm.pas`.
 
 ## Como escrever um resource
 

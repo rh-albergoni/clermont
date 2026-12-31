@@ -5,7 +5,7 @@ unit OrderTest;
 interface
 
 uses
-  Fw.Testing, TestCase, Customer, Product;
+  Clermont.Testing, TestCase, Customer, Product;
 
 type
   TOrderTest = class(TTestCase)
@@ -25,7 +25,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Json, Fw.Events, Fw.Mail, Fw.Queue, Order, OrderCreated, OrderConfirmed, RequestPickup, CustomerFactory, ProductFactory, OrderFactory;
+  SysUtils, Clermont.Json, Clermont.Events, Clermont.Mail, Clermont.Queue, Order, OrderCreated, OrderConfirmed, RequestPickup, CustomerFactory, ProductFactory, OrderFactory;
 
 function TOrderTest.Sell(Customer: TCustomer; Product: TProduct; Quantity: Integer): TTestResponse;
 begin
@@ -122,7 +122,7 @@ begin
   Old := TOrderFactory.New.Create;
   Travel(3).Days;
   Pending := TOrderFactory.New.Create;
-  Clermont('orders:expire --hours=48').ExpectsOutput('1 order(s) expired.').AssertExitCode(0);
+  Cli('orders:expire --hours=48').ExpectsOutput('1 order(s) expired.').AssertExitCode(0);
   AssertDatabaseHas(TOrder, ['id', Old.Id, 'status', 'canceled']);
   AssertDatabaseHas(TOrder, ['id', Pending.Id, 'status', 'pending']);
 end;

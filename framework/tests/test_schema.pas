@@ -6,8 +6,8 @@ program test_schema;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Classes, Fw.Scope, Fw.Json, Fw.Db.Driver, Fw.Db.MySql, Fw.Db, Fw.Schema, Fw.Schema.State, Fw.Migration,
-  Fw.Db.Cli, Fw.Db.Commands;
+  SysUtils, Classes, Clermont.Scope, Clermont.Json, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db, Clermont.Schema, Clermont.Schema.State, Clermont.Migration,
+  Clermont.Db.Cli, Clermont.Db.Commands;
 
 var
   Fails, Total: Integer;

@@ -5,7 +5,7 @@ unit AuthController;
 interface
 
 uses
-  Fw.Http, Fw.Json, Fw.Routing, Fw.Auth, RegisterRequest;
+  Clermont.Http, Clermont.Json, Clermont.Routing, Clermont.Auth, RegisterRequest;
 
 type
   TAuthController = class(TController)
@@ -19,7 +19,7 @@ type
 implementation
 
 uses
-  Fw.Mail, Fw.Exceptions, Fw.Passwords, User;
+  Clermont.Mail, Clermont.Exceptions, Clermont.Passwords, User;
 
 function TAuthController.Register(Request: TRegisterRequest): TObject;
 var

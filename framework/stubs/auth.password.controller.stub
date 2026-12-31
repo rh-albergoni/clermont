@@ -5,7 +5,7 @@ unit PasswordController;
 interface
 
 uses
-  Fw.Http, Fw.Json, Fw.Routing, Fw.Auth;
+  Clermont.Http, Clermont.Json, Clermont.Routing, Clermont.Auth;
 
 type
   TPasswordController = class(TController)
@@ -18,7 +18,7 @@ type
 implementation
 
 uses
-  Fw.Mail, Fw.Exceptions, Fw.Lang, Fw.Passwords, User;
+  Clermont.Mail, Clermont.Exceptions, Clermont.Lang, Clermont.Passwords, User;
 
 function TPasswordController.Forgot(Request: TRequest): TObject;
 begin

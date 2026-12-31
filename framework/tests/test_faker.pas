@@ -1,4 +1,4 @@
-{ Fw.Faker: valid documents (checked by math written here, without using the framework's), uniqueness,
+{ Clermont.Faker: valid documents (checked by math written here, without using the framework's), uniqueness,
   fixed seed, ranges and use by several threads. Uses no database. }
 program test_faker;
 
@@ -6,7 +6,7 @@ program test_faker;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Classes, Fw.Faker;
+  SysUtils, Classes, Clermont.Faker;
 
 const
   Rounds = 3000;

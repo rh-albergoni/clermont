@@ -6,7 +6,7 @@ unit Tool.Test;
 interface
 
 uses
-  SysUtils, Fw.Contracts, Fw.Console, Fw.Testing.Options, Tool.Project, Tool.Generator;
+  SysUtils, Clermont.Contracts, Clermont.Console, Clermont.Testing.Options, Tool.Project, Tool.Generator;
 
 type
   TRunTests = class(TCommand)
@@ -66,6 +66,6 @@ begin
 end;
 
 initialization
-  Clermont.Add([TRunTests, TMakeTest]);
+  Cli.Add([TRunTests, TMakeTest]);
 
 end.

@@ -112,7 +112,7 @@ Quatro motivos explicam a maior parte da lista:
 - **Closures:** `where(fn)`, `when(fn)` e `with(['x' => fn])` viram `WhereGroup`/`EndGroup`, `When(Condition)` e consultas passadas como argumento. Para `findOr` e `firstOr` com closure, teste se veio nil.
 - **`cursor()`** lê o resultado inteiro aos poucos e prende uma conexão. `Lazy` faz o mesmo papel em lotes, sem prender nenhuma.
 - **`Db`:** sem vários conjuntos de resultado, parâmetros com nome nem `useWritePdo`. Para ir ao servidor de escrita, leia dentro de uma transação.
-- **Outros bancos:** sem Vitess, PostgreSQL, SQLite nem SQL Server. Todo o SQL específico do MySQL fica no dialeto (`Fw.Db.Driver` e `Fw.Db.MySql`).
+- **Outros bancos:** sem Vitess, PostgreSQL, SQLite nem SQL Server. Todo o SQL específico do MySQL fica no dialeto (`Clermont.Db.Driver` e `Clermont.Db.MySql`).
 - **`afterQuery`:** não há.
 
 ### Models
@@ -149,7 +149,7 @@ Quatro motivos explicam a maior parte da lista:
 ### Eventos e agendador
 
 - **Eventos:** sem `shouldBeDiscovered`, broadcast nem `event:cache`, já que tudo é resolvido na compilação. Não há `Defer` para os eventos de model, que têm observers próprios.
-- **Agendador:** sem `emailOutputTo` e sem tarefas `Call` em segundo plano. Você não pode usar `Schedule` direto em `Clermont.Command(...)`. Use `Schedule.Command`.
+- **Agendador:** sem `emailOutputTo` e sem tarefas `Call` em segundo plano. Você não pode usar `Schedule` direto em `Cli.Command(...)`. Use `Schedule.Command`.
 
 ### Notificações
 
@@ -178,7 +178,7 @@ Quatro motivos explicam a maior parte da lista:
 
 ### Comportamentos para ter em mente
 
-- **`Clermont('x')` sozinho não executa.** Termine com `.Run` ou com uma asserção. Senão o teste falha e avisa.
+- **`Cli('x')` sozinho não executa.** Termine com `.Run` ou com uma asserção. Senão o teste falha e avisa.
 - **`RefreshDatabase` e outras threads:** `Http.Pool`, a renovação do cache em segundo plano e afins usam outra conexão e não enxergam a transação do teste. Use `DatabaseTruncation`.
 - **Rotas, observers, listeners de `Db.Listen` e limitadores** registrados dentro de um teste ficam até o processo terminar. Registre no boot.
 - **Um cache em `file`, `redis` ou `database`** não é limpo entre os testes. Só o `array` é. Com `--parallel`, os processos compartilham esses caches. O arquivo `.env.testing` já usa `array`.

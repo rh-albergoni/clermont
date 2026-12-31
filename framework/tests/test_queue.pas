@@ -7,10 +7,10 @@ program test_queue;
 
 uses
   {$ifdef unix}cthreads, cwstring, BaseUnix,{$endif}
-  SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Container, Fw.Config, Fw.Support, Fw.Console, Fw.App,
-  Fw.Db, Fw.Db.Driver, Fw.Db.MySql, Fw.Schema, Fw.Redis, Fw.Cache, Fw.Cache.Database, Fw.RateLimiter, Fw.Encryption, Fw.Exceptions, Fw.Log,
-  Fw.Serializer, Fw.Queue, Fw.Queue.Database, Fw.Queue.Redis, Fw.Queue.Worker, Fw.Queue.Middleware, Fw.Queue.Commands, Fw.Queue.Mail,
-  Fw.Database, Fw.Orm, Fw.Query, Fw.Mail,
+  SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Container, Clermont.Config, Clermont.Support, Clermont.Console, Clermont.App,
+  Clermont.Db, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Schema, Clermont.Redis, Clermont.Cache, Clermont.Cache.Database, Clermont.RateLimiter, Clermont.Encryption, Clermont.Exceptions, Clermont.Log,
+  Clermont.Serializer, Clermont.Queue, Clermont.Queue.Database, Clermont.Queue.Redis, Clermont.Queue.Worker, Clermont.Queue.Middleware, Clermont.Queue.Commands, Clermont.Queue.Mail,
+  Clermont.Database, Clermont.Orm, Clermont.Query, Clermont.Mail,
   InfraKit;
 
 type
@@ -852,7 +852,7 @@ begin
   Same(LastFailure, 'EConvertError: broke at café', Conn + ': exception kept');
   SameInt(Size, 0, Conn + ': failed job leaves the queue');
 
-  Clermont.Call('queue:retry all --quiet');
+  Cli.Call('queue:retry all --quiet');
   SameInt(Failures, 0, Conn + ': queue:retry removes it from the failed jobs');
   Work(1, 'default', 2);
   SameInt(Account('failure'), 4, Conn + ': and resets the attempts');
@@ -1113,7 +1113,7 @@ begin
   Ok((Account('batch:bad:catch:EConvertError') = 1) and (Account('batch:bad:then') = 0) and (Account('batch:bad:finally') = 1),
     Conn + ': catch and finally once; then not called');
   SameInt(Length(B.FailedJobIds), 2, Conn + ': failed ids');
-  Clermont.Call('queue:retry-batch ' + B.Id + ' --quiet');
+  Cli.Call('queue:retry-batch ' + B.Id + ' --quiet');
   SameInt(Failures, 0, Conn + ': queue:retry-batch');
   Queue.Connection(Conn).Clear;
 
@@ -1533,14 +1533,14 @@ begin
   P := Worker(['--quiet', '--sleep=0.1']);
   TMark.Create('cmd', 1).OnConnection(Conn).Dispatch;
   Wait('cmd', 1, 8000);
-  Clermont.Call('queue:pause ' + Conn + ':default --quiet');
+  Cli.Call('queue:pause ' + Conn + ':default --quiet');
   Sleep(1300);
   TMark.Create('cmd', 2).OnConnection(Conn).Dispatch;
   Sleep(700);
   SameInt(Account('cmd'), 1, Conn + ': queue:pause');
-  Clermont.Call('queue:continue ' + Conn + ':default --quiet');
+  Cli.Call('queue:continue ' + Conn + ':default --quiet');
   Ok(Wait('cmd', 2, 4000), Conn + ': queue:continue');
-  Clermont.Call('queue:restart --quiet');
+  Cli.Call('queue:restart --quiet');
   SameInt(WrapUp(P, 5000, 'queue:restart'), 0, Conn + ': queue:restart exits with 0');
   P.Free;
 
@@ -1560,20 +1560,20 @@ begin
   Ok(GetTickCount64 - T >= 1000, Conn + ': --max-time');
 
   TMark.Create('x').OnConnection(Conn).Delay(100).Dispatch;
-  Clermont.Call('queue:monitor', [Conn + ':default', '--max=1'], S);
+  Cli.Call('queue:monitor', [Conn + ':default', '--max=1'], S);
   Ok(Pos('ALERT', S) > 0, Conn + ': queue:monitor');
-  Clermont.Call('queue:clear', [Conn, '--force'], S);
+  Cli.Call('queue:clear', [Conn, '--force'], S);
   Ok((Pos('1 job', S) > 0) and (Size = 0), Conn + ': queue:clear');
   TFailure.Create('f').OnConnection(Conn).Dispatch;
   Work;
-  Clermont.Call('queue:failed', [], S);
+  Cli.Call('queue:failed', [], S);
   Ok((Pos('TFailure', S) > 0) and (Pos('broke', S) > 0), Conn + ': queue:failed');
-  Clermont.Call('queue:prune-failed --hours=1 --quiet');
+  Cli.Call('queue:prune-failed --hours=1 --quiet');
   SameInt(Failures, 1, Conn + ': queue:prune-failed keeps the recent ones');
-  SameInt(Clermont.Call('queue:forget ' + Db.Scalar('SELECT uuid FROM failed_jobs', nil).AsText + ' --quiet'), 0, Conn + ': queue:forget');
+  SameInt(Cli.Call('queue:forget ' + Db.Scalar('SELECT uuid FROM failed_jobs', nil).AsText + ' --quiet'), 0, Conn + ': queue:forget');
   TFailure.Create('f').OnConnection(Conn).Dispatch;
   Work;
-  Clermont.Call('queue:flush --quiet');
+  Cli.Call('queue:flush --quiet');
   SameInt(Failures, 0, Conn + ': queue:flush');
 end;
 

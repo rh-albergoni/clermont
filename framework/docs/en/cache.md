@@ -2,7 +2,7 @@
 
 Store the result of slow work and reuse it. The same storage also gives you locks and rate limits.
 
-The units are `Fw.Cache`, `Fw.Cache.Database` (turns on the `database` driver) and `Fw.RateLimiter`. There are compiled examples in `framework/tests/examples_infra.pas`.
+The units are `Clermont.Cache`, `Clermont.Cache.Database` (turns on the `database` driver) and `Clermont.RateLimiter`. There are compiled examples in `framework/tests/examples_infra.pas`.
 
 ## Store and read values
 

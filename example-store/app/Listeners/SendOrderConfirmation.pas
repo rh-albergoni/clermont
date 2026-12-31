@@ -5,7 +5,7 @@ unit SendOrderConfirmation;
 interface
 
 uses
-  Fw.Queue, Fw.Events, OrderCreated;
+  Clermont.Queue, Clermont.Events, OrderCreated;
 
 type
   { ShouldQueue: runs in queue:work, without delaying the sale response }
@@ -18,7 +18,7 @@ type
 implementation
 
 uses
-  Fw.Mail, Order, OrderConfirmed;
+  Clermont.Mail, Order, OrderConfirmed;
 
 procedure TSendOrderConfirmation.Configure;
 begin

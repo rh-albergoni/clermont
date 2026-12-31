@@ -5,8 +5,8 @@ program examples_auth;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Db, Fw.Db.Driver, Fw.Orm, Fw.Http, Fw.Routing, Fw.RateLimiter, Fw.App,
-  Fw.Throttle, Fw.Encryption, Fw.Mail, Fw.Auth, Fw.Auth.Core, Fw.Gate, Fw.ApiTokens, Fw.Jwt, Fw.Passwords, authkit;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Db, Clermont.Db.Driver, Clermont.Orm, Clermont.Http, Clermont.Routing, Clermont.RateLimiter, Clermont.App,
+  Clermont.Throttle, Clermont.Encryption, Clermont.Mail, Clermont.Auth, Clermont.Auth.Core, Clermont.Gate, Clermont.ApiTokens, Clermont.Jwt, Clermont.Passwords, authkit;
 
 type
   { ---- authorization.md ---- }

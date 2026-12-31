@@ -1,6 +1,6 @@
 # Validação
 
-As regras são textos separados por `|`, ou montadas com `Rule`. A unit é `Fw.Validation` e não depende de HTTP, então também serve
+As regras são textos separados por `|`, ou montadas com `Rule`. A unit é `Clermont.Validation` e não depende de HTTP, então também serve
 em um comando ou em um job.
 
 ## Escrevendo regras
@@ -8,7 +8,7 @@ em um comando ou em um job.
 Na maioria das vezes as regras ficam num form request, em pares de campo e regras:
 
 ```pascal
-uses Fw.Json, Fw.Contracts, Fw.Validation, Fw.Validation.BR, Fw.Validation.Db;
+uses Clermont.Json, Clermont.Contracts, Clermont.Validation, Clermont.Validation.BR, Clermont.Validation.Db;
 
 function TStoreCustomerRequest.Rules: TStringArray;   { pares campo, regras }
 begin
@@ -104,7 +104,7 @@ Algumas regras precisam da ajuda de outro módulo. Estas variáveis fazem a liga
 
 | Variável | Quem preenche |
 |---|---|
-| `PresenceVerifier` | `Fw.Validation.Db` (basta citar a unit) |
+| `PresenceVerifier` | `Clermont.Validation.Db` (basta citar a unit) |
 | `CurrentPasswordVerifier(Password, Guard): Boolean` | o módulo de autenticação |
 | `DnsLookup(Host, dnsMail or dnsAddress): Boolean` | o seu app, se usar `email:dns` ou `active_url` |
 | `UncompromisedVerifier(Password, Threshold): Boolean` | o seu app, se usar `Password.Uncompromised` |
@@ -135,7 +135,7 @@ Limites:
 
 ## Regras brasileiras
 
-Cite a unit `Fw.Validation.BR` para validar documentos, telefones e endereços do Brasil:
+Cite a unit `Clermont.Validation.BR` para validar documentos, telefones e endereços do Brasil:
 
 | Regra | Confere |
 |---|---|

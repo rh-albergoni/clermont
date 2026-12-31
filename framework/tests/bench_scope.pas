@@ -1,6 +1,6 @@
 program bench_scope;
 {$mode objfpc}{$H+}
-uses {$ifdef unix}cthreads,{$endif} SysUtils, Fw.Scope;
+uses {$ifdef unix}cthreads,{$endif} SysUtils, Clermont.Scope;
 const Rounds = 200000; Objs = 50;
 type
   TA = class Name: string; Id, Q: Int64; Next: TObject; end;

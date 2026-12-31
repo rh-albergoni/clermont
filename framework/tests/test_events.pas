@@ -5,8 +5,8 @@ program test_events;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Container, Fw.Config, Fw.App, Fw.Console, Fw.Db, Fw.Db.MySql, Fw.Schema, Fw.Cache,
-  Fw.Serializer, Fw.Queue, Fw.Queue.Database, Fw.Queue.Worker, Fw.Queue.Middleware, Fw.Queue.Commands, Fw.Events, Fw.Auth.Core, Fw.Auth.Events, Fw.Exceptions, InfraKit;
+  SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Container, Clermont.Config, Clermont.App, Clermont.Console, Clermont.Db, Clermont.Db.MySql, Clermont.Schema, Clermont.Cache,
+  Clermont.Serializer, Clermont.Queue, Clermont.Queue.Database, Clermont.Queue.Worker, Clermont.Queue.Middleware, Clermont.Queue.Commands, Clermont.Events, Clermont.Auth.Core, Clermont.Auth.Events, Clermont.Exceptions, InfraKit;
 
 type
   TOrderCreated = class(TEvent)
@@ -322,7 +322,7 @@ begin
   Same(Le, '', 'DispatchIf and DispatchUnless');
   Raises(PWrong, EEvent, 'listener attached to the wrong event');
   Event.AssertListening(TOrderCreated, TNote);
-  Clermont.Call('event:list', [], S);
+  Cli.Call('event:list', [], S);
   Ok((Pos('TOrderCreated', S) > 0) and (Pos('TAfter', S) > 0), 'event:list');
 
   Reset;
@@ -416,7 +416,7 @@ begin
   TOther.Create.Dispatch;
   Work;
   Same(Le, 'unique TJobProcessed:TUniqueListener', 'TJobProcessed');
-  Clermont.Call('queue:monitor', ['database:listeners', '--max=1'], S);
+  Cli.Call('queue:monitor', ['database:listeners', '--max=1'], S);
   Same(Le, 'full1', 'TQueueBusy');
 
   Event.Listen(TAuthenticationEvent, Access);

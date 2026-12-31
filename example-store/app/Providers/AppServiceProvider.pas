@@ -5,7 +5,7 @@ unit AppServiceProvider;
 interface
 
 uses
-  Fw.App;
+  Clermont.App;
 
 type
   TAppServiceProvider = class(TServiceProvider)
@@ -17,7 +17,7 @@ type
 implementation
 
 uses
-  SysUtils, Fw.Config, Fw.Container, Fw.Contracts, Fw.Http, Fw.RateLimiter, Fw.Gate, User, Category, CategoryObserver, CarrierService;
+  SysUtils, Clermont.Config, Clermont.Container, Clermont.Contracts, Clermont.Http, Clermont.RateLimiter, Clermont.Gate, User, Category, CategoryObserver, CarrierService;
 
 { counted per user; guests are counted by IP }
 function Who(Request: TObject): string;

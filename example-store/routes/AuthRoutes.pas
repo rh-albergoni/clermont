@@ -10,7 +10,7 @@ procedure RegisterAuthRoutes;
 implementation
 
 uses
-  Fw.Routing, Fw.Auth, AuthController, RegisterRequest, PasswordController, EmailVerificationController;
+  Clermont.Routing, Clermont.Auth, AuthController, RegisterRequest, PasswordController, EmailVerificationController;
 
 procedure RegisterAuthRoutes;
 var

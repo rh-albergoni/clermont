@@ -5,7 +5,7 @@ unit CustomerFactory;
 interface
 
 uses
-  Fw.Factory, Customer;
+  Clermont.Factory, Customer;
 
 type
   TCustomerFactory = class(TFactory<TCustomer>)

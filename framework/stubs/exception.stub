@@ -5,7 +5,7 @@ unit {{ unit }};
 interface
 
 uses
-  SysUtils, Fw.Http;
+  SysUtils, Clermont.Http;
 
 type
   { raise {{ exceptionClass }}.Create(422, 'Message for the client');

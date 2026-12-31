@@ -137,7 +137,7 @@ To check which jobs were dispatched, see [Queues](queues.md).
 You can test a console command, or put a fake class in place of a service:
 
 ```pascal
-Clermont('greeting').ExpectsQuestion('Your name?', 'Anna').ExpectsOutput('Hi, Anna').AssertExitCode(0);
+Cli('greeting').ExpectsQuestion('Your name?', 'Anna').ExpectsOutput('Hi, Anna').AssertExitCode(0);
 
 TFakePayment = class(TSpy, IPayment)
   function Charge(Value: Currency): Boolean;         { begin Called('Charge', [Value]); Result := True; end; }
@@ -154,5 +154,5 @@ For everything else, there's `Mail.Fake`, `Http.Fake` and `Storage.Fake`.
 
 ## If you write framework modules
 
-- `ActingAsHook` (`Fw.Testing.Http`) is called in `ActingAs` and before each request, already in the request's scope. With `Fw.Auth` in the app, the default hook makes `Auth.User` work in the body of the test too.
+- `ActingAsHook` (`Clermont.Testing.Http`) is called in `ActingAs` and before each request, already in the request's scope. With `Clermont.Auth` in the app, the default hook makes `Auth.User` work in the body of the test too.
 - `AfterEachTest(Proc)` undoes the module's global state, such as `Queue.Fake`. `BeforeEachTest` and `ParallelToken` complete the set.

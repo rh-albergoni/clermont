@@ -6,7 +6,7 @@ unit Tool.Make.Model;
 interface
 
 uses
-  SysUtils, Fw.Json, Fw.Contracts, Fw.Console, Fw.Db.Driver, Tool.Project, Tool.Generator;
+  SysUtils, Clermont.Json, Clermont.Contracts, Clermont.Console, Clermont.Db.Driver, Tool.Project, Tool.Generator;
 
 type
   TMakeModel = class(TGeneratorCommand)
@@ -56,7 +56,7 @@ end;
 procedure TMakeModel.Prepare;
 begin
   { policy requested by name but its generator is missing: warns before creating anything }
-  if HasOption('policy') and not Clermont.Has('make:policy') then
+  if HasOption('policy') and not Cli.Has('make:policy') then
     Fail('--policy needs the authorization module, which is not in this framework yet');
   Replace('table', PluralName(SnakeCase(UnitName)));
 end;
@@ -76,7 +76,7 @@ begin
   if Wants('factory') then Make('make:factory', [UnitName + 'Factory', '--model=' + UnitName]);
   if Wants('seed') then Make('make:seeder', [UnitName + 'Seeder']);
   if Wants('policy') then
-    if Clermont.Has('make:policy') then Make('make:policy', [UnitName + 'Policy', '--model=' + UnitName])
+    if Cli.Has('make:policy') then Make('make:policy', [UnitName + 'Policy', '--model=' + UnitName])
     else Warn('Policy not created: the authorization module is missing.');
   if Wants('requests') then Make('make:controller', [UnitName + 'Controller', '--model=' + UnitName, '--requests'])
   else if Wants('resource') or HasOption('api') then Make('make:controller', [UnitName + 'Controller', '--model=' + UnitName])
@@ -107,6 +107,6 @@ begin
 end;
 
 initialization
-  Clermont.Add([TMakeModel, TMakeResource]);
+  Cli.Add([TMakeModel, TMakeResource]);
 
 end.

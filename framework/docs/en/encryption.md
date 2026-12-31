@@ -1,6 +1,6 @@
 # Encryption and hashing
 
-Encrypt what you need to read back later. Hash passwords, which nobody should ever read back. The units are `Fw.Encryption` and `Fw.Hash`.
+Encrypt what you need to read back later. Hash passwords, which nobody should ever read back. The units are `Clermont.Encryption` and `Clermont.Hash`.
 
 ## The functions
 

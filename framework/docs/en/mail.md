@@ -1,6 +1,6 @@
 # Mail
 
-Each email is a class that knows how to build itself. The unit is `Fw.Mail`.
+Each email is a class that knows how to build itself. The unit is `Clermont.Mail`.
 
 ## Write an email
 

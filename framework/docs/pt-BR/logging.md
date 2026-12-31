@@ -1,6 +1,6 @@
 # Log
 
-Registre o que acontece no app para descobrir depois o que deu errado. A unit é `Fw.Log`.
+Registre o que acontece no app para descobrir depois o que deu errado. A unit é `Clermont.Log`.
 
 Uma linha fica assim:
 

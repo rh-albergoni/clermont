@@ -6,10 +6,10 @@ program test_queue_rev;
 
 uses
   {$ifdef unix}cthreads, cwstring, BaseUnix,{$endif}
-  SysUtils, Classes, Process, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Container, Fw.Config, Fw.Support, Fw.Console, Fw.App,
-  Fw.Db, Fw.Db.Driver, Fw.Db.MySql, Fw.Schema, Fw.Redis, Fw.Cache, Fw.Encryption, Fw.Exceptions, Fw.Log,
-  Fw.Serializer, Fw.Queue, Fw.Queue.Database, Fw.Queue.Redis, Fw.Queue.Worker, Fw.Queue.Middleware, Fw.Queue.Commands,
-  Fw.Database, Fw.Orm, Fw.Query, Fw.Events, Fw.Notifications, Fw.Schedule,
+  SysUtils, Classes, Process, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Container, Clermont.Config, Clermont.Support, Clermont.Console, Clermont.App,
+  Clermont.Db, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Schema, Clermont.Redis, Clermont.Cache, Clermont.Encryption, Clermont.Exceptions, Clermont.Log,
+  Clermont.Serializer, Clermont.Queue, Clermont.Queue.Database, Clermont.Queue.Redis, Clermont.Queue.Worker, Clermont.Queue.Middleware, Clermont.Queue.Commands,
+  Clermont.Database, Clermont.Orm, Clermont.Query, Clermont.Events, Clermont.Notifications, Clermont.Schedule,
   InfraKit;
 
 type
@@ -556,8 +556,8 @@ begin
   Carbon.Travel(C.RetryAfter + 1);
   Work(2);
   SameInt(C.Size, 0, Conn + ': nothing gets stuck in the queue');
-  Clermont.Call('queue:failed --quiet');
-  Clermont.Call('queue:retry all --quiet');
+  Cli.Call('queue:failed --quiet');
+  Cli.Call('queue:retry all --quiet');
   Work(2);
   Carbon.Travel(C.RetryAfter + 1);
   Work(2);

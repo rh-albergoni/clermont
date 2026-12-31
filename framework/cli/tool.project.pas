@@ -7,7 +7,7 @@ interface
 
 uses
   {$ifdef unix}BaseUnix, Unix,{$endif}
-  Classes, SysUtils, Process, Fw.Contracts, Fw.Config, Fw.Console, Fw.Commands.Local;
+  Classes, SysUtils, Process, Clermont.Contracts, Clermont.Config, Clermont.Console, Clermont.Commands.Local;
 
 type
   EProject = class(EConsole);
@@ -188,8 +188,8 @@ begin
   begin
     SetLength(Folders, Length(Folders) + 1);
     Folders[High(Folders)] := 'tests';
-    All.Add('Fw.Testing');
-    All.Add('Fw.Testing.Runner');
+    All.Add('Clermont.Testing');
+    All.Add('Clermont.Testing.Runner');
   end;
   try
     for Folder in Folders do
@@ -567,7 +567,7 @@ begin
   for I := 0 to High(Args) do List[I + 1] := Args[I];
   { if you mistype "make:modle", the suggestion comes from the app, which does not know the tool's commands }
   Known := 'CLERMONT_TOOL_COMMANDS=';
-  for S in Clermont.Names do Known := Known + S + ' ';
+  for S in Cli.Names do Known := Known + S + ' ';
   EnvLine := 'APP_ENV=' + AppEnv;
   Vars := nil;
   I := 0;

@@ -6,8 +6,8 @@ program test_auth;
 
 uses
   {$ifdef unix}cthreads, cwstring,{$endif}
-  Classes, SysUtils, Fw.Scope, Fw.Json, Fw.Contracts, Fw.Config, Fw.Db, Fw.Db.Driver, Fw.Orm, Fw.Hash, Fw.Http, Fw.Routing,
-  Fw.RateLimiter, Fw.HttpClient, Fw.Encryption, Fw.Support, Fw.App, Fw.Auth, Fw.Auth.Core, authkit;
+  Classes, SysUtils, Clermont.Scope, Clermont.Json, Clermont.Contracts, Clermont.Config, Clermont.Db, Clermont.Db.Driver, Clermont.Orm, Clermont.Hash, Clermont.Http, Clermont.Routing,
+  Clermont.RateLimiter, Clermont.HttpClient, Clermont.Encryption, Clermont.Support, Clermont.App, Clermont.Auth, Clermont.Auth.Core, authkit;
 
 type
   TAuthController = class(TController)

@@ -4,7 +4,7 @@ Keep your recurring tasks in code, next to the rest of the app. The server needs
 
 ## Define tasks
 
-The unit is `Fw.Schedule`, and the tasks go in `routes/console.pas`:
+The unit is `Clermont.Schedule`, and the tasks go in `routes/console.pas`:
 
 ```pascal
 Schedule.Command('report:generate --month').MonthlyOn(1, '6:00').When(MonthClosed);

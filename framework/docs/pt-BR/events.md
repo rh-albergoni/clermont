@@ -2,7 +2,7 @@
 
 Um evento diz que algo aconteceu. Os listeners reagem a ele. O código que cria o pedido não precisa saber quem baixa o estoque nem quem escreve para o cliente.
 
-A unit é `Fw.Events`. Crie as classes com estes comandos:
+A unit é `Clermont.Events`. Crie as classes com estes comandos:
 
 ```bash
 ./clermont make:event OrderCreated

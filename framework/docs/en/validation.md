@@ -1,6 +1,6 @@
 # Validation
 
-Rules are text separated by `|`, or built with `Rule`. The unit is `Fw.Validation`, and it does not depend on HTTP, so you can use it
+Rules are text separated by `|`, or built with `Rule`. The unit is `Clermont.Validation`, and it does not depend on HTTP, so you can use it
 in a command or a job too.
 
 ## Writing rules
@@ -8,7 +8,7 @@ in a command or a job too.
 Most of the time the rules live in a form request, as pairs of field and rules:
 
 ```pascal
-uses Fw.Json, Fw.Contracts, Fw.Validation, Fw.Validation.BR, Fw.Validation.Db;
+uses Clermont.Json, Clermont.Contracts, Clermont.Validation, Clermont.Validation.BR, Clermont.Validation.Db;
 
 function TStoreCustomerRequest.Rules: TStringArray;   { field, rules pairs }
 begin
@@ -104,7 +104,7 @@ Some rules need help from another module. These variables make the connection:
 
 | Variable | Who sets it |
 |---|---|
-| `PresenceVerifier` | `Fw.Validation.Db` (just list the unit) |
+| `PresenceVerifier` | `Clermont.Validation.Db` (just list the unit) |
 | `CurrentPasswordVerifier(Password, Guard): Boolean` | the authentication module |
 | `DnsLookup(Host, dnsMail or dnsAddress): Boolean` | your app, if you use `email:dns` or `active_url` |
 | `UncompromisedVerifier(Password, Threshold): Boolean` | your app, if you use `Password.Uncompromised` |
@@ -135,7 +135,7 @@ Limits:
 
 ## Brazilian rules
 
-List the unit `Fw.Validation.BR` to validate Brazilian documents, phones and addresses:
+List the unit `Clermont.Validation.BR` to validate Brazilian documents, phones and addresses:
 
 | Rule | Checks |
 |---|---|

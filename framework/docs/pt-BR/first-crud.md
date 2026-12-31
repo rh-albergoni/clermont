@@ -114,11 +114,11 @@ end;
 
 `Fillable` lista os campos que uma requisição pode preencher. `HasMany` diz que um autor tem vários livros.
 
-Agora `app/Models/Book.pas`. Coloque `Author` no `uses` do começo do arquivo:
+Agora `app/Models/Book.pas`. Coloque `Author` no `uses` do começo do arquivo. As units que começam com `Clermont.` são do framework e ficam em `framework/src`. As outras, como `Author`, são suas:
 
 ```pascal
 uses
-  Fw.Orm, Fw.Serializer, Author;
+  Clermont.Orm, Clermont.Serializer, Author;
 
 type
   TBook = class;
@@ -191,13 +191,13 @@ Uma atualização pode mandar só alguns campos. É para isso que serve o `somet
   ];
 ```
 
-`UpdateAuthorRequest.pas` tem um detalhe a mais. Ao salvar um autor sem trocar o e-mail, a regra `unique` precisa ignorar a linha dele mesmo. Coloque `Fw.Validation` em um `uses` abaixo de `implementation`:
+`UpdateAuthorRequest.pas` tem um detalhe a mais. Ao salvar um autor sem trocar o e-mail, a regra `unique` precisa ignorar a linha dele mesmo. Coloque `Clermont.Validation` em um `uses` abaixo de `implementation`:
 
 ```pascal
 implementation
 
 uses
-  Fw.Validation;
+  Clermont.Validation;
 ```
 
 Depois escreva as regras:
@@ -282,7 +282,7 @@ Em `routes/api.pas`, coloque os dois controllers no `uses`:
 
 ```pascal
 uses
-  Fw.Routing, StatusController, AuthorController, BookController;
+  Clermont.Routing, StatusController, AuthorController, BookController;
 ```
 
 Depois adicione estas linhas dentro de `ApiRoutes`, logo após o `begin`:

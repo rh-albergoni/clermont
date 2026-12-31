@@ -20,7 +20,7 @@ One command gives you sign-up, login, password reset and email verification, all
 
 ## Working with the user
 
-Add `Fw.Auth` to your `uses`.
+Add `Clermont.Auth` to your `uses`.
 
 | To | Use |
 | --- | --- |
@@ -70,7 +70,7 @@ Route.Get('/me', Account.Me).Middleware('auth:tokens');
 
 ## Your own guard and provider
 
-This guard recognizes the user by an API key. `api_token` is a column you add. It holds the sha256 of a random value, such as `Str.Random(40)`. `Sha256Hex` comes from `Fw.Encryption`.
+This guard recognizes the user by an API key. `api_token` is a column you add. It holds the sha256 of a random value, such as `Str.Random(40)`. `Sha256Hex` comes from `Clermont.Encryption`.
 
 ```pascal
 function ByKey(Request: TRequest): TAuthenticatable;
@@ -96,7 +96,7 @@ If you prefer JWT, install the guard and create the key:
 ./clermont jwt:secret
 ```
 
-Choose HS256, RS256 or ES256 in `config/jwt.pas`, and add `Fw.Jwt` to your `uses`.
+Choose HS256, RS256 or ES256 in `config/jwt.pas`, and add `Clermont.Jwt` to your `uses`.
 
 ```pascal
 Token := Jwt.Attempt(['email', Request.Input('email'), 'password', Request.Input('password')]);   { '' = no match }
@@ -112,7 +112,7 @@ Jwt.Invalidate(Request.BearerToken);                             { logout }
 
 ## Events
 
-To react to a login or a failed attempt, add `Fw.Auth.Events` to the app's `uses` and call `Event.Listen` for the ones you want:
+To react to a login or a failed attempt, add `Clermont.Auth.Events` to the app's `uses` and call `Event.Listen` for the ones you want:
 
 - `TLogin`, `TLogout`, `TFailed`, `TLockout`
 - `TRegistered`, `TVerified`

@@ -5,7 +5,7 @@ unit OrderController;
 interface
 
 uses
-  Fw.Http, Fw.Routing, Fw.Orm, Order, OrderService, StoreOrderRequest;
+  Clermont.Http, Clermont.Routing, Clermont.Orm, Order, OrderService, StoreOrderRequest;
 
 type
   { there is no Update: an order only changes through the Pay and Cancel actions }
@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  Fw.Json, User, OrderResource;
+  Clermont.Json, User, OrderResource;
 
 function TOrderController.Complete(Order: TOrder): TObject;
 begin

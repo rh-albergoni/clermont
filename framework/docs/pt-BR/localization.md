@@ -1,6 +1,6 @@
 # Idiomas
 
-Deixe os textos da sua API em arquivos e responda a cada cliente no idioma dele. A unit é `Fw.Lang`.
+Deixe os textos da sua API em arquivos e responda a cada cliente no idioma dele. A unit é `Clermont.Lang`.
 
 Os textos do framework já vêm no binário em `en` e `pt_BR`. O idioma padrão e o reserva são `en`. Mude com `APP_LOCALE` e `APP_FALLBACK_LOCALE`.
 
