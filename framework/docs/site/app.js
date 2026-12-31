@@ -78,7 +78,7 @@ const run = () => {
         if (a < 0 && b < 0 && !n) { score = 0; break; }
         score += (a === 0 ? 14 : a > 0 ? 8 : 0) * (s.head ? .5 : 1.5) + (b === 0 ? 12 : b > 0 ? 7 : 0) + Math.min(n, 4);
       }
-      if (score) found.push([score + (s.h === q || s.p === q ? 20 : 0), s]);
+      if (score) found.push([score + (s.h === q || s.p === q ? 20 : 0) + (!s.head && s.p.startsWith(q) ? 30 : 0), s]);
     }
     found = found.sort((a, b) => b[0] - a[0]).slice(0, 24).map(f => f[1]);
   }
