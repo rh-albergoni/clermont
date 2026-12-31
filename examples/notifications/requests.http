@@ -1,0 +1,14 @@
+@url = http://127.0.0.1:8000/api
+
+### Create a user: queues the email and the database notification
+# @name user
+POST {{url}}/users
+Content-Type: application/json
+
+{"name": "Anna", "email": "anna@example.com"}
+
+### Unread notifications (empty until queue:work runs)
+GET {{url}}/users/{{user.response.body.id}}/notifications
+
+### Mark them all as read
+POST {{url}}/users/{{user.response.body.id}}/notifications/read
