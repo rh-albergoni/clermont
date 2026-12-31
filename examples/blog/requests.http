@@ -1,0 +1,55 @@
+@url = http://127.0.0.1:8000/api
+
+### Log in as Anna, the author of post 1 (the token in this response is used below)
+# @name login
+POST {{url}}/login
+Content-Type: application/json
+
+{"email": "anna@example.com", "password": "secret-123"}
+
+###
+@token = {{login.response.body.token}}
+
+### List, 10 per page
+GET {{url}}/posts?page=2
+
+### Search in the title and the body
+GET {{url}}/posts?search=pascal
+
+### Only the posts with a tag
+GET {{url}}/posts?tag=pascal
+
+### One post, with its comments
+GET {{url}}/posts/1
+
+### Write. Tags that do not exist yet are created
+POST {{url}}/posts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "Hello", "body": "My first post", "tags": ["news", "pascal"]}
+
+### Change. Only what you send; tags replaces the list
+PATCH {{url}}/posts/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "Why I still like Pascal", "tags": ["pascal", "opinion"]}
+
+### Post 2 belongs to Beth: 403
+PATCH {{url}}/posts/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "Mine now"}
+
+### Comment
+POST {{url}}/posts/2/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"body": "Nice post!"}
+
+### Delete
+DELETE {{url}}/posts/1
+Authorization: Bearer {{token}}
