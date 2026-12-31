@@ -1,0 +1,25 @@
+@url = http://127.0.0.1:8000/api
+
+### Create an account
+POST {{url}}/register
+Content-Type: application/json
+
+{"name": "Anna", "email": "anna@example.com", "password": "secret-123", "password_confirmation": "secret-123"}
+
+### Log in (the token in this response is used below)
+# @name login
+POST {{url}}/login
+Content-Type: application/json
+
+{"email": "anna@example.com", "password": "secret-123"}
+
+###
+@token = {{login.response.body.token}}
+
+### Who am I
+GET {{url}}/user
+Authorization: Bearer {{token}}
+
+### Log out (deletes only this token)
+POST {{url}}/logout
+Authorization: Bearer {{token}}
