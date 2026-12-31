@@ -30,7 +30,7 @@ type
     FDebug: Boolean;
     function ShouldReport(E: Exception): Boolean;
     function Convert(E: Exception; out Status: Integer; out Msg: string): Boolean;
-    procedure AddTrace(J: TJson; E: Exception);
+    procedure AddTrace(Json: TJson; E: Exception);
   public
     constructor Create;
     { functions per error class; also apply to descendants. The last one registered wins }
@@ -61,7 +61,7 @@ type
     Func, FileName: string;
     Line: Integer;
   end;
-function Locate(Addr: CodePointer; out F: TFrame): Boolean;
+function Locate(Addr: CodePointer; out Frame: TFrame): Boolean;
 
 function Exceptions: TExceptionHandler;
 { logs an error and moves on }
@@ -88,11 +88,11 @@ begin
 end;
 
 { a single write per line: WriteLn sends it in pieces, and those of one thread would land in the middle of another's }
-procedure WriteStdErr(const S: string);
+procedure WriteStdErr(const Text: string);
 var
   Line: string;
 begin
-  Line := S + LineEnding;
+  Line := Text + LineEnding;
   EnterCriticalSection(StdErrLock);
   try
     FileWrite(StdErrorHandle, Line[1], Length(Line));
@@ -168,83 +168,83 @@ begin
   Result := True;
 end;
 
-function Locate(Addr: CodePointer; out F: TFrame): Boolean;
+function Locate(Addr: CodePointer; out Frame: TFrame): Boolean;
 var
-  S: string;
-  P: Integer;
+  Text: string;
+  Position: Integer;
 begin
   { reading the debug info uses global state }
   EnterCriticalSection(TraceLock);
   try
-    S := Trim(BackTraceStrFunc(Addr));
+    Text := Trim(BackTraceStrFunc(Addr));
   finally
     LeaveCriticalSection(TraceLock);
   end;
   { "$00401234  FUNCTION,  line 10 of x.pas" }
-  F.Func := '';
-  F.FileName := '';
-  F.Line := 0;
-  P := Pos(' line ', S);
-  Result := P > 0;
+  Frame.Func := '';
+  Frame.FileName := '';
+  Frame.Line := 0;
+  Position := Pos(' line ', Text);
+  Result := Position > 0;
   if not Result then Exit;
-  F.Func := Trim(Copy(S, Pos(' ', S), P - Pos(' ', S)));
-  if (F.Func <> '') and (F.Func[Length(F.Func)] = ',') then SetLength(F.Func, Length(F.Func) - 1);
-  S := Copy(S, P + 6, MaxInt);
-  P := Pos(' of ', S);
-  F.Line := StrToIntDef(Trim(Copy(S, 1, P - 1)), 0);
-  F.FileName := Trim(Copy(S, P + 4, MaxInt));
+  Frame.Func := Trim(Copy(Text, Pos(' ', Text), Position - Pos(' ', Text)));
+  if (Frame.Func <> '') and (Frame.Func[Length(Frame.Func)] = ',') then SetLength(Frame.Func, Length(Frame.Func) - 1);
+  Text := Copy(Text, Position + 6, MaxInt);
+  Position := Pos(' of ', Text);
+  Frame.Line := StrToIntDef(Trim(Copy(Text, 1, Position - 1)), 0);
+  Frame.FileName := Trim(Copy(Text, Position + 4, MaxInt));
 end;
 
-procedure TExceptionHandler.AddTrace(J: TJson; E: Exception);
+procedure TExceptionHandler.AddTrace(Json: TJson; E: Exception);
 var
   Frames: PCodePointer;
-  I, N: Integer;
-  F: TFrame;
+  I, Count: Integer;
+  Frame: TFrame;
   List: TJson;
 begin
-  J.Put('exception', E.ClassName);
+  Json.Put('exception', E.ClassName);
   { the address is only valid if E is the error being handled right now }
   if TObject(ExceptObject) <> E then Exit;
-  N := ExceptFrameCount;
+  Count := ExceptFrameCount;
   Frames := ExceptFrames;
-  if Locate(ExceptAddr, F) then
+  if Locate(ExceptAddr, Frame) then
   begin
-    J.Put('file', F.FileName);
-    J.Put('line', F.Line);
+    Json.Put('file', Frame.FileName);
+    Json.Put('line', Frame.Line);
   end;
   List := TJson.New(jkArray);
-  for I := 0 to N - 1 do
-    if Locate(Frames[I], F) then
-      List.Add('', Obj(['file', F.FileName, 'line', F.Line]));
-  if List.Count > 0 then J.Add('trace', List);
+  for I := 0 to Count - 1 do
+    if Locate(Frames[I], Frame) then
+      List.Add('', Obj(['file', Frame.FileName, 'line', Frame.Line]));
+  if List.Count > 0 then Json.Add('trace', List);
 end;
 
 procedure TExceptionHandler.Report(E: Exception);
 var
   I: Integer;
-  S, Extra: string;
-  R: TRequest;
-  F: TFrame;
+  Text, Extra: string;
+  Request: TRequest;
+  Frame: TFrame;
 begin
   if not ShouldReport(E) then Exit;
   for I := High(FReports) downto 0 do
     if E is FReports[I].Cls then
       if not FReports[I].Func(E) then Exit;
-  S := E.ClassName + ': ' + E.Message;
+  Text := E.ClassName + ': ' + E.Message;
   if TObject(ExceptObject) = E then
-    if Locate(ExceptAddr, F) then S := S + ' at ' + F.FileName + ':' + IntToStr(F.Line);
-  R := CurrentRequest;
+    if Locate(ExceptAddr, Frame) then Text := Text + ' at ' + Frame.FileName + ':' + IntToStr(Frame.Line);
+  Request := CurrentRequest;
   { without the query string: it may carry signatures and tokens }
-  if R <> nil then S := S + ' [' + R.Method + ' ' + R.Path + ']';
+  if Request <> nil then Text := Text + ' [' + Request.Method + ' ' + Request.Path + ']';
   for I := 0 to High(FContexts) do
   begin
     Extra := FContexts[I]();
-    if Extra <> '' then S := S + ' ' + Extra;
+    if Extra <> '' then Text := Text + ' ' + Extra;
   end;
   { one line per record: a message with a line break must not forge another }
-  S := StringReplace(S, #13, ' ', [rfReplaceAll]);
-  S := StringReplace(S, #10, ' ', [rfReplaceAll]);
-  WriteLog('error', S);
+  Text := StringReplace(Text, #13, ' ', [rfReplaceAll]);
+  Text := StringReplace(Text, #10, ' ', [rfReplaceAll]);
+  WriteLog('error', Text);
 end;
 
 procedure TExceptionHandler.SafeReport(E: Exception);
@@ -252,8 +252,8 @@ begin
   try
     Report(E);
   except
-    on X: Exception do
-      WriteStdErr('Error while logging ' + E.ClassName + ' (' + E.Message + '): ' + X.ClassName + ': ' + X.Message);
+    on Failure: Exception do
+      WriteStdErr('Error while logging ' + E.ClassName + ' (' + E.Message + '): ' + Failure.ClassName + ': ' + Failure.Message);
   end;
 end;
 
@@ -270,7 +270,7 @@ function TExceptionHandler.RenderException(E: Exception; Request: TRequest): TRe
 var
   I, Status: Integer;
   Msg, Line, Rest: string;
-  J: TJson;
+  Instance: TJson;
 begin
   for I := High(FRenders) downto 0 do
     if E is FRenders[I].Cls then
@@ -301,9 +301,9 @@ begin
     Result := Response.JsonText('{"message":' + JsonString(Msg) + '}', Status)
   else
   begin
-    J := Obj(['message', Msg]);
-    AddTrace(J, E);
-    Result := Response.Json(J, Status);
+    Instance := Obj(['message', Msg]);
+    AddTrace(Instance, E);
+    Result := Response.Json(Instance, Status);
   end;
   { EHttp.Headers: one "Name: value" per line }
   while Rest <> '' do
@@ -328,9 +328,9 @@ begin
   try
     Result := RenderException(E, Request);
   except
-    on X: Exception do
+    on Failure: Exception do
     begin
-      WriteLog('error', 'Error while building the error response: ' + X.ClassName + ': ' + X.Message);
+      WriteLog('error', 'Error while building the error response: ' + Failure.ClassName + ': ' + Failure.Message);
       Result := Response.JsonText('{"message":' + JsonString(StatusMessage(500)) + '}', 500);
     end;
   end;

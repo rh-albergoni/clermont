@@ -137,12 +137,12 @@ end;
 
 { ---------- CORS ---------- }
 
-function Has(const List: TStringArray; const S: string): Boolean;
+function Has(const List: TStringArray; const Text: string): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(List) do
-    if CompareText(List[I], S) = 0 then Exit(True);
+    if CompareText(List[I], Text) = 0 then Exit(True);
   Result := False;
 end;
 
@@ -158,13 +158,13 @@ begin
 end;
 
 { value sent by the client that goes back in the response: only what fits in a header name or origin }
-function Echoable(const S: string): Boolean;
+function Echoable(const Text: string): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in S do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '.', ',', ' ', ':', '/', '[', ']']) then Exit(False);
-  Result := (S <> '') and (Length(S) <= 2000);
+  for Character in Text do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '.', ',', ' ', ':', '/', '[', ']']) then Exit(False);
+  Result := (Text <> '') and (Length(Text) <= 2000);
 end;
 
 class function THandleCors.Enabled(const Params: TStringArray): Boolean;
@@ -243,52 +243,52 @@ end;
 
 procedure ReadDown;
 var
-  F: TextFile;
+  Func: TextFile;
   Text, Line: string;
-  J, L, C: TJson;
-  D: TDown;
+  Json, Retry, Child: TJson;
+  Status: TDown;
 begin
-  D := Default(TDown);
+  Status := Default(TDown);
   if FileExists(DownPath) then
   begin
-    D.Active := True;
-    D.Status := 503;
+    Status.Active := True;
+    Status.Status := 503;
     Text := '';
     {$push}{$I-}
-    AssignFile(F, DownPath);
-    Reset(F);
+    AssignFile(Func, DownPath);
+    Reset(Func);
     if IOResult = 0 then
     begin
-      while not Eof(F) do
+      while not Eof(Func) do
       begin
-        ReadLn(F, Line);
+        ReadLn(Func, Line);
         Text := Text + Line;
       end;
-      CloseFile(F);
+      CloseFile(Func);
     end;
     if IOResult <> 0 then Text := '';
     {$pop}
     BeginScope;
     try
       try
-        J := ParseJson(Text);
-        L := J.Get('retry');
-        if (L <> nil) and (L.Kind = jkNumber) then D.Retry := L.AsString;
-        L := J.Get('refresh');
-        if (L <> nil) and (L.Kind = jkNumber) then D.Refresh := L.AsString;
-        L := J.Get('secret');
-        if (L <> nil) and (L.Kind = jkString) then D.Secret := L.AsString;
-        L := J.Get('status');
-        if L <> nil then D.Status := StrToIntDef(L.AsString, 503);
-        L := J.Get('except');
-        if L <> nil then
+        Json := ParseJson(Text);
+        Retry := Json.Get('retry');
+        if (Retry <> nil) and (Retry.Kind = jkNumber) then Status.Retry := Retry.AsString;
+        Retry := Json.Get('refresh');
+        if (Retry <> nil) and (Retry.Kind = jkNumber) then Status.Refresh := Retry.AsString;
+        Retry := Json.Get('secret');
+        if (Retry <> nil) and (Retry.Kind = jkString) then Status.Secret := Retry.AsString;
+        Retry := Json.Get('status');
+        if Retry <> nil then Status.Status := StrToIntDef(Retry.AsString, 503);
+        Retry := Json.Get('except');
+        if Retry <> nil then
         begin
-          C := L.First;
-          while C <> nil do
+          Child := Retry.First;
+          while Child <> nil do
           begin
-            SetLength(D.Except_, Length(D.Except_) + 1);
-            D.Except_[High(D.Except_)] := C.AsString;
-            C := C.Next;
+            SetLength(Status.Except_, Length(Status.Except_) + 1);
+            Status.Except_[High(Status.Except_)] := Child.AsString;
+            Child := Child.Next;
           end;
         end;
       except
@@ -298,12 +298,12 @@ begin
     finally
       EndScope;
     end;
-    if (D.Status < 400) or (D.Status > 599) then D.Status := 503;
+    if (Status.Status < 400) or (Status.Status > 599) then Status.Status := 503;
   end;
   EnterCriticalSection(DownLock);
-  Down := D;
+  Down := Status;
   LeaveCriticalSection(DownLock);
-  InterlockedExchange(DownActive, Ord(D.Active));
+  InterlockedExchange(DownActive, Ord(Status.Active));
 end;
 
 procedure RefreshMaintenance;
@@ -316,7 +316,7 @@ end;
 class function TPreventRequestsDuringMaintenance.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
   Tick, Last: Int64;
-  D: TDown;
+  Status: TDown;
   I: Integer;
 begin
   Result := nil;
@@ -327,15 +327,15 @@ begin
   if DownActive = 0 then Exit;
 
   EnterCriticalSection(DownLock);
-  D := Down;
+  Status := Down;
   LeaveCriticalSection(DownLock);
-  if not D.Active then Exit;
-  for I := 0 to High(D.Except_) do
-    if Request.IsPath(D.Except_[I]) then Exit;
-  if (D.Secret <> '') and SafeEquals(Request.Header('X-Maintenance-Secret'), D.Secret) then Exit;
-  Result := Response.Json(['message', StatusMessage(503)], D.Status);
-  if D.Retry <> '' then Result.Header('Retry-After', D.Retry);
-  if D.Refresh <> '' then Result.Header('Refresh', D.Refresh);
+  if not Status.Active then Exit;
+  for I := 0 to High(Status.Except_) do
+    if Request.IsPath(Status.Except_[I]) then Exit;
+  if (Status.Secret <> '') and SafeEquals(Request.Header('X-Maintenance-Secret'), Status.Secret) then Exit;
+  Result := Response.Json(['message', StatusMessage(503)], Status.Status);
+  if Status.Retry <> '' then Result.Header('Retry-After', Status.Retry);
+  if Status.Refresh <> '' then Result.Header('Refresh', Status.Refresh);
 end;
 
 { ---------- input ---------- }
@@ -379,20 +379,20 @@ end;
 class function TRequestId.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
   Id: string;
-  C: Char;
-  R: THash128;
+  Character: Char;
+  Hash: THash128;
   Good: Boolean;
 begin
   Id := Request.Header('X-Request-Id');
   Good := (Id <> '') and (Length(Id) <= 128);
-  for C in Id do
-    if not (C in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.']) then Good := False;
+  for Character in Id do
+    if not (Character in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.']) then Good := False;
   if not Good then
   begin
-    Random128(@R);
+    Random128(@Hash);
     Id := '';
     SetLength(Id, 32);
-    BinToHex(PChar(@R), PChar(Id), 16);
+    BinToHex(PChar(@Hash), PChar(Id), 16);
     Id := LowerCase(Id);
   end;
   Request.SetAttribute('request_id', Id);
@@ -431,7 +431,7 @@ end;
 function TSetCacheHeaders.Handle(Request: TRequest; Next: TNext): TResponse;
 var
   Options, Item, Control, Tag, Given: string;
-  I, P: Integer;
+  I, Position: Integer;
   WantTag, Same: Boolean;
 begin
   Result := Next(Request);
@@ -444,10 +444,10 @@ begin
     Options := Args[I];
     while Options <> '' do
     begin
-      P := Pos(';', Options);
-      if P = 0 then P := Length(Options) + 1;
-      Item := StringReplace(Trim(Copy(Options, 1, P - 1)), '_', '-', [rfReplaceAll]);
-      Options := Copy(Options, P + 1, MaxInt);
+      Position := Pos(';', Options);
+      if Position = 0 then Position := Length(Options) + 1;
+      Item := StringReplace(Trim(Copy(Options, 1, Position - 1)), '_', '-', [rfReplaceAll]);
+      Options := Copy(Options, Position + 1, MaxInt);
       if Item = 'etag' then WantTag := True
       else if Copy(Item, 1, 5) = 'etag=' then Tag := '"' + Copy(Item, 6, MaxInt) + '"'
       else if Item <> '' then
@@ -465,12 +465,12 @@ begin
   Same := Trim(Given) = '*';
   while (Given <> '') and not Same do
   begin
-    P := Pos(',', Given);
-    if P = 0 then P := Length(Given) + 1;
-    Item := Trim(Copy(Given, 1, P - 1));
+    Position := Pos(',', Given);
+    if Position = 0 then Position := Length(Given) + 1;
+    Item := Trim(Copy(Given, 1, Position - 1));
     if Copy(Item, 1, 2) = 'W/' then System.Delete(Item, 1, 2);
     Same := Item = Tag;
-    Given := Copy(Given, P + 1, MaxInt);
+    Given := Copy(Given, Position + 1, MaxInt);
   end;
   if Same then Result.NoContent(304);
 end;
@@ -479,34 +479,34 @@ end;
 
 procedure RegisterDefaultMiddleware;
 var
-  M: TMiddlewareConfig;
+  Config: TMiddlewareConfig;
 begin
-  M := Middlewares;
-  if M.Find('signed') <> nil then Exit;
-  M.Alias('signed', TValidateSignature);
-  M.Alias('cache.headers', TSetCacheHeaders);
-  M.Alias('bindings', TSubstituteBindings);
-  M.Alias('force.json', TForceJson);
-  M.Alias('request.id', TRequestId);
-  M.Alias('security.headers', TSecurityHeaders);
-  M.Alias('locale', TSetLocale);
-  M.Alias('max.body', TValidatePostSize);
-  M.Append(TTrustProxies);
-  M.Append(THandleCors);
-  M.Append(TPreventRequestsDuringMaintenance);
-  M.Append(TValidatePostSize);
-  M.Append(TTrimStrings);
-  M.Append(TConvertEmptyStringsToNull);
-  M.PrependToGroup('api', [TMiddlewareConfig.Spec(TSubstituteBindings, [])]);
-  M.AppendToPriorityList(TSubstituteBindings);
+  Config := Middlewares;
+  if Config.Find('signed') <> nil then Exit;
+  Config.Alias('signed', TValidateSignature);
+  Config.Alias('cache.headers', TSetCacheHeaders);
+  Config.Alias('bindings', TSubstituteBindings);
+  Config.Alias('force.json', TForceJson);
+  Config.Alias('request.id', TRequestId);
+  Config.Alias('security.headers', TSecurityHeaders);
+  Config.Alias('locale', TSetLocale);
+  Config.Alias('max.body', TValidatePostSize);
+  Config.Append(TTrustProxies);
+  Config.Append(THandleCors);
+  Config.Append(TPreventRequestsDuringMaintenance);
+  Config.Append(TValidatePostSize);
+  Config.Append(TTrimStrings);
+  Config.Append(TConvertEmptyStringsToNull);
+  Config.PrependToGroup('api', [TMiddlewareConfig.Spec(TSubstituteBindings, [])]);
+  Config.AppendToPriorityList(TSubstituteBindings);
 end;
 
 procedure ConfigureMiddleware;
 var
-  L: TStringArray;
+  Items: TStringArray;
 begin
-  L := ConfigList('app.trusted_proxies');
-  if Length(L) > 0 then SetTrustedProxies(L);
+  Items := ConfigList('app.trusted_proxies');
+  if Length(Items) > 0 then SetTrustedProxies(Items);
   MaxBody := ConfigInt('server.max_body', 2 * 1024 * 1024);
 
   Cors := Default(TCors);

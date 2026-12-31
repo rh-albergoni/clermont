@@ -26,65 +26,65 @@ begin
   end;
 end;
 
-procedure Quiet(const S: string);
+procedure Quiet(const Text: string);
 begin
-  Out_ := Out_ + S;
+  Out_ := Out_ + Text;
 end;
 
 procedure Save(const Name, Text: string);
 var
-  L: TStringList;
+  Lines: TStringList;
 begin
   ForceDirectories(ExtractFileDir(Project + Name));
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.Text := Text;
-    L.SaveToFile(Project + Name);
+    Lines.Text := Text;
+    Lines.SaveToFile(Project + Name);
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
 function Load(const Name: string): string;
 var
-  L: TStringList;
+  Lines: TStringList;
 begin
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.LoadFromFile(Name);
-    Result := L.Text;
+    Lines.LoadFromFile(Name);
+    Result := Lines.Text;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
 function Run(const Dir, Program_: string; const Args: array of string): Integer;
 var
-  P: TProcess;
-  I, N: Integer;
+  Process: TProcess;
+  I, Count: Integer;
   Buf: array[0..4095] of Char;
-  S: string;
+  Text: string;
 begin
   Out_ := '';
-  P := TProcess.Create(nil);
+  Process := TProcess.Create(nil);
   try
-    P.Executable := Program_;
-    P.CurrentDirectory := Dir;
-    P.Options := [poUsePipes, poStderrToOutPut];
-    for I := 0 to High(Args) do P.Parameters.Add(Args[I]);
-    P.Execute;
+    Process.Executable := Program_;
+    Process.CurrentDirectory := Dir;
+    Process.Options := [poUsePipes, poStderrToOutPut];
+    for I := 0 to High(Args) do Process.Parameters.Add(Args[I]);
+    Process.Execute;
     repeat
-      N := P.Output.Read(Buf, SizeOf(Buf));
-      if N > 0 then
+      Count := Process.Output.Read(Buf, SizeOf(Buf));
+      if Count > 0 then
       begin
-        SetString(S, Buf, N);
-        Out_ := Out_ + S;
+        SetString(Text, Buf, Count);
+        Out_ := Out_ + Text;
       end;
-    until N <= 0;
-    P.WaitOnExit;
-    Result := P.ExitStatus; { after WaitOnExit it is already decoded, and ExitCode would decode it again }
+    until Count <= 0;
+    Process.WaitOnExit;
+    Result := Process.ExitStatus; { after WaitOnExit it is already decoded, and ExitCode would decode it again }
   finally
-    P.Free;
+    Process.Free;
   end;
 end;
 
@@ -112,39 +112,39 @@ end;
 
 procedure Guess(const Name, Want: string; WantCreate: Boolean);
 var
-  T: string;
-  C: Boolean;
+  Text: string;
+  Flag: Boolean;
 begin
-  GuessTable(Name, T, C);
-  Check((T = Want) and ((T = '') or (C = WantCreate)), 'GuessTable ' + Name + ' -> ' + T);
+  GuessTable(Name, Text, Flag);
+  Check((Text = Want) and ((Text = '') or (Flag = WantCreate)), 'GuessTable ' + Name + ' -> ' + Text);
 end;
 
 function Snapshot: string;
 var
-  T: string;
+  Item: string;
 begin
   Result := '';
-  for T in Schema.GetTableListing do
-    if T <> 'migrations' then Result := Result + Schema.Rows('SHOW CREATE TABLE `' + T + '`', [])[0][1] + #10;
+  for Item in Schema.GetTableListing do
+    if Item <> 'migrations' then Result := Result + Schema.Rows('SHOW CREATE TABLE `' + Item + '`', [])[0][1] + #10;
 end;
 
 function MigrationFiles: Integer;
 var
-  R: TSearchRec;
+  Entry: TSearchRec;
 begin
   Result := 0;
-  if FindFirst(Project + 'database/migrations/m*.pas', faAnyFile, R) = 0 then
+  if FindFirst(Project + 'database/migrations/m*.pas', faAnyFile, Entry) = 0 then
   begin
     repeat
       Inc(Result);
-    until FindNext(R) <> 0;
-    FindClose(R);
+    until FindNext(Entry) <> 0;
+    FindClose(Entry);
   end;
 end;
 
 procedure TestStubs;
 var
-  F, G: string;
+  FileName, Migration: string;
 begin
   Guess('create_customers_table', 'customers', True);
   Guess('create_customers', 'customers', True);
@@ -164,12 +164,12 @@ begin
 
   InstallDefaultMigrations;
   Check(FileExists(Project + 'database/migrations/m0001_01_01_000000_create_users_table.pas') and (MigrationFiles = 5), 'InstallDefaultMigrations');
-  F := MakeStockMigration('notifications');
-  Check(FileExists(F), 'MakeStockMigration');
-  F := MakeMigration('create_customers_table');
-  G := MakeMigration('add_nickname_to_customers_table');
-  Check((F < G) and (Pos('Table.Id;', Load(F)) > 0) and (Pos('Schema.Table(''customers'')', Load(G)) > 0), 'make:migration: right order and stub');
-  Check(Pos('RegisterMigration(''' + Copy(ExtractFileName(F), 2, 17), Load(F)) > 0, 'The registered name comes without the m');
+  FileName := MakeStockMigration('notifications');
+  Check(FileExists(FileName), 'MakeStockMigration');
+  FileName := MakeMigration('create_customers_table');
+  Migration := MakeMigration('add_nickname_to_customers_table');
+  Check((FileName < Migration) and (Pos('Table.Id;', Load(FileName)) > 0) and (Pos('Schema.Table(''customers'')', Load(Migration)) > 0), 'make:migration: right order and stub');
+  Check(Pos('RegisterMigration(''' + Copy(ExtractFileName(FileName), 2, 17), Load(FileName)) > 0, 'The registered name comes without the m');
   MakeMigration('general_settings');
   try
     MakeMigration('create_customers_table');
@@ -191,9 +191,9 @@ begin
   Check(Pos('create_users_table,', Load(Project + 'bootstrap/cache/migrations.pas')) > 0, 'Migration index in bootstrap/cache');
 
   Save('stubs/seeder.stub', 'unit {{ unit }}; { from the project }');
-  F := MakeSeeder('OtherSeeder');
-  Check(Pos('{ from the project }', Load(F)) > 0, 'The project stub beats the framework one');
-  DeleteFile(F);
+  FileName := MakeSeeder('OtherSeeder');
+  Check(Pos('{ from the project }', Load(FileName)) > 0, 'The project stub beats the framework one');
+  DeleteFile(FileName);
   DeleteFile(Project + 'stubs/seeder.stub');
   WriteSeederIndex;
 end;

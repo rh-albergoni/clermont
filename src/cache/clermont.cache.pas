@@ -29,18 +29,18 @@ type
     function AsFloat: Double;
     { new on each call, in the current scope }
     function AsJson: TJson;
-    class operator := (const V: string): TCacheValue;
-    class operator := (V: Int64): TCacheValue;
-    class operator := (V: Boolean): TCacheValue;
-    class operator := (V: Double): TCacheValue;
+    class operator := (const Value: string): TCacheValue;
+    class operator := (Value: Int64): TCacheValue;
+    class operator := (Flag: Boolean): TCacheValue;
+    class operator := (Number: Double): TCacheValue;
     { TJson, models and anything Clermont.Json can write; nil = CacheNull }
-    class operator := (V: TObject): TCacheValue;
-    class operator := (const V: TCacheValue): string;
-    class operator := (const V: TCacheValue): Int64;
-    class operator := (const V: TCacheValue): LongInt;
-    class operator := (const V: TCacheValue): Boolean;
-    class operator := (const V: TCacheValue): Double;
-    class operator := (const V: TCacheValue): TJson;
+    class operator := (Instance: TObject): TCacheValue;
+    class operator := (const Value: TCacheValue): string;
+    class operator := (const Value: TCacheValue): Int64;
+    class operator := (const Value: TCacheValue): LongInt;
+    class operator := (const Value: TCacheValue): Boolean;
+    class operator := (const Value: TCacheValue): Double;
+    class operator := (const Value: TCacheValue): TJson;
   end;
   TCacheValues = array of TCacheValue;
 
@@ -55,14 +55,14 @@ type
     Seconds = 0 means forever; the caller has already handled negative values. }
   TCacheStore = class
   public
-    function Get(const Key: string; out V: TCacheValue): Boolean; virtual; abstract;
-    procedure Put(const Key: string; const V: TCacheValue; Seconds: Int64); virtual; abstract;
+    function Get(const Key: string; out Value: TCacheValue): Boolean; virtual; abstract;
+    procedure Put(const Key: string; const Value: TCacheValue; Seconds: Int64); virtual; abstract;
     { saves only if it does not exist; atomic }
-    function Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean; virtual; abstract;
+    function Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean; virtual; abstract;
     { creates it with Delta if it does not exist; keeps the expiry }
     function Increment(const Key: string; Delta: Int64): Int64; virtual; abstract;
     { reads and deletes, atomic: only one caller gets the value }
-    function Pull(const Key: string; out V: TCacheValue): Boolean; virtual; abstract;
+    function Pull(const Key: string; out Value: TCacheValue): Boolean; virtual; abstract;
     function Forget(const Key: string): Boolean; virtual; abstract;
     function Touch(const Key: string; Seconds: Int64): Boolean; virtual; abstract;
     procedure Flush; virtual; abstract;
@@ -102,11 +102,11 @@ type
     { approximate limit in bytes, counting keys, values and structure }
     constructor Create(MaxBytes: Int64 = 64 * 1024 * 1024);
     destructor Destroy; override;
-    function Get(const Key: string; out V: TCacheValue): Boolean; override;
-    procedure Put(const Key: string; const V: TCacheValue; Seconds: Int64); override;
-    function Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean; override;
+    function Get(const Key: string; out Value: TCacheValue): Boolean; override;
+    procedure Put(const Key: string; const Value: TCacheValue; Seconds: Int64); override;
+    function Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean; override;
     function Increment(const Key: string; Delta: Int64): Int64; override;
-    function Pull(const Key: string; out V: TCacheValue): Boolean; override;
+    function Pull(const Key: string; out Value: TCacheValue): Boolean; override;
     function Forget(const Key: string): Boolean; override;
     function Touch(const Key: string; Seconds: Int64): Boolean; override;
     procedure Flush; override;
@@ -133,17 +133,17 @@ type
     function LockKey(const Key: string): THandle;
     { Slot = the last 2 digits of the key hash, the same as in the file name }
     function LockSlot(const Slot: string): THandle;
-    procedure Unlock(H: THandle);
-    function ReadFile(const Path: string; out ExpiresMs: Int64; out V: TCacheValue): Boolean;
-    procedure WriteFile(const Path: string; ExpiresMs: Int64; const V: TCacheValue);
+    procedure Unlock(Handle: THandle);
+    function ReadFile(const Path: string; out ExpiresMs: Int64; out Value: TCacheValue): Boolean;
+    procedure WriteFile(const Path: string; ExpiresMs: Int64; const Value: TCacheValue);
     procedure Walk(const Dir: string; OnlyExpired: Boolean; var Count: Int64);
   public
     constructor Create(const Dir: string);
-    function Get(const Key: string; out V: TCacheValue): Boolean; override;
-    procedure Put(const Key: string; const V: TCacheValue; Seconds: Int64); override;
-    function Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean; override;
+    function Get(const Key: string; out Value: TCacheValue): Boolean; override;
+    procedure Put(const Key: string; const Value: TCacheValue; Seconds: Int64); override;
+    function Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean; override;
     function Increment(const Key: string; Delta: Int64): Int64; override;
-    function Pull(const Key: string; out V: TCacheValue): Boolean; override;
+    function Pull(const Key: string; out Value: TCacheValue): Boolean; override;
     function Forget(const Key: string): Boolean; override;
     function Touch(const Key: string; Seconds: Int64): Boolean; override;
     procedure Flush; override;
@@ -166,11 +166,11 @@ type
   public
     { Prefix is added to the connection prefix }
     constructor Create(ARedis: TRedis; const Prefix: string);
-    function Get(const Key: string; out V: TCacheValue): Boolean; override;
-    procedure Put(const Key: string; const V: TCacheValue; Seconds: Int64); override;
-    function Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean; override;
+    function Get(const Key: string; out Value: TCacheValue): Boolean; override;
+    procedure Put(const Key: string; const Value: TCacheValue; Seconds: Int64); override;
+    function Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean; override;
     function Increment(const Key: string; Delta: Int64): Int64; override;
-    function Pull(const Key: string; out V: TCacheValue): Boolean; override;
+    function Pull(const Key: string; out Value: TCacheValue): Boolean; override;
     function Forget(const Key: string): Boolean; override;
     function Touch(const Key: string; Seconds: Int64): Boolean; override;
     { deletes only the keys with this cache's prefix, not the whole database }
@@ -192,11 +192,11 @@ type
   { stores nothing; locks are always free }
   TNullStore = class(TCacheStore)
   public
-    function Get(const Key: string; out V: TCacheValue): Boolean; override;
-    procedure Put(const Key: string; const V: TCacheValue; Seconds: Int64); override;
-    function Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean; override;
+    function Get(const Key: string; out Value: TCacheValue): Boolean; override;
+    procedure Put(const Key: string; const Value: TCacheValue; Seconds: Int64); override;
+    function Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean; override;
     function Increment(const Key: string; Delta: Int64): Int64; override;
-    function Pull(const Key: string; out V: TCacheValue): Boolean; override;
+    function Pull(const Key: string; out Value: TCacheValue): Boolean; override;
     function Forget(const Key: string): Boolean; override;
     function Touch(const Key: string; Seconds: Int64): Boolean; override;
     procedure Flush; override;
@@ -259,7 +259,7 @@ type
     { CacheNull if it does not exist }
     function Get(const Key: string): TCacheValue; overload;
     function Get(const Key: string; const Default: TCacheValue): TCacheValue; overload;
-    function TryGet(const Key: string; out V: TCacheValue): Boolean;
+    function TryGet(const Key: string; out Value: TCacheValue): Boolean;
     function Has(const Key: string): Boolean;
     function Missing(const Key: string): Boolean;
     { without Seconds, forever; zero or negative deletes }
@@ -339,8 +339,8 @@ function Cache: TCacheRepository;
 function CacheNull: TCacheValue;
 
 { format stored in file, database and redis: a plain integer, or a letter, a colon and the text }
-function EncodeCacheValue(const V: TCacheValue): string;
-function DecodeCacheValue(const S: string): TCacheValue;
+function EncodeCacheValue(const Value: TCacheValue): string;
+function DecodeCacheValue(const Text: string): TCacheValue;
 
 implementation
 
@@ -390,15 +390,15 @@ end;
 function TCacheValue.AsInt: Int64;
 var
   Code: Integer;
-  F: Double;
+  Float: Double;
 begin
   case Kind of
     ckInt, ckBool: Result := Int;
     ckText: begin Val(Text, Result, Code); if Code <> 0 then Result := 0; end;
     ckFloat:
       begin
-        F := AsFloat;
-        if Abs(F) < 9.2e18 then Result := Trunc(F) else Result := 0;
+        Float := AsFloat;
+        if Abs(Float) < 9.2e18 then Result := Trunc(Float) else Result := 0;
       end;
   else
     Result := 0;
@@ -439,86 +439,86 @@ begin
   end;
 end;
 
-class operator TCacheValue.:= (const V: string): TCacheValue;
+class operator TCacheValue.:= (const Value: string): TCacheValue;
 begin
-  Result.Kind := ckText; Result.Int := 0; Result.Text := V;
+  Result.Kind := ckText; Result.Int := 0; Result.Text := Value;
 end;
 
-class operator TCacheValue.:= (V: Int64): TCacheValue;
+class operator TCacheValue.:= (Value: Int64): TCacheValue;
 begin
-  Result.Kind := ckInt; Result.Int := V; Result.Text := '';
+  Result.Kind := ckInt; Result.Int := Value; Result.Text := '';
 end;
 
-class operator TCacheValue.:= (V: Boolean): TCacheValue;
+class operator TCacheValue.:= (Flag: Boolean): TCacheValue;
 begin
-  Result.Kind := ckBool; Result.Int := Ord(V); Result.Text := '';
+  Result.Kind := ckBool; Result.Int := Ord(Flag); Result.Text := '';
 end;
 
-class operator TCacheValue.:= (V: Double): TCacheValue;
+class operator TCacheValue.:= (Number: Double): TCacheValue;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  W.Buf := '';
-  W.Len := 0;
-  W.Float(V);
-  Result.Kind := ckFloat; Result.Int := 0; Result.Text := W.Done;
+  Writer.Buf := '';
+  Writer.Len := 0;
+  Writer.Float(Number);
+  Result.Kind := ckFloat; Result.Int := 0; Result.Text := Writer.Done;
 end;
 
-class operator TCacheValue.:= (V: TObject): TCacheValue;
+class operator TCacheValue.:= (Instance: TObject): TCacheValue;
 begin
-  if V = nil then Exit(CacheNull);
-  Result.Kind := ckJson; Result.Int := 0; Result.Text := ObjectToJson(V);
+  if Instance = nil then Exit(CacheNull);
+  Result.Kind := ckJson; Result.Int := 0; Result.Text := ObjectToJson(Instance);
 end;
 
-class operator TCacheValue.:= (const V: TCacheValue): string;
+class operator TCacheValue.:= (const Value: TCacheValue): string;
 begin
-  Result := V.AsString;
+  Result := Value.AsString;
 end;
 
-class operator TCacheValue.:= (const V: TCacheValue): Int64;
+class operator TCacheValue.:= (const Value: TCacheValue): Int64;
 begin
-  Result := V.AsInt;
+  Result := Value.AsInt;
 end;
 
-class operator TCacheValue.:= (const V: TCacheValue): LongInt;
+class operator TCacheValue.:= (const Value: TCacheValue): LongInt;
 begin
-  Result := V.AsInt;
+  Result := Value.AsInt;
 end;
 
-class operator TCacheValue.:= (const V: TCacheValue): Boolean;
+class operator TCacheValue.:= (const Value: TCacheValue): Boolean;
 begin
-  Result := V.AsBool;
+  Result := Value.AsBool;
 end;
 
-class operator TCacheValue.:= (const V: TCacheValue): Double;
+class operator TCacheValue.:= (const Value: TCacheValue): Double;
 begin
-  Result := V.AsFloat;
+  Result := Value.AsFloat;
 end;
 
-class operator TCacheValue.:= (const V: TCacheValue): TJson;
+class operator TCacheValue.:= (const Value: TCacheValue): TJson;
 begin
-  Result := V.AsJson;
+  Result := Value.AsJson;
 end;
 
-function EncodeCacheValue(const V: TCacheValue): string;
+function EncodeCacheValue(const Value: TCacheValue): string;
 begin
-  case V.Kind of
+  case Value.Kind of
     ckNull: Result := 'n:';
-    ckInt: Result := IntToStr(V.Int);
-    ckBool: if V.Int <> 0 then Result := 'b:1' else Result := 'b:0';
-    ckFloat: Result := 'd:' + V.Text;
-    ckJson: Result := 'j:' + V.Text;
+    ckInt: Result := IntToStr(Value.Int);
+    ckBool: if Value.Int <> 0 then Result := 'b:1' else Result := 'b:0';
+    ckFloat: Result := 'd:' + Value.Text;
+    ckJson: Result := 'j:' + Value.Text;
   else
-    Result := 's:' + V.Text;
+    Result := 's:' + Value.Text;
   end;
 end;
 
-function DecodeCacheValue(const S: string): TCacheValue;
+function DecodeCacheValue(const Text: string): TCacheValue;
 begin
   Result := CacheNull;
-  if (Length(S) >= 2) and (S[2] = ':') then
+  if (Length(Text) >= 2) and (Text[2] = ':') then
   begin
-    case S[1] of
+    case Text[1] of
       'n': Exit;
       's': Result.Kind := ckText;
       'j': Result.Kind := ckJson;
@@ -526,16 +526,16 @@ begin
       'b':
         begin
           Result.Kind := ckBool;
-          Result.Int := Ord(S = 'b:1');
+          Result.Int := Ord(Text = 'b:1');
           Exit;
         end;
     else
       raise ECache.Create('Cache value in an unknown format');
     end;
-    Result.Text := Copy(S, 3, MaxInt);
+    Result.Text := Copy(Text, 3, MaxInt);
     Exit;
   end;
-  if not TryStrToInt64(S, Result.Int) then
+  if not TryStrToInt64(Text, Result.Int) then
     raise ECache.Create('Cache value in an unknown format');
   Result.Kind := ckInt;
 end;
@@ -546,11 +546,11 @@ begin
 end;
 
 { adds without wrapping around }
-function SafeAdd(A, B: Int64; const Key: string): Int64;
+function SafeAdd(Left, Right: Int64; const Key: string): Int64;
 begin
-  if ((B > 0) and (A > High(Int64) - B)) or ((B < 0) and (A < Low(Int64) - B)) then
+  if ((Right > 0) and (Left > High(Int64) - Right)) or ((Right < 0) and (Left < Low(Int64) - Right)) then
     raise ECache.Create('The value of "' + EscapeControls(Key) + '" in the cache exceeded the limit');
-  Result := A + B;
+  Result := Left + Right;
 end;
 
 { ---------- TCacheStore ---------- }
@@ -619,65 +619,65 @@ type
   end;
   PMemLocks = ^TMemLocks;
 
-function HashOf(const S: string): Cardinal; inline;
+function HashOf(const Text: string): Cardinal; inline;
 begin
   { random seed per process: makes it hard to force collisions by choosing the keys }
-  Result := DefaultHasher(HashSeed, Pointer(S), Length(S));
+  Result := DefaultHasher(HashSeed, Pointer(Text), Length(Text));
 end;
 
 constructor TArrayStore.Create(MaxBytes: Int64);
 var
   I: Integer;
-  S: PShards;
+  Shards: PShards;
 begin
   if MaxBytes < 1024 * 1024 then MaxBytes := 1024 * 1024;
   FLimit := MaxBytes div ShardCount;
-  New(S);
-  FillChar(S^, SizeOf(S^), 0);
+  New(Shards);
+  FillChar(Shards^, SizeOf(Shards^), 0);
   for I := 0 to ShardCount - 1 do
   begin
-    InitCriticalSection(S^[I].Lock);
-    SetLength(S^[I].Buckets, 16);
+    InitCriticalSection(Shards^[I].Lock);
+    SetLength(Shards^[I].Buckets, 16);
   end;
-  FShards := S;
+  FShards := Shards;
   FLocks := AllocMem(SizeOf(TMemLocks));
   InitCriticalSection(PMemLocks(FLocks)^.Lock);
 end;
 
-procedure ClearShard(S: PShard);
+procedure ClearShard(Shard: PShard);
 var
-  E, N: PEntry;
+  Entry, CurrentEntry: PEntry;
 begin
-  E := S^.Newest;
-  while E <> nil do
+  Entry := Shard^.Newest;
+  while Entry <> nil do
   begin
-    N := E^.Older;
-    Dispose(E);
-    E := N;
+    CurrentEntry := Entry^.Older;
+    Dispose(Entry);
+    Entry := CurrentEntry;
   end;
-  S^.Newest := nil;
-  S^.Oldest := nil;
-  S^.Count := 0;
-  S^.Bytes := 0;
-  S^.Buckets := nil;
-  SetLength(S^.Buckets, 16);
+  Shard^.Newest := nil;
+  Shard^.Oldest := nil;
+  Shard^.Count := 0;
+  Shard^.Bytes := 0;
+  Shard^.Buckets := nil;
+  SetLength(Shard^.Buckets, 16);
 end;
 
 destructor TArrayStore.Destroy;
 var
   I: Integer;
-  S: PShards;
+  Shards: PShards;
 begin
-  S := FShards;
-  if S <> nil then
+  Shards := FShards;
+  if Shards <> nil then
   begin
     for I := 0 to ShardCount - 1 do
     begin
-      ClearShard(@S^[I]);
-      S^[I].Buckets := nil;
-      DoneCriticalSection(S^[I].Lock);
+      ClearShard(@Shards^[I]);
+      Shards^[I].Buckets := nil;
+      DoneCriticalSection(Shards^[I].Lock);
     end;
-    Dispose(S);
+    Dispose(Shards);
   end;
   if FLocks <> nil then
   begin
@@ -694,50 +694,50 @@ begin
   Result := @PShards(FShards)^[Hash and (ShardCount - 1)];
 end;
 
-procedure Detach_(S: PShard; E: PEntry); inline;
+procedure Detach_(Shard: PShard; Entry: PEntry); inline;
 begin
-  if E^.Newer <> nil then E^.Newer^.Older := E^.Older else S^.Newest := E^.Older;
-  if E^.Older <> nil then E^.Older^.Newer := E^.Newer else S^.Oldest := E^.Newer;
+  if Entry^.Newer <> nil then Entry^.Newer^.Older := Entry^.Older else Shard^.Newest := Entry^.Older;
+  if Entry^.Older <> nil then Entry^.Older^.Newer := Entry^.Newer else Shard^.Oldest := Entry^.Newer;
 end;
 
-procedure Attach(S: PShard; E: PEntry); inline;
+procedure Attach(Shard: PShard; Entry: PEntry); inline;
 begin
-  E^.Newer := nil;
-  E^.Older := S^.Newest;
-  if S^.Newest <> nil then S^.Newest^.Newer := E else S^.Oldest := E;
-  S^.Newest := E;
+  Entry^.Newer := nil;
+  Entry^.Older := Shard^.Newest;
+  if Shard^.Newest <> nil then Shard^.Newest^.Newer := Entry else Shard^.Oldest := Entry;
+  Shard^.Newest := Entry;
 end;
 
-procedure RemoveEntry(S: PShard; E: PEntry);
+procedure RemoveEntry(Shard: PShard; Entry: PEntry);
 var
-  P: ^PEntry;
+  Buckets: ^PEntry;
 begin
-  P := @S^.Buckets[(E^.Hash shr 6) and Cardinal(High(S^.Buckets))];
-  while P^ <> E do P := @P^^.Next;
-  P^ := E^.Next;
-  Detach_(S, E);
-  Dec(S^.Count);
-  Dec(S^.Bytes, E^.Size);
-  Dispose(E);
+  Buckets := @Shard^.Buckets[(Entry^.Hash shr 6) and Cardinal(High(Shard^.Buckets))];
+  while Buckets^ <> Entry do Buckets := @Buckets^^.Next;
+  Buckets^ := Entry^.Next;
+  Detach_(Shard, Entry);
+  Dec(Shard^.Count);
+  Dec(Shard^.Bytes, Entry^.Size);
+  Dispose(Entry);
 end;
 
 { valid item, already marked as most recently used; nil if missing or expired }
-function FindEntry(S: PShard; const Key: string; Hash: Cardinal): PEntry;
+function FindEntry(Shard: PShard; const Key: string; Hash: Cardinal): PEntry;
 begin
-  Result := S^.Buckets[(Hash shr 6) and Cardinal(High(S^.Buckets))];
+  Result := Shard^.Buckets[(Hash shr 6) and Cardinal(High(Shard^.Buckets))];
   while Result <> nil do
   begin
     if (Result^.Hash = Hash) and (Result^.Key = Key) then
     begin
       if (Result^.ExpiresMs <> 0) and (Result^.ExpiresMs <= ClockMs) then
       begin
-        RemoveEntry(S, Result);
+        RemoveEntry(Shard, Result);
         Exit(nil);
       end;
-      if S^.Newest <> Result then
+      if Shard^.Newest <> Result then
       begin
-        Detach_(S, Result);
-        Attach(S, Result);
+        Detach_(Shard, Result);
+        Attach(Shard, Result);
       end;
       Exit;
     end;
@@ -745,39 +745,39 @@ begin
   end;
 end;
 
-procedure Rehash(S: PShard);
+procedure Rehash(Shard: PShard);
 var
-  E: PEntry;
-  I: Cardinal;
+  Entry: PEntry;
+  Index: Cardinal;
 begin
-  S^.Buckets := nil;
-  SetLength(S^.Buckets, S^.Count * 2);
-  E := S^.Newest;
-  while E <> nil do
+  Shard^.Buckets := nil;
+  SetLength(Shard^.Buckets, Shard^.Count * 2);
+  Entry := Shard^.Newest;
+  while Entry <> nil do
   begin
-    I := (E^.Hash shr 6) and Cardinal(High(S^.Buckets));
-    E^.Next := S^.Buckets[I];
-    S^.Buckets[I] := E;
-    E := E^.Older;
+    Index := (Entry^.Hash shr 6) and Cardinal(High(Shard^.Buckets));
+    Entry^.Next := Shard^.Buckets[Index];
+    Shard^.Buckets[Index] := Entry;
+    Entry := Entry^.Older;
   end;
 end;
 
 { checks a few slots per write: expired items go away without a long pause }
-procedure SweepSome(S: PShard; Steps: Integer);
+procedure SweepSome(Shard: PShard; Steps: Integer);
 var
-  E, N: PEntry;
-  T: Int64;
+  Entry, CurrentEntry: PEntry;
+  Ticks: Int64;
 begin
-  T := ClockMs;
+  Ticks := ClockMs;
   while Steps > 0 do
   begin
-    E := S^.Buckets[S^.Hand and Cardinal(High(S^.Buckets))];
-    Inc(S^.Hand);
-    while E <> nil do
+    Entry := Shard^.Buckets[Shard^.Hand and Cardinal(High(Shard^.Buckets))];
+    Inc(Shard^.Hand);
+    while Entry <> nil do
     begin
-      N := E^.Next;
-      if (E^.ExpiresMs <> 0) and (E^.ExpiresMs <= T) then RemoveEntry(S, E);
-      E := N;
+      CurrentEntry := Entry^.Next;
+      if (Entry^.ExpiresMs <> 0) and (Entry^.ExpiresMs <= Ticks) then RemoveEntry(Shard, Entry);
+      Entry := CurrentEntry;
     end;
     Dec(Steps);
   end;
@@ -791,171 +791,171 @@ begin
 end;
 
 { Text already belongs only to the cache: nothing outside changes a string by reference }
-procedure StoreEntry(S: PShard; E: PEntry; const Key: string; Hash: Cardinal; const V: TCacheValue; ExpiresMs, Limit: Int64);
+procedure StoreEntry(Shard: PShard; Entry: PEntry; const Key: string; Hash: Cardinal; const Value: TCacheValue; ExpiresMs, Limit: Int64);
 var
   Size: PtrInt;
-  I: Cardinal;
+  Index: Cardinal;
 begin
-  Size := SizeOf(TEntry) + Length(Key) + Length(V.Text) + 80;
+  Size := SizeOf(TEntry) + Length(Key) + Length(Value.Text) + 80;
   if Size > Limit then
   begin
     { bigger than the whole part: not stored, and the old value cannot stay }
-    if E <> nil then RemoveEntry(S, E);
+    if Entry <> nil then RemoveEntry(Shard, Entry);
     Exit;
   end;
-  if E = nil then
+  if Entry = nil then
   begin
-    if S^.Count >= Length(S^.Buckets) then Rehash(S);
-    New(E);
-    E^.Hash := Hash;
-    E^.Key := Key;
-    UniqueString(E^.Key);
-    I := (Hash shr 6) and Cardinal(High(S^.Buckets));
-    E^.Next := S^.Buckets[I];
-    S^.Buckets[I] := E;
-    Attach(S, E);
-    Inc(S^.Count);
-    E^.Size := 0;
+    if Shard^.Count >= Length(Shard^.Buckets) then Rehash(Shard);
+    New(Entry);
+    Entry^.Hash := Hash;
+    Entry^.Key := Key;
+    UniqueString(Entry^.Key);
+    Index := (Hash shr 6) and Cardinal(High(Shard^.Buckets));
+    Entry^.Next := Shard^.Buckets[Index];
+    Shard^.Buckets[Index] := Entry;
+    Attach(Shard, Entry);
+    Inc(Shard^.Count);
+    Entry^.Size := 0;
   end;
-  Inc(S^.Bytes, Size - E^.Size);
-  E^.Size := Size;
-  E^.Kind := V.Kind;
-  E^.Int := V.Int;
-  E^.Text := V.Text;
-  E^.ExpiresMs := ExpiresMs;
-  while (S^.Bytes > Limit) and (S^.Oldest <> E) do RemoveEntry(S, S^.Oldest);
+  Inc(Shard^.Bytes, Size - Entry^.Size);
+  Entry^.Size := Size;
+  Entry^.Kind := Value.Kind;
+  Entry^.Int := Value.Int;
+  Entry^.Text := Value.Text;
+  Entry^.ExpiresMs := ExpiresMs;
+  while (Shard^.Bytes > Limit) and (Shard^.Oldest <> Entry) do RemoveEntry(Shard, Shard^.Oldest);
 end;
 
-function TArrayStore.Get(const Key: string; out V: TCacheValue): Boolean;
+function TArrayStore.Get(const Key: string; out Value: TCacheValue): Boolean;
 var
-  S: PShard;
-  H: Cardinal;
-  E: PEntry;
+  Shard: PShard;
+  Hash: Cardinal;
+  Entry: PEntry;
 begin
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
-  E := FindEntry(S, Key, H);
-  Result := E <> nil;
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
+  Entry := FindEntry(Shard, Key, Hash);
+  Result := Entry <> nil;
   if Result then
   begin
-    V.Kind := E^.Kind;
-    V.Int := E^.Int;
-    V.Text := E^.Text;
+    Value.Kind := Entry^.Kind;
+    Value.Int := Entry^.Int;
+    Value.Text := Entry^.Text;
   end;
-  LeaveCriticalSection(S^.Lock);
-  if not Result then V := CacheNull;
+  LeaveCriticalSection(Shard^.Lock);
+  if not Result then Value := CacheNull;
 end;
 
-procedure TArrayStore.Put(const Key: string; const V: TCacheValue; Seconds: Int64);
+procedure TArrayStore.Put(const Key: string; const Value: TCacheValue; Seconds: Int64);
 var
-  S: PShard;
-  H: Cardinal;
+  Shard: PShard;
+  Hash: Cardinal;
 begin
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
   try
-    SweepSome(S, 2);
-    StoreEntry(S, FindEntry(S, Key, H), Key, H, V, ExpiryOf(Seconds), FLimit);
+    SweepSome(Shard, 2);
+    StoreEntry(Shard, FindEntry(Shard, Key, Hash), Key, Hash, Value, ExpiryOf(Seconds), FLimit);
   finally
-    LeaveCriticalSection(S^.Lock);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
-function TArrayStore.Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean;
+function TArrayStore.Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean;
 var
-  S: PShard;
-  H: Cardinal;
+  Shard: PShard;
+  Hash: Cardinal;
 begin
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
   try
-    SweepSome(S, 2);
-    Result := FindEntry(S, Key, H) = nil;
-    if Result then StoreEntry(S, nil, Key, H, V, ExpiryOf(Seconds), FLimit);
+    SweepSome(Shard, 2);
+    Result := FindEntry(Shard, Key, Hash) = nil;
+    if Result then StoreEntry(Shard, nil, Key, Hash, Value, ExpiryOf(Seconds), FLimit);
   finally
-    LeaveCriticalSection(S^.Lock);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
 function TArrayStore.Increment(const Key: string; Delta: Int64): Int64;
 var
-  S: PShard;
-  H: Cardinal;
-  E: PEntry;
+  Shard: PShard;
+  Hash: Cardinal;
+  Entry: PEntry;
 begin
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
   try
-    E := FindEntry(S, Key, H);
-    if E = nil then
+    Entry := FindEntry(Shard, Key, Hash);
+    if Entry = nil then
     begin
-      StoreEntry(S, nil, Key, H, Delta, 0, FLimit);
+      StoreEntry(Shard, nil, Key, Hash, Delta, 0, FLimit);
       Exit(Delta);
     end;
-    if E^.Kind <> ckInt then NotInt(Key);
-    E^.Int := SafeAdd(E^.Int, Delta, Key);
-    Result := E^.Int;
+    if Entry^.Kind <> ckInt then NotInt(Key);
+    Entry^.Int := SafeAdd(Entry^.Int, Delta, Key);
+    Result := Entry^.Int;
   finally
-    LeaveCriticalSection(S^.Lock);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
-function TArrayStore.Pull(const Key: string; out V: TCacheValue): Boolean;
+function TArrayStore.Pull(const Key: string; out Value: TCacheValue): Boolean;
 var
-  S: PShard;
-  H: Cardinal;
-  E: PEntry;
+  Shard: PShard;
+  Hash: Cardinal;
+  Entry: PEntry;
 begin
-  V := CacheNull;
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
+  Value := CacheNull;
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
   try
-    E := FindEntry(S, Key, H);
-    Result := E <> nil;
+    Entry := FindEntry(Shard, Key, Hash);
+    Result := Entry <> nil;
     if not Result then Exit;
-    V.Kind := E^.Kind;
-    V.Int := E^.Int;
-    V.Text := E^.Text;
-    RemoveEntry(S, E);
+    Value.Kind := Entry^.Kind;
+    Value.Int := Entry^.Int;
+    Value.Text := Entry^.Text;
+    RemoveEntry(Shard, Entry);
   finally
-    LeaveCriticalSection(S^.Lock);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
 function TArrayStore.Forget(const Key: string): Boolean;
 var
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
-  Result := Pull(Key, V);
+  Result := Pull(Key, Value);
 end;
 
 function TArrayStore.Touch(const Key: string; Seconds: Int64): Boolean;
 var
-  S: PShard;
-  H: Cardinal;
-  E: PEntry;
+  Shard: PShard;
+  Hash: Cardinal;
+  Entry: PEntry;
 begin
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
-  E := FindEntry(S, Key, H);
-  Result := E <> nil;
-  if Result then E^.ExpiresMs := ExpiryOf(Seconds);
-  LeaveCriticalSection(S^.Lock);
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
+  Entry := FindEntry(Shard, Key, Hash);
+  Result := Entry <> nil;
+  if Result then Entry^.ExpiresMs := ExpiryOf(Seconds);
+  LeaveCriticalSection(Shard^.Lock);
 end;
 
 procedure TArrayStore.Flush;
 var
   I: Integer;
-  S: PShard;
+  Shard: PShard;
 begin
   for I := 0 to ShardCount - 1 do
   begin
-    S := @PShards(FShards)^[I];
-    EnterCriticalSection(S^.Lock);
+    Shard := @PShards(FShards)^[I];
+    EnterCriticalSection(Shard^.Lock);
     try
-      ClearShard(S);
+      ClearShard(Shard);
     finally
-      LeaveCriticalSection(S^.Lock);
+      LeaveCriticalSection(Shard^.Lock);
     end;
   end;
 end;
@@ -963,96 +963,96 @@ end;
 function TArrayStore.Prune: Int64;
 var
   I, Before: Integer;
-  S: PShard;
+  Shard: PShard;
 begin
   Result := 0;
   for I := 0 to ShardCount - 1 do
   begin
-    S := @PShards(FShards)^[I];
-    EnterCriticalSection(S^.Lock);
-    Before := S^.Count;
-    SweepSome(S, Length(S^.Buckets));
-    Inc(Result, Before - S^.Count);
-    LeaveCriticalSection(S^.Lock);
+    Shard := @PShards(FShards)^[I];
+    EnterCriticalSection(Shard^.Lock);
+    Before := Shard^.Count;
+    SweepSome(Shard, Length(Shard^.Buckets));
+    Inc(Result, Before - Shard^.Count);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
 procedure TArrayStore.Stats(out Items, Bytes: Int64);
 var
   I: Integer;
-  S: PShard;
+  Shard: PShard;
 begin
   Items := 0;
   Bytes := 0;
   for I := 0 to ShardCount - 1 do
   begin
-    S := @PShards(FShards)^[I];
-    EnterCriticalSection(S^.Lock);
-    Inc(Items, S^.Count);
-    Inc(Bytes, S^.Bytes);
-    LeaveCriticalSection(S^.Lock);
+    Shard := @PShards(FShards)^[I];
+    EnterCriticalSection(Shard^.Lock);
+    Inc(Items, Shard^.Count);
+    Inc(Bytes, Shard^.Bytes);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
 function TArrayStore.Hit(const Key: string; Delta, Max, Seconds: Int64; out Total, ResetMs: Int64): Boolean;
 var
-  S: PShard;
-  H: Cardinal;
-  E: PEntry;
+  Shard: PShard;
+  Hash: Cardinal;
+  Entry: PEntry;
 begin
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
   try
-    E := FindEntry(S, Key, H);
-    if E = nil then
+    Entry := FindEntry(Shard, Key, Hash);
+    if Entry = nil then
     begin
       Result := (Max <= 0) or (Delta <= Max);
       Total := 0;
       ResetMs := Seconds * 1000;
       if not Result or (Delta < 0) then Exit; { giving back a slot in a window that is already over does nothing }
       Total := Delta;
-      SweepSome(S, 2);
-      StoreEntry(S, nil, Key, H, Delta, ExpiryOf(Seconds), FLimit);
+      SweepSome(Shard, 2);
+      StoreEntry(Shard, nil, Key, Hash, Delta, ExpiryOf(Seconds), FLimit);
       Exit;
     end;
-    if E^.Kind <> ckInt then NotInt(Key);
-    Result := (Max <= 0) or (E^.Int + Delta <= Max);
-    if Result then E^.Int := SafeAdd(E^.Int, Delta, Key);
-    Total := E^.Int;
-    if E^.ExpiresMs = 0 then ResetMs := 0 else ResetMs := E^.ExpiresMs - ClockMs;
+    if Entry^.Kind <> ckInt then NotInt(Key);
+    Result := (Max <= 0) or (Entry^.Int + Delta <= Max);
+    if Result then Entry^.Int := SafeAdd(Entry^.Int, Delta, Key);
+    Total := Entry^.Int;
+    if Entry^.ExpiresMs = 0 then ResetMs := 0 else ResetMs := Entry^.ExpiresMs - ClockMs;
   finally
-    LeaveCriticalSection(S^.Lock);
+    LeaveCriticalSection(Shard^.Lock);
   end;
 end;
 
 procedure TArrayStore.Peek(const Key: string; out Total, ResetMs: Int64);
 var
-  S: PShard;
-  H: Cardinal;
-  E: PEntry;
+  Shard: PShard;
+  Hash: Cardinal;
+  Entry: PEntry;
 begin
   Total := 0;
   ResetMs := 0;
-  S := ShardOf(Key, H);
-  EnterCriticalSection(S^.Lock);
-  E := FindEntry(S, Key, H);
-  if E <> nil then
+  Shard := ShardOf(Key, Hash);
+  EnterCriticalSection(Shard^.Lock);
+  Entry := FindEntry(Shard, Key, Hash);
+  if Entry <> nil then
   begin
-    Total := E^.Int;
-    if E^.ExpiresMs <> 0 then ResetMs := E^.ExpiresMs - ClockMs;
+    Total := Entry^.Int;
+    if Entry^.ExpiresMs <> 0 then ResetMs := Entry^.ExpiresMs - ClockMs;
   end;
-  LeaveCriticalSection(S^.Lock);
+  LeaveCriticalSection(Shard^.Lock);
 end;
 
 type
   PPMemLock = ^PMemLock;
 
 { with the table lock held; clears expired ones out of the way }
-function FindLock(L: PMemLocks; const Name: string): PPMemLock;
+function FindLock(MemLocks: PMemLocks; const Name: string): PPMemLock;
 var
   Dead: PMemLock;
 begin
-  Result := @L^.Heads[HashOf(Name) and 255];
+  Result := @MemLocks^.Heads[HashOf(Name) and 255];
   while Result^ <> nil do
     if (Result^^.ExpiresMs <> 0) and (Result^^.ExpiresMs <= ClockMs) then
     begin
@@ -1066,20 +1066,20 @@ end;
 
 function TArrayStore.Acquire(const Name, Owner: string; Seconds: Int64): Boolean;
 var
-  P: PPMemLock;
-  N: PMemLock;
+  MemLock: PPMemLock;
+  Entry: PMemLock;
 begin
   EnterCriticalSection(PMemLocks(FLocks)^.Lock);
   try
-    P := FindLock(FLocks, Name);
-    Result := P^ = nil;
+    MemLock := FindLock(FLocks, Name);
+    Result := MemLock^ = nil;
     if not Result then Exit;
-    New(N);
-    N^.Name := Name;
-    N^.Owner := Owner;
-    N^.ExpiresMs := ExpiryOf(Seconds);
-    N^.Next := nil;
-    P^ := N;
+    New(Entry);
+    Entry^.Name := Name;
+    Entry^.Owner := Owner;
+    Entry^.ExpiresMs := ExpiryOf(Seconds);
+    Entry^.Next := nil;
+    MemLock^ := Entry;
   finally
     LeaveCriticalSection(PMemLocks(FLocks)^.Lock);
   end;
@@ -1087,17 +1087,17 @@ end;
 
 function TArrayStore.Release(const Name, Owner: string): Boolean;
 var
-  P: PPMemLock;
-  N: PMemLock;
+  MemLock: PPMemLock;
+  Entry: PMemLock;
 begin
   EnterCriticalSection(PMemLocks(FLocks)^.Lock);
   try
-    P := FindLock(FLocks, Name);
-    Result := (P^ <> nil) and (P^^.Owner = Owner);
+    MemLock := FindLock(FLocks, Name);
+    Result := (MemLock^ <> nil) and (MemLock^^.Owner = Owner);
     if not Result then Exit;
-    N := P^;
-    P^ := N^.Next;
-    Dispose(N);
+    Entry := MemLock^;
+    MemLock^ := Entry^.Next;
+    Dispose(Entry);
   finally
     LeaveCriticalSection(PMemLocks(FLocks)^.Lock);
   end;
@@ -1105,50 +1105,50 @@ end;
 
 function TArrayStore.Refresh(const Name, Owner: string; Seconds: Int64): Boolean;
 var
-  P: PPMemLock;
+  MemLock: PPMemLock;
 begin
   EnterCriticalSection(PMemLocks(FLocks)^.Lock);
-  P := FindLock(FLocks, Name);
-  Result := (P^ <> nil) and (P^^.Owner = Owner);
-  if Result then P^^.ExpiresMs := ExpiryOf(Seconds);
+  MemLock := FindLock(FLocks, Name);
+  Result := (MemLock^ <> nil) and (MemLock^^.Owner = Owner);
+  if Result then MemLock^^.ExpiresMs := ExpiryOf(Seconds);
   LeaveCriticalSection(PMemLocks(FLocks)^.Lock);
 end;
 
 function TArrayStore.LockOwner(const Name: string): string;
 var
-  P: PPMemLock;
+  MemLock: PPMemLock;
 begin
   Result := '';
   EnterCriticalSection(PMemLocks(FLocks)^.Lock);
-  P := FindLock(FLocks, Name);
-  if P^ <> nil then Result := P^^.Owner;
+  MemLock := FindLock(FLocks, Name);
+  if MemLock^ <> nil then Result := MemLock^^.Owner;
   LeaveCriticalSection(PMemLocks(FLocks)^.Lock);
 end;
 
 procedure TArrayStore.ForceRelease(const Name: string);
 var
-  O: string;
+  Text: string;
 begin
-  O := LockOwner(Name);
-  if O <> '' then Release(Name, O);
+  Text := LockOwner(Name);
+  if Text <> '' then Release(Name, Text);
 end;
 
 procedure TArrayStore.FlushLocks;
 var
   I: Integer;
-  N: PMemLock;
-  L: PMemLocks;
+  MemLock: PMemLock;
+  MemLocks: PMemLocks;
 begin
-  L := FLocks;
-  EnterCriticalSection(L^.Lock);
-  for I := 0 to High(L^.Heads) do
-    while L^.Heads[I] <> nil do
+  MemLocks := FLocks;
+  EnterCriticalSection(MemLocks^.Lock);
+  for I := 0 to High(MemLocks^.Heads) do
+    while MemLocks^.Heads[I] <> nil do
     begin
-      N := L^.Heads[I];
-      L^.Heads[I] := N^.Next;
-      Dispose(N);
+      MemLock := MemLocks^.Heads[I];
+      MemLocks^.Heads[I] := MemLock^.Next;
+      Dispose(MemLock);
     end;
-  LeaveCriticalSection(L^.Lock);
+  LeaveCriticalSection(MemLocks^.Lock);
 end;
 
 function TArrayStore.SupportsTags: Boolean;
@@ -1160,19 +1160,19 @@ end;
 function TArrayStore.TagKey(const Tags: TStringArray; const Key: string): string;
 var
   I: Integer;
-  V: TCacheValue;
+  Value: TCacheValue;
   Id: string;
 begin
   Result := '';
   for I := 0 to High(Tags) do
   begin
     Id := 'tag:' + Tags[I] + ':id';
-    if not Get(Id, V) then
+    if not Get(Id, Value) then
     begin
-      V := Str.Random(12);
-      if not Add(Id, V, 0) then Get(Id, V);
+      Value := Str.Random(12);
+      if not Add(Id, Value, 0) then Get(Id, Value);
     end;
-    Result := Result + V.Text + '|';
+    Result := Result + Value.Text + '|';
   end;
   Result := Result + Key;
 end;
@@ -1195,10 +1195,10 @@ end;
 { the file name is a hash: the key never becomes a path }
 function TFileStore.PathOf(const Key: string): string;
 var
-  H: string;
+  Header: string;
 begin
-  H := Sha1(Key);
-  Result := FDir + '/' + Copy(H, 1, 2) + '/' + Copy(H, 3, 2) + '/' + H;
+  Header := Sha1(Key);
+  Result := FDir + '/' + Copy(Header, 1, 2) + '/' + Copy(Header, 3, 2) + '/' + Header;
 end;
 
 { lock across threads and processes: each time the file is opened it gets its own flock }
@@ -1222,227 +1222,227 @@ begin
     end;
 end;
 
-procedure TFileStore.Unlock(H: THandle);
+procedure TFileStore.Unlock(Handle: THandle);
 begin
-  fpClose(H); { also releases the flock }
+  fpClose(Handle); { also releases the flock }
 end;
 
-function TFileStore.ReadFile(const Path: string; out ExpiresMs: Int64; out V: TCacheValue): Boolean;
+function TFileStore.ReadFile(const Path: string; out ExpiresMs: Int64; out Value: TCacheValue): Boolean;
 var
-  F: THandle;
-  S: string;
-  Size, N, Got: Int64;
+  Handle: THandle;
+  Text: string;
+  Size, Count, Got: Int64;
 begin
-  V := CacheNull;
+  Value := CacheNull;
   ExpiresMs := 0;
-  F := fpOpen(Path, O_RDONLY or O_CLOEXEC);
-  if F < 0 then Exit(False);
+  Handle := fpOpen(Path, O_RDONLY or O_CLOEXEC);
+  if Handle < 0 then Exit(False);
   try
-    Size := FileSeek(F, Int64(0), fsFromEnd);
+    Size := FileSeek(Handle, Int64(0), fsFromEnd);
     if Size < 13 then Exit(False);
-    FileSeek(F, Int64(0), fsFromBeginning);
-    SetLength(S, Size);
+    FileSeek(Handle, Int64(0), fsFromBeginning);
+    SetLength(Text, Size);
     Got := 0;
     while Got < Size do
     begin
-      N := fpRead(F, S[Got + 1], Size - Got);
-      if N <= 0 then Exit(False);
-      Inc(Got, N);
+      Count := fpRead(Handle, Text[Got + 1], Size - Got);
+      if Count <= 0 then Exit(False);
+      Inc(Got, Count);
     end;
   finally
-    fpClose(F);
+    fpClose(Handle);
   end;
   { 13 digits of expiry in ms, then the value }
-  if not TryStrToInt64(Copy(S, 1, 13), ExpiresMs) then Exit(False);
+  if not TryStrToInt64(Copy(Text, 1, 13), ExpiresMs) then Exit(False);
   if (ExpiresMs <> 0) and (ExpiresMs <= ClockMs) then Exit(False);
   try
-    V := DecodeCacheValue(Copy(S, 14, MaxInt));
+    Value := DecodeCacheValue(Copy(Text, 14, MaxInt));
   except
     on ECache do Exit(False);
   end;
   Result := True;
 end;
 
-procedure TFileStore.WriteFile(const Path: string; ExpiresMs: Int64; const V: TCacheValue);
+procedure TFileStore.WriteFile(const Path: string; ExpiresMs: Int64; const Value: TCacheValue);
 var
-  F: THandle;
-  S, Tmp, Dir: string;
-  N, Put_: Int64;
+  Handle: THandle;
+  Text, Tmp, Dir: string;
+  Count, Put_: Int64;
   Try_: Integer;
 begin
   if ExpiresMs > 9999999999999 then ExpiresMs := 0;
-  S := IntToStr(ExpiresMs);
-  S := StringOfChar('0', 13 - Length(S)) + S + EncodeCacheValue(V);
+  Text := IntToStr(ExpiresMs);
+  Text := StringOfChar('0', 13 - Length(Text)) + Text + EncodeCacheValue(Value);
   Dir := ExtractFileDir(Path);
   Tmp := Path + '.' + Str.Random(8);
   for Try_ := 1 to 3 do
   begin
-    F := fpOpen(Tmp, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC, &600);
-    if F >= 0 then Break;
+    Handle := fpOpen(Tmp, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC, &600);
+    if Handle >= 0 then Break;
     ForceDirectories(Dir); { another thread may have cleared the folder }
   end;
-  if F < 0 then raise ECache.Create('Could not write the cache in ' + FDir);
+  if Handle < 0 then raise ECache.Create('Could not write the cache in ' + FDir);
   Put_ := 0;
-  while Put_ < Length(S) do
+  while Put_ < Length(Text) do
   begin
-    N := fpWrite(F, S[Put_ + 1], Length(S) - Put_);
-    if N <= 0 then
+    Count := fpWrite(Handle, Text[Put_ + 1], Length(Text) - Put_);
+    if Count <= 0 then
     begin
       if fpGetErrno = ESysEINTR then Continue;
       Break;
     end;
-    Inc(Put_, N);
+    Inc(Put_, Count);
   end;
-  fpClose(F);
-  if (Put_ < Length(S)) or (fpRename(Tmp, Path) <> 0) then
+  fpClose(Handle);
+  if (Put_ < Length(Text)) or (fpRename(Tmp, Path) <> 0) then
   begin
     fpUnlink(Tmp);
     raise ECache.Create('Could not write the cache in ' + FDir);
   end;
 end;
 
-function TFileStore.Get(const Key: string; out V: TCacheValue): Boolean;
+function TFileStore.Get(const Key: string; out Value: TCacheValue): Boolean;
 var
-  E: Int64;
+  Finish: Int64;
 begin
-  Result := ReadFile(PathOf(Key), E, V);
+  Result := ReadFile(PathOf(Key), Finish, Value);
 end;
 
-procedure TFileStore.Put(const Key: string; const V: TCacheValue; Seconds: Int64);
+procedure TFileStore.Put(const Key: string; const Value: TCacheValue; Seconds: Int64);
 var
-  H: THandle;
+  Handle: THandle;
 begin
   { with the lock: an Increment in between must not be lost }
-  H := LockKey(Key);
+  Handle := LockKey(Key);
   try
-    WriteFile(PathOf(Key), ExpiryOf(Seconds), V);
+    WriteFile(PathOf(Key), ExpiryOf(Seconds), Value);
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
-function TFileStore.Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean;
+function TFileStore.Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean;
 var
-  H: THandle;
+  Handle: THandle;
   Old: TCacheValue;
-  E: Int64;
+  Finish: Int64;
 begin
-  H := LockKey(Key);
+  Handle := LockKey(Key);
   try
-    Result := not ReadFile(PathOf(Key), E, Old);
-    if Result then WriteFile(PathOf(Key), ExpiryOf(Seconds), V);
+    Result := not ReadFile(PathOf(Key), Finish, Old);
+    if Result then WriteFile(PathOf(Key), ExpiryOf(Seconds), Value);
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
 function TFileStore.Increment(const Key: string; Delta: Int64): Int64;
 var
-  H: THandle;
-  V: TCacheValue;
-  E: Int64;
+  Handle: THandle;
+  Value: TCacheValue;
+  Finish: Int64;
 begin
-  H := LockKey(Key);
+  Handle := LockKey(Key);
   try
     Result := Delta;
-    if ReadFile(PathOf(Key), E, V) then
+    if ReadFile(PathOf(Key), Finish, Value) then
     begin
-      if V.Kind <> ckInt then NotInt(Key);
-      Result := SafeAdd(V.Int, Delta, Key);
+      if Value.Kind <> ckInt then NotInt(Key);
+      Result := SafeAdd(Value.Int, Delta, Key);
     end
     else
-      E := 0;
-    WriteFile(PathOf(Key), E, Result);
+      Finish := 0;
+    WriteFile(PathOf(Key), Finish, Result);
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
-function TFileStore.Pull(const Key: string; out V: TCacheValue): Boolean;
+function TFileStore.Pull(const Key: string; out Value: TCacheValue): Boolean;
 var
-  H: THandle;
-  E: Int64;
+  Handle: THandle;
+  Finish: Int64;
 begin
-  H := LockKey(Key);
+  Handle := LockKey(Key);
   try
-    Result := ReadFile(PathOf(Key), E, V);
+    Result := ReadFile(PathOf(Key), Finish, Value);
     fpUnlink(PathOf(Key));
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
 function TFileStore.Forget(const Key: string): Boolean;
 var
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
-  Result := Pull(Key, V);
+  Result := Pull(Key, Value);
 end;
 
 function TFileStore.Touch(const Key: string; Seconds: Int64): Boolean;
 var
-  H: THandle;
-  V: TCacheValue;
-  E: Int64;
+  Handle: THandle;
+  Value: TCacheValue;
+  Finish: Int64;
 begin
-  H := LockKey(Key);
+  Handle := LockKey(Key);
   try
-    Result := ReadFile(PathOf(Key), E, V);
-    if Result then WriteFile(PathOf(Key), ExpiryOf(Seconds), V);
+    Result := ReadFile(PathOf(Key), Finish, Value);
+    if Result then WriteFile(PathOf(Key), ExpiryOf(Seconds), Value);
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
-function IsHex(const S: string): Boolean;
+function IsHex(const Text: string): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in S do
-    if not (C in ['0'..'9', 'a'..'f']) then Exit(False);
-  Result := S <> '';
+  for Character in Text do
+    if not (Character in ['0'..'9', 'a'..'f']) then Exit(False);
+  Result := Text <> '';
 end;
 
 { only enters folders and deletes files with names that this cache creates }
 procedure TFileStore.Walk(const Dir: string; OnlyExpired: Boolean; var Count: Int64);
 var
-  R: TSearchRec;
-  E: Int64;
-  V: TCacheValue;
-  H: THandle;
+  Entry: TSearchRec;
+  Finish: Int64;
+  Value: TCacheValue;
+  Handle: THandle;
 begin
-  if FindFirst(Dir + '/*', faAnyFile or faSymLink, R) = 0 then
+  if FindFirst(Dir + '/*', faAnyFile or faSymLink, Entry) = 0 then
   try
     repeat
-      if (R.Attr and faSymLink) <> 0 then Continue;
-      if (R.Attr and faDirectory) <> 0 then
+      if (Entry.Attr and faSymLink) <> 0 then Continue;
+      if (Entry.Attr and faDirectory) <> 0 then
       begin
-        if (Length(R.Name) = 2) and IsHex(R.Name) then Walk(Dir + '/' + R.Name, OnlyExpired, Count);
+        if (Length(Entry.Name) = 2) and IsHex(Entry.Name) then Walk(Dir + '/' + Entry.Name, OnlyExpired, Count);
         Continue;
       end;
-      if (Length(R.Name) < 40) or not IsHex(Copy(R.Name, 1, 40)) then Continue;
-      if OnlyExpired and (Length(R.Name) = 40) and ReadFile(Dir + '/' + R.Name, E, V) then Continue;
+      if (Length(Entry.Name) < 40) or not IsHex(Copy(Entry.Name, 1, 40)) then Continue;
+      if OnlyExpired and (Length(Entry.Name) = 40) and ReadFile(Dir + '/' + Entry.Name, Finish, Value) then Continue;
       { with the lock held nobody is writing this key: a temporary file here was left by a process that crashed,
         and the expired one may have been rewritten (or the lock reacquired) since the read above }
-      H := LockSlot(Copy(R.Name, 39, 2));
+      Handle := LockSlot(Copy(Entry.Name, 39, 2));
       try
-        if OnlyExpired and (Length(R.Name) = 40) and ReadFile(Dir + '/' + R.Name, E, V) then Continue;
-        if (fpUnlink(Dir + '/' + R.Name) = 0) and (Length(R.Name) = 40) then Inc(Count);
+        if OnlyExpired and (Length(Entry.Name) = 40) and ReadFile(Dir + '/' + Entry.Name, Finish, Value) then Continue;
+        if (fpUnlink(Dir + '/' + Entry.Name) = 0) and (Length(Entry.Name) = 40) then Inc(Count);
       finally
-        Unlock(H);
+        Unlock(Handle);
       end;
-    until FindNext(R) <> 0;
+    until FindNext(Entry) <> 0;
   finally
-    FindClose(R);
+    FindClose(Entry);
   end;
 end;
 
 procedure TFileStore.Flush;
 var
-  N: Int64;
+  Count: Int64;
 begin
-  N := 0;
-  Walk(FDir, False, N);
+  Count := 0;
+  Walk(FDir, False, Count);
 end;
 
 function TFileStore.Prune: Int64;
@@ -1453,46 +1453,46 @@ end;
 
 function TFileStore.Hit(const Key: string; Delta, Max, Seconds: Int64; out Total, ResetMs: Int64): Boolean;
 var
-  H: THandle;
-  V: TCacheValue;
-  E: Int64;
+  Handle: THandle;
+  Value: TCacheValue;
+  Finish: Int64;
 begin
-  H := LockKey(Key);
+  Handle := LockKey(Key);
   try
-    if not ReadFile(PathOf(Key), E, V) then
+    if not ReadFile(PathOf(Key), Finish, Value) then
     begin
       Total := 0;
       ResetMs := 0;
       if Delta < 0 then Exit(True);
-      V := 0;
-      E := ExpiryOf(Seconds);
+      Value := 0;
+      Finish := ExpiryOf(Seconds);
     end
-    else if V.Kind <> ckInt then NotInt(Key);
-    Result := (Max <= 0) or (V.Int + Delta <= Max);
+    else if Value.Kind <> ckInt then NotInt(Key);
+    Result := (Max <= 0) or (Value.Int + Delta <= Max);
     if Result then
     begin
-      V.Int := SafeAdd(V.Int, Delta, Key);
-      WriteFile(PathOf(Key), E, V);
+      Value.Int := SafeAdd(Value.Int, Delta, Key);
+      WriteFile(PathOf(Key), Finish, Value);
     end;
-    Total := V.Int;
-    if E = 0 then ResetMs := 0 else ResetMs := E - ClockMs;
+    Total := Value.Int;
+    if Finish = 0 then ResetMs := 0 else ResetMs := Finish - ClockMs;
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
 procedure TFileStore.Peek(const Key: string; out Total, ResetMs: Int64);
 var
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
   Total := 0;
   ResetMs := 0;
-  if not ReadFile(PathOf(Key), ResetMs, V) then
+  if not ReadFile(PathOf(Key), ResetMs, Value) then
   begin
     ResetMs := 0;
     Exit;
   end;
-  Total := V.AsInt;
+  Total := Value.AsInt;
   if ResetMs <> 0 then Dec(ResetMs, ClockMs);
 end;
 
@@ -1508,39 +1508,39 @@ end;
 
 function TFileStore.LockOwner(const Name: string): string;
 var
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
-  Get(LockFile(Name), V);
-  Result := V.Text;
+  Get(LockFile(Name), Value);
+  Result := Value.Text;
 end;
 
 function TFileStore.Release(const Name, Owner: string): Boolean;
 var
-  H: THandle;
-  K: string;
+  Handle: THandle;
+  Key: string;
 begin
-  K := LockFile(Name);
-  H := LockKey(K);
+  Key := LockFile(Name);
+  Handle := LockKey(Key);
   try
     Result := LockOwner(Name) = Owner;
-    if Result then fpUnlink(PathOf(K));
+    if Result then fpUnlink(PathOf(Key));
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
 function TFileStore.Refresh(const Name, Owner: string; Seconds: Int64): Boolean;
 var
-  H: THandle;
-  K: string;
+  Handle: THandle;
+  Key: string;
 begin
-  K := LockFile(Name);
-  H := LockKey(K);
+  Key := LockFile(Name);
+  Handle := LockKey(Key);
   try
     Result := LockOwner(Name) = Owner;
-    if Result then WriteFile(PathOf(K), ExpiryOf(Seconds), Owner);
+    if Result then WriteFile(PathOf(Key), ExpiryOf(Seconds), Owner);
   finally
-    Unlock(H);
+    Unlock(Handle);
   end;
 end;
 
@@ -1562,22 +1562,22 @@ begin
   FPrefix := Prefix;
 end;
 
-function TRedisStore.Get(const Key: string; out V: TCacheValue): Boolean;
+function TRedisStore.Get(const Key: string; out Value: TCacheValue): Boolean;
 var
-  S: string;
+  Text: string;
 begin
-  Result := FRedis.TryGet(FPrefix + Key, S);
-  if Result then V := DecodeCacheValue(S) else V := CacheNull;
+  Result := FRedis.TryGet(FPrefix + Key, Text);
+  if Result then Value := DecodeCacheValue(Text) else Value := CacheNull;
 end;
 
-procedure TRedisStore.Put(const Key: string; const V: TCacheValue; Seconds: Int64);
+procedure TRedisStore.Put(const Key: string; const Value: TCacheValue; Seconds: Int64);
 begin
-  FRedis.Put(FPrefix + Key, EncodeCacheValue(V), Seconds);
+  FRedis.Put(FPrefix + Key, EncodeCacheValue(Value), Seconds);
 end;
 
-function TRedisStore.Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean;
+function TRedisStore.Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean;
 begin
-  Result := FRedis.SetNx(FPrefix + Key, EncodeCacheValue(V), Seconds);
+  Result := FRedis.SetNx(FPrefix + Key, EncodeCacheValue(Value), Seconds);
 end;
 
 function TRedisStore.Increment(const Key: string; Delta: Int64): Int64;
@@ -1585,12 +1585,12 @@ begin
   Result := FRedis.Incr(FPrefix + Key, Delta);
 end;
 
-function TRedisStore.Pull(const Key: string; out V: TCacheValue): Boolean;
+function TRedisStore.Pull(const Key: string; out Value: TCacheValue): Boolean;
 var
-  S: string;
+  Text: string;
 begin
-  Result := FRedis.GetDel(FPrefix + Key, S);
-  if Result then V := DecodeCacheValue(S) else V := CacheNull;
+  Result := FRedis.GetDel(FPrefix + Key, Text);
+  if Result then Value := DecodeCacheValue(Text) else Value := CacheNull;
 end;
 
 function TRedisStore.Forget(const Key: string): Boolean;
@@ -1605,30 +1605,30 @@ begin
   if Result then FRedis.Persist(FPrefix + Key);
 end;
 
-function GlobText(const S: string): string;
+function GlobText(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
+  for Character in Text do
   begin
-    if C in ['*', '?', '[', ']', '\', '^', '-'] then Result := Result + '\';
-    Result := Result + C;
+    if Character in ['*', '?', '[', ']', '\', '^', '-'] then Result := Result + '\';
+    Result := Result + Character;
   end;
 end;
 
 procedure TRedisStore.DeleteMatching(const Pattern: string);
 var
-  K, Part: TStringArray;
-  I: Integer;
+  Keys, Part: TStringArray;
+  Index: Integer;
 begin
-  K := FRedis.Keys(GlobText(FPrefix) + Pattern);
-  I := 0;
-  while I < Length(K) do
+  Keys := FRedis.Keys(GlobText(FPrefix) + Pattern);
+  Index := 0;
+  while Index < Length(Keys) do
   begin
-    Part := Copy(K, I, 1000);
+    Part := Copy(Keys, Index, 1000);
     FRedis.Del(Part);
-    Inc(I, 1000);
+    Inc(Index, 1000);
   end;
 end;
 
@@ -1649,22 +1649,22 @@ const
     'if ok == 1 and t < 0 then redis.call(''PEXPIRE'', KEYS[1], ARGV[3]) t = tonumber(ARGV[3]) end ' +
     'return {ok, v, t}';
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 begin
-  R := FRedis.Eval(Script, [FPrefix + Key], [IntToStr(Delta), IntToStr(Max), IntToStr(Seconds * 1000)]);
-  Result := R.Items[0].Int = 1;
-  Total := R.Items[1].Int;
-  ResetMs := R.Items[2].Int;
+  Reply := FRedis.Eval(Script, [FPrefix + Key], [IntToStr(Delta), IntToStr(Max), IntToStr(Seconds * 1000)]);
+  Result := Reply.Items[0].Int = 1;
+  Total := Reply.Items[1].Int;
+  ResetMs := Reply.Items[2].Int;
   if ResetMs < 0 then ResetMs := Seconds * 1000;
 end;
 
 procedure TRedisStore.Peek(const Key: string; out Total, ResetMs: Int64);
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 begin
-  R := FRedis.Eval('return {redis.call(''GET'', KEYS[1]) or ''0'', redis.call(''PTTL'', KEYS[1])}', [FPrefix + Key], []);
-  Total := R.Items[0].AsInt;
-  ResetMs := R.Items[1].Int;
+  Reply := FRedis.Eval('return {redis.call(''GET'', KEYS[1]) or ''0'', redis.call(''PTTL'', KEYS[1])}', [FPrefix + Key], []);
+  Total := Reply.Items[0].AsInt;
+  ResetMs := Reply.Items[1].Int;
   if ResetMs < 0 then ResetMs := 0;
 end;
 
@@ -1709,11 +1709,11 @@ end;
 function TRedisStore.TagKey(const Tags: TStringArray; const Key: string): string;
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
-  S := '';
-  for I := 0 to High(Tags) do S := S + Tags[I] + '|';
-  Result := Sha1(S) + ':' + Key;
+  Text := '';
+  for I := 0 to High(Tags) do Text := Text + Tags[I] + '|';
+  Result := Sha1(Text) + ':' + Key;
 end;
 
 { each tag keeps the list of its keys, ordered by expiry }
@@ -1732,35 +1732,35 @@ end;
 procedure TRedisStore.TagFlush(const Tags: TStringArray);
 var
   I, J: Integer;
-  K: TStringArray;
+  Items: TStringArray;
   Tag: string;
 begin
   for I := 0 to High(Tags) do
   begin
     Tag := FPrefix + 'tag:' + Tags[I];
     repeat
-      K := FRedis.ZRange(Tag, 0, 999);
-      if K = nil then Break;
-      FRedis.ZRem(Tag, K);
-      for J := 0 to High(K) do K[J] := FPrefix + K[J];
-      FRedis.Del(K);
+      Items := FRedis.ZRange(Tag, 0, 999);
+      if Items = nil then Break;
+      FRedis.ZRem(Tag, Items);
+      for J := 0 to High(Items) do Items[J] := FPrefix + Items[J];
+      FRedis.Del(Items);
     until False;
   end;
 end;
 
 { ---------- TNullStore ---------- }
 
-function TNullStore.Get(const Key: string; out V: TCacheValue): Boolean;
+function TNullStore.Get(const Key: string; out Value: TCacheValue): Boolean;
 begin
-  V := CacheNull;
+  Value := CacheNull;
   Result := False;
 end;
 
-procedure TNullStore.Put(const Key: string; const V: TCacheValue; Seconds: Int64);
+procedure TNullStore.Put(const Key: string; const Value: TCacheValue; Seconds: Int64);
 begin
 end;
 
-function TNullStore.Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean;
+function TNullStore.Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean;
 begin
   Result := True;
 end;
@@ -1770,9 +1770,9 @@ begin
   Result := Delta;
 end;
 
-function TNullStore.Pull(const Key: string; out V: TCacheValue): Boolean;
+function TNullStore.Pull(const Key: string; out Value: TCacheValue): Boolean;
 begin
-  Result := Get(Key, V);
+  Result := Get(Key, Value);
 end;
 
 function TNullStore.Forget(const Key: string): Boolean;
@@ -1966,9 +1966,9 @@ begin
   end;
 end;
 
-procedure FreeFlight(F: PFlight);
+procedure FreeFlight(Flight: PFlight);
 begin
-  Dispose(F);
+  Dispose(Flight);
 end;
 
 { ---------- background refresh (Flexible) ---------- }
@@ -2000,28 +2000,28 @@ var
 const
   CreatedSuffix = ':flexible:created';
 
-procedure StoreFlexible(Repo: TCacheRepository; const Key: string; const V: TCacheValue; Stale: Int64);
+procedure StoreFlexible(Repo: TCacheRepository; const Key: string; const Value: TCacheValue; Stale: Int64);
 begin
-  if V.IsNull then Exit;
-  Repo.Put(Key, V, Stale);
+  if Value.IsNull then Exit;
+  Repo.Put(Key, Value, Stale);
   Repo.Put(Key + CreatedSuffix, ClockMs div 1000, Stale);
 end;
 
 procedure TRefresher.Execute;
 var
-  T: PRefreshTask;
+  RefreshTask: PRefreshTask;
 begin
   while True do
   begin
     EnterCriticalSection(TaskLock);
-    T := TaskFirst;
-    if T <> nil then
+    RefreshTask := TaskFirst;
+    if RefreshTask <> nil then
     begin
-      TaskFirst := T^.Next;
+      TaskFirst := RefreshTask^.Next;
       if TaskFirst = nil then TaskLast := nil;
     end;
     LeaveCriticalSection(TaskLock);
-    if T = nil then
+    if RefreshTask = nil then
     begin
       if Closing then Break;
       RTLEventWaitFor(TaskEvent, 1000);
@@ -2031,7 +2031,7 @@ begin
       try
         BeginScope;
         try
-          StoreFlexible(T^.Repo, T^.Key, CallFunc(T^.Kind, T^.Code, T^.Arg), T^.Stale);
+          StoreFlexible(RefreshTask^.Repo, RefreshTask^.Key, CallFunc(RefreshTask^.Kind, RefreshTask^.Code, RefreshTask^.Arg), RefreshTask^.Stale);
         finally
           EndScope;
         end;
@@ -2040,21 +2040,21 @@ begin
         on Exception do ;
       end;
     try
-      T^.Repo.FStore.Release(T^.Key + ':flexible', T^.Owner);
+      RefreshTask^.Repo.FStore.Release(RefreshTask^.Key + ':flexible', RefreshTask^.Owner);
     except
       on Exception do ;
     end;
-    Dispose(T);
+    Dispose(RefreshTask);
   end;
   ReleaseThreadScope;
 end;
 
-procedure Enqueue(T: PRefreshTask);
+procedure Enqueue(RefreshTask: PRefreshTask);
 begin
   EnterCriticalSection(TaskLock);
-  T^.Next := nil;
-  if TaskLast = nil then TaskFirst := T else TaskLast^.Next := T;
-  TaskLast := T;
+  RefreshTask^.Next := nil;
+  if TaskLast = nil then TaskFirst := RefreshTask else TaskLast^.Next := RefreshTask;
+  TaskLast := RefreshTask;
   if Refresher = nil then
   begin
     Refresher := TRefresher.Create(True);
@@ -2088,9 +2088,9 @@ begin
   if FTags <> nil then FStore.TagTrack(FTags, FullKey, Seconds);
 end;
 
-function TCacheRepository.TryGet(const Key: string; out V: TCacheValue): Boolean;
+function TCacheRepository.TryGet(const Key: string; out Value: TCacheValue): Boolean;
 begin
-  if FTags = nil then Result := FStore.Get(Key, V) else Result := FStore.Get(Full(Key), V);
+  if FTags = nil then Result := FStore.Get(Key, Value) else Result := FStore.Get(Full(Key), Value);
 end;
 
 function TCacheRepository.Get(const Key: string): TCacheValue;
@@ -2115,11 +2115,11 @@ end;
 
 procedure TCacheRepository.Forever(const Key: string; const Value: TCacheValue);
 var
-  K: string;
+  Entry: string;
 begin
-  K := Full(Key);
-  FStore.Put(K, Value, 0);
-  Track(K, 0);
+  Entry := Full(Key);
+  FStore.Put(Entry, Value, 0);
+  Track(Entry, 0);
 end;
 
 procedure TCacheRepository.Put(const Key: string; const Value: TCacheValue);
@@ -2129,26 +2129,26 @@ end;
 
 procedure TCacheRepository.Put(const Key: string; const Value: TCacheValue; Seconds: Int64);
 var
-  K: string;
+  Entry: string;
 begin
   if Seconds <= 0 then
   begin
     Forget(Key);
     Exit;
   end;
-  K := Full(Key);
-  FStore.Put(K, Value, Seconds);
-  Track(K, Seconds);
+  Entry := Full(Key);
+  FStore.Put(Entry, Value, Seconds);
+  Track(Entry, Seconds);
 end;
 
 function TCacheRepository.Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean;
 var
-  K: string;
+  Entry: string;
 begin
   if Seconds < 0 then Exit(False);
-  K := Full(Key);
-  Result := FStore.Add(K, Value, Seconds);
-  if Result then Track(K, Seconds);
+  Entry := Full(Key);
+  Result := FStore.Add(Entry, Value, Seconds);
+  if Result then Track(Entry, Seconds);
 end;
 
 function TCacheRepository.Pull(const Key: string): TCacheValue;
@@ -2173,11 +2173,11 @@ end;
 
 function TCacheRepository.Increment(const Key: string; By: Int64): Int64;
 var
-  K: string;
+  Entry: string;
 begin
-  K := Full(Key);
-  Result := FStore.Increment(K, By);
-  if (FTags <> nil) and (Result = By) then Track(K, 0);
+  Entry := Full(Key);
+  Result := FStore.Increment(Entry, By);
+  if (FTags <> nil) and (Result = By) then Track(Entry, 0);
 end;
 
 function TCacheRepository.Decrement(const Key: string; By: Int64): Int64;
@@ -2187,16 +2187,16 @@ end;
 
 function TCacheRepository.Touch(const Key: string; Seconds: Int64): Boolean;
 var
-  K: string;
+  Entry: string;
 begin
   if Seconds <= 0 then
   begin
     Forget(Key);
     Exit(False);
   end;
-  K := Full(Key);
-  Result := FStore.Touch(K, Seconds);
-  if Result then Track(K, Seconds);
+  Entry := Full(Key);
+  Result := FStore.Touch(Entry, Seconds);
+  if Result then Track(Entry, Seconds);
 end;
 
 function TCacheRepository.Many(const Keys: array of string): TCacheValues;
@@ -2210,106 +2210,106 @@ end;
 
 procedure TCacheRepository.PutMany(const Pairs: array of TCacheValue; Seconds: Int64);
 var
-  I: Integer;
+  Index: Integer;
 begin
   if Odd(Length(Pairs)) then raise ECache.Create('PutMany: provide key and value pairs');
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    if Seconds = 0 then Forever(Pairs[I].AsString, Pairs[I + 1])
-    else Put(Pairs[I].AsString, Pairs[I + 1], Seconds);
-    Inc(I, 2);
+    if Seconds = 0 then Forever(Pairs[Index].AsString, Pairs[Index + 1])
+    else Put(Pairs[Index].AsString, Pairs[Index + 1], Seconds);
+    Inc(Index, 2);
   end;
 end;
 
 function TCacheRepository.Compute(const Key: string; Kind: Byte; const Code: TMethod; const Arg: TCacheValue;
   Seconds: Int64; Forever: Boolean; Probe: Boolean): TCacheValue;
 var
-  F: PFlight;
-  P: ^PFlight;
-  K: string;
+  Flight: PFlight;
+  Proc: ^PFlight;
+  Entry: string;
   Limit: QWord;
   Leader: Boolean;
 begin
   if Probe and TryGet(Key, Result) and (Result.Kind <> ckNull) then Exit;
-  K := Full(Key);
+  Entry := Full(Key);
   Limit := GetTickCount64 + FlightWaitMs;
   Leader := False;
-  F := nil;
+  Flight := nil;
   repeat
     EnterCriticalSection(FlightLock);
-    F := Flights;
-    while (F <> nil) and not ((F^.Repo = FStore) and (F^.Key = K)) do F := F^.Next;
-    if F = nil then
+    Flight := Flights;
+    while (Flight <> nil) and not ((Flight^.Repo = FStore) and (Flight^.Key = Entry)) do Flight := Flight^.Next;
+    if Flight = nil then
     begin
-      New(F);
-      F^ := Default(TFlight);
-      F^.Repo := FStore;
-      F^.Key := K;
-      F^.Thread := GetCurrentThreadId;
-      F^.Next := Flights;
-      Flights := F;
+      New(Flight);
+      Flight^ := Default(TFlight);
+      Flight^.Repo := FStore;
+      Flight^.Key := Entry;
+      Flight^.Thread := GetCurrentThreadId;
+      Flight^.Next := Flights;
+      Flights := Flight;
       Leader := True;
     end
-    else if F^.Thread = GetCurrentThreadId then F := nil { Remember inside its own computation }
-    else Inc(F^.Waiters);
+    else if Flight^.Thread = GetCurrentThreadId then Flight := nil { Remember inside its own computation }
+    else Inc(Flight^.Waiters);
     LeaveCriticalSection(FlightLock);
-    if (F = nil) or Leader then Break;
+    if (Flight = nil) or Leader then Break;
 
     { another thread is computing it }
     repeat
       EnterCriticalSection(FlightLock);
-      if F^.Done or (GetTickCount64 >= Limit) then Break; { leaves with the lock held }
+      if Flight^.Done or (GetTickCount64 >= Limit) then Break; { leaves with the lock held }
       LeaveCriticalSection(FlightLock);
       RTLEventWaitFor(FlightDone, 5);
     until False;
-    Leader := not F^.Done; { waited too long: computes it on its own }
-    if not Leader and not F^.Failed then Result := F^.Value;
-    Leader := Leader or F^.Failed;
-    Dec(F^.Waiters);
-    if F^.Done and (F^.Waiters = 0) then FreeFlight(F);
+    Leader := not Flight^.Done; { waited too long: computes it on its own }
+    if not Leader and not Flight^.Failed then Result := Flight^.Value;
+    Leader := Leader or Flight^.Failed;
+    Dec(Flight^.Waiters);
+    if Flight^.Done and (Flight^.Waiters = 0) then FreeFlight(Flight);
     LeaveCriticalSection(FlightLock);
-    F := nil;
+    Flight := nil;
     if not Leader then Exit;
     Leader := False;
     { the thread that was computing failed: tries to take its place }
     if GetTickCount64 >= Limit then Break;
   until False;
 
-  if F <> nil then
+  if Flight <> nil then
   begin
     { it may have become ready between the read and getting here }
-    F^.Failed := True;
+    Flight^.Failed := True;
   end;
   try
-    if Probe and (F <> nil) and TryGet(Key, Result) and (Result.Kind <> ckNull) then
-      F^.Failed := False
+    if Probe and (Flight <> nil) and TryGet(Key, Result) and (Result.Kind <> ckNull) then
+      Flight^.Failed := False
     else
     begin
       Result := CallFunc(Kind, Code, Arg);
       if Result.Kind <> ckNull then
         if Forever then Self.Forever(Key, Result) else Put(Key, Result, Seconds);
-      if F <> nil then F^.Failed := False;
+      if Flight <> nil then Flight^.Failed := False;
     end;
   finally
-    if F <> nil then
+    if Flight <> nil then
     begin
       EnterCriticalSection(FlightLock);
-      P := @Flights;
-      while P^ <> F do P := @P^^.Next;
-      P^ := F^.Next;
-      if not F^.Failed then F^.Value := Result;
-      F^.Done := True;
-      if F^.Waiters = 0 then FreeFlight(F);
+      Proc := @Flights;
+      while Proc^ <> Flight do Proc := @Proc^^.Next;
+      Proc^ := Flight^.Next;
+      if not Flight^.Failed then Flight^.Value := Result;
+      Flight^.Done := True;
+      if Flight^.Waiters = 0 then FreeFlight(Flight);
       LeaveCriticalSection(FlightLock);
       RTLEventSetEvent(FlightDone);
     end;
   end;
 end;
 
-function PlainCode(P: Pointer): TMethod;
+function PlainCode(Code: Pointer): TMethod;
 begin
-  Result.Code := P;
+  Result.Code := Code;
   Result.Data := nil;
 end;
 
@@ -2358,7 +2358,7 @@ function TCacheRepository.DoFlexible(const Key: string; Fresh, Stale: Int64; Kin
 var
   Created: TCacheValue;
   Owner: string;
-  T: PRefreshTask;
+  RefreshTask: PRefreshTask;
 begin
   if (Fresh < 0) or (Stale <= Fresh) then raise ECache.Create('Flexible: Stale must be greater than Fresh');
   if FTags <> nil then raise ECache.Create('Flexible does not work with Tags');
@@ -2374,16 +2374,16 @@ begin
   if not FStore.Acquire(Key + ':flexible', Owner, 60) then Exit;
   if Kind in [fkFunc, fkArgFunc] then
   begin
-    New(T);
-    T^ := Default(TRefreshTask);
-    T^.Repo := Self;
-    T^.Key := Key;
-    T^.Owner := Owner;
-    T^.Stale := Stale;
-    T^.Kind := Kind;
-    T^.Code := Code;
-    T^.Arg := Arg;
-    Enqueue(T);
+    New(RefreshTask);
+    RefreshTask^ := Default(TRefreshTask);
+    RefreshTask^.Repo := Self;
+    RefreshTask^.Key := Key;
+    RefreshTask^.Owner := Owner;
+    RefreshTask^.Stale := Stale;
+    RefreshTask^.Kind := Kind;
+    RefreshTask^.Code := Code;
+    RefreshTask^.Arg := Arg;
+    Enqueue(RefreshTask);
     Exit;
   end;
   try
@@ -2510,7 +2510,7 @@ end;
 procedure Shutdown;
 var
   I: Integer;
-  T: PRefreshTask;
+  RefreshTask: PRefreshTask;
 begin
   Closing := True;
   if Refresher <> nil then
@@ -2521,9 +2521,9 @@ begin
   end;
   while TaskFirst <> nil do
   begin
-    T := TaskFirst;
-    TaskFirst := T^.Next;
-    Dispose(T);
+    RefreshTask := TaskFirst;
+    TaskFirst := RefreshTask^.Next;
+    Dispose(RefreshTask);
   end;
   for I := 0 to High(Repos) do Repos[I].Free;
   Repos := nil;

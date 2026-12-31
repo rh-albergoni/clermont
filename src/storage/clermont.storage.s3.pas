@@ -17,22 +17,22 @@ type
   private
     FBase, FHost, FPathPrefix: string;
     function Keys: TAwsKeys;
-    function KeyOf(const P: string): string;
+    function KeyOf(const Piece: string): string;
     function PathOfKey(const Key: string): string;
     { Extra: headers in pairs, lowercase names }
-    function Call(const Method, Key, Query, Body: string; const Extra: array of string; out A: TRawResponse): Boolean;
-    procedure Need(const Method, Key, Query, Body: string; const Extra: array of string; out A: TRawResponse);
+    function Call(const Method, Key, Query, Body: string; const Extra: array of string; out Response: TRawResponse): Boolean;
+    procedure Need(const Method, Key, Query, Body: string; const Extra: array of string; out Response: TRawResponse);
   protected
-    procedure DoPut(const P, Content, Mime, Visibility: string); override;
-    function DoGet(const P: string; out Content: string): Boolean; override;
-    function DoExists(const P: string): Boolean; override;
-    procedure DoDelete(const P: string); override;
-    procedure DoCopy(const A, B: string); override;
-    procedure DoStat(const P: string; out Bytes, Modified: Int64); override;
-    procedure DoList(const P: string; Deep, Dirs: Boolean; L: TStringList); override;
-    procedure DoMakeDir(const P: string); override;
-    procedure DoDeleteDir(const P: string); override;
-    procedure DoSetVisibility(const P, Visibility: string); override;
+    procedure DoPut(const Piece, Content, Mime, Visibility: string); override;
+    function DoGet(const Piece: string; out Content: string): Boolean; override;
+    function DoExists(const Piece: string): Boolean; override;
+    procedure DoDelete(const Piece: string); override;
+    procedure DoCopy(const Source, Target: string); override;
+    procedure DoStat(const Piece: string; out Bytes, Modified: Int64); override;
+    procedure DoList(const Piece: string; Deep, Dirs: Boolean; Lines: TStringList); override;
+    procedure DoMakeDir(const Piece: string); override;
+    procedure DoDeleteDir(const Piece: string); override;
+    procedure DoSetVisibility(const Piece, Visibility: string); override;
   public
     constructor Create(const AName: string; const Settings: TDiskConfig); override;
     function MimeType(const FileName: string): string; override;
@@ -47,10 +47,10 @@ type
 { Pure v4 signature (tested against the AWS examples).
   CanonicalUri already encoded; Query already encoded and sorted; Headers in pairs, lowercase names in alphabetical order;
   AmzDate = 20130524T000000Z. Returns the Authorization value }
-function AwsAuthorization(const K: TAwsKeys; const Method, CanonicalUri, Query: string; const Headers: array of string;
+function AwsAuthorization(const Keys: TAwsKeys; const Method, CanonicalUri, Query: string; const Headers: array of string;
   const PayloadHash, AmzDate: string): string;
 { full query, with X-Amz-Signature, for a signed address. Query = extra parameters (response-content-type...) }
-function AwsPresign(const K: TAwsKeys; const Method, CanonicalUri, Host: string; const Query: TStringArray;
+function AwsPresign(const Keys: TAwsKeys; const Method, CanonicalUri, Host: string; const Query: TStringArray;
   Seconds: Int64; const AmzDate: string): string;
 
 implementation
@@ -58,140 +58,140 @@ implementation
 uses
   Clermont.Encryption;
 
-function Hex(const S: string): string;
+function Hex(const Text: string): string;
 const
-  H: array[0..15] of Char = '0123456789abcdef';
+  Buffer: array[0..15] of Char = '0123456789abcdef';
 var
   I: Integer;
 begin
   Result := '';
-  SetLength(Result, Length(S) * 2);
-  for I := 1 to Length(S) do
+  SetLength(Result, Length(Text) * 2);
+  for I := 1 to Length(Text) do
   begin
-    Result[I * 2 - 1] := H[Ord(S[I]) shr 4];
-    Result[I * 2] := H[Ord(S[I]) and 15];
+    Result[I * 2 - 1] := Buffer[Ord(Text[I]) shr 4];
+    Result[I * 2] := Buffer[Ord(Text[I]) and 15];
   end;
 end;
 
-function Sign(const K: TAwsKeys; const Canonical, AmzDate: string): string;
+function Sign(const Keys: TAwsKeys; const Canonical, AmzDate: string): string;
 var
-  Day, S: string;
+  Day, Text: string;
 begin
   Day := Copy(AmzDate, 1, 8);
-  S := HashHmacBytes(Day, 'AWS4' + K.Secret);
-  S := HashHmacBytes(K.Region, S);
-  S := HashHmacBytes(K.Service, S);
-  S := HashHmacBytes('aws4_request', S);
-  Result := Hex(HashHmacBytes('AWS4-HMAC-SHA256'#10 + AmzDate + #10 + Day + '/' + K.Region + '/' + K.Service + '/aws4_request'#10 +
-    Sha256Hex(Canonical), S));
+  Text := HashHmacBytes(Day, 'AWS4' + Keys.Secret);
+  Text := HashHmacBytes(Keys.Region, Text);
+  Text := HashHmacBytes(Keys.Service, Text);
+  Text := HashHmacBytes('aws4_request', Text);
+  Result := Hex(HashHmacBytes('AWS4-HMAC-SHA256'#10 + AmzDate + #10 + Day + '/' + Keys.Region + '/' + Keys.Service + '/aws4_request'#10 +
+    Sha256Hex(Canonical), Text));
 end;
 
-function AwsAuthorization(const K: TAwsKeys; const Method, CanonicalUri, Query: string; const Headers: array of string;
+function AwsAuthorization(const Keys: TAwsKeys; const Method, CanonicalUri, Query: string; const Headers: array of string;
   const PayloadHash, AmzDate: string): string;
 var
   Lines, Names: string;
-  I: Integer;
+  Index: Integer;
 begin
   Lines := '';
   Names := '';
-  I := 0;
-  while I < High(Headers) do
+  Index := 0;
+  while Index < High(Headers) do
   begin
-    Lines := Lines + Headers[I] + ':' + Str.Squish(Headers[I + 1]) + #10;
+    Lines := Lines + Headers[Index] + ':' + Str.Squish(Headers[Index + 1]) + #10;
     if Names <> '' then Names := Names + ';';
-    Names := Names + Headers[I];
-    Inc(I, 2);
+    Names := Names + Headers[Index];
+    Inc(Index, 2);
   end;
-  Result := 'AWS4-HMAC-SHA256 Credential=' + K.Key + '/' + Copy(AmzDate, 1, 8) + '/' + K.Region + '/' + K.Service +
+  Result := 'AWS4-HMAC-SHA256 Credential=' + Keys.Key + '/' + Copy(AmzDate, 1, 8) + '/' + Keys.Region + '/' + Keys.Service +
     '/aws4_request,SignedHeaders=' + Names + ',Signature=' +
-    Sign(K, Method + #10 + CanonicalUri + #10 + Query + #10 + Lines + #10 + Names + #10 + PayloadHash, AmzDate);
+    Sign(Keys, Method + #10 + CanonicalUri + #10 + Query + #10 + Lines + #10 + Names + #10 + PayloadHash, AmzDate);
 end;
 
 function SortedQuery(const Pairs: TStringArray): string;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
   Result := '';
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.CaseSensitive := True;
-    L.UseLocale := False;
+    Lines.CaseSensitive := True;
+    Lines.UseLocale := False;
     I := 0;
     while I < High(Pairs) do
     begin
       { #1 in place of = to sort by name and only then by value }
-      L.Add(UrlEncode(Pairs[I]) + #1 + UrlEncode(Pairs[I + 1]));
+      Lines.Add(UrlEncode(Pairs[I]) + #1 + UrlEncode(Pairs[I + 1]));
       Inc(I, 2);
     end;
-    L.Sort;
-    for I := 0 to L.Count - 1 do
+    Lines.Sort;
+    for I := 0 to Lines.Count - 1 do
     begin
       if I > 0 then Result := Result + '&';
-      Result := Result + StringReplace(L[I], #1, '=', []);
+      Result := Result + StringReplace(Lines[I], #1, '=', []);
     end;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
-procedure Push(var A: TStringArray; const Name, Value: string);
+procedure Push(var Items: TStringArray; const Name, Value: string);
 begin
-  SetLength(A, Length(A) + 2);
-  A[High(A) - 1] := Name;
-  A[High(A)] := Value;
+  SetLength(Items, Length(Items) + 2);
+  Items[High(Items) - 1] := Name;
+  Items[High(Items)] := Value;
 end;
 
-function AwsPresign(const K: TAwsKeys; const Method, CanonicalUri, Host: string; const Query: TStringArray;
+function AwsPresign(const Keys: TAwsKeys; const Method, CanonicalUri, Host: string; const Query: TStringArray;
   Seconds: Int64; const AmzDate: string): string;
 var
-  Q: TStringArray;
+  Items: TStringArray;
 begin
   if (Seconds < 1) or (Seconds > 604800) then raise EStorage.Create('A signed address is valid from 1 second to 7 days');
-  Q := Copy(Query);
-  Push(Q, 'X-Amz-Algorithm', 'AWS4-HMAC-SHA256');
-  Push(Q, 'X-Amz-Credential', K.Key + '/' + Copy(AmzDate, 1, 8) + '/' + K.Region + '/' + K.Service + '/aws4_request');
-  Push(Q, 'X-Amz-Date', AmzDate);
-  Push(Q, 'X-Amz-Expires', IntToStr(Seconds));
-  if K.Token <> '' then Push(Q, 'X-Amz-Security-Token', K.Token);
-  Push(Q, 'X-Amz-SignedHeaders', 'host');
-  Result := SortedQuery(Q);
+  Items := Copy(Query);
+  Push(Items, 'X-Amz-Algorithm', 'AWS4-HMAC-SHA256');
+  Push(Items, 'X-Amz-Credential', Keys.Key + '/' + Copy(AmzDate, 1, 8) + '/' + Keys.Region + '/' + Keys.Service + '/aws4_request');
+  Push(Items, 'X-Amz-Date', AmzDate);
+  Push(Items, 'X-Amz-Expires', IntToStr(Seconds));
+  if Keys.Token <> '' then Push(Items, 'X-Amz-Security-Token', Keys.Token);
+  Push(Items, 'X-Amz-SignedHeaders', 'host');
+  Result := SortedQuery(Items);
   Result := Result + '&X-Amz-Signature=' +
-    Sign(K, Method + #10 + CanonicalUri + #10 + Result + #10'host:' + Host + #10#10'host'#10'UNSIGNED-PAYLOAD', AmzDate);
+    Sign(Keys, Method + #10 + CanonicalUri + #10 + Result + #10'host:' + Host + #10#10'host'#10'UNSIGNED-PAYLOAD', AmzDate);
 end;
 
-function HttpDate(const S: string; out D: Carbon): Boolean;
+function HttpDate(const Text: string; out Moment: Carbon): Boolean;
 begin
   { 'Wed, 21 Oct 2026 07:28:00 GMT' }
   Result := False;
-  if Length(S) < 29 then Exit;
-  Result := Carbon.TryParse(Copy(S, 13, 4) + '-' +
-    Format('%.2d', [(Pos(Copy(S, 9, 3), 'JanFebMarAprMayJunJulAugSepOctNovDec') + 2) div 3]) + '-' + Copy(S, 6, 2) + ' ' + Copy(S, 18, 8), D, 'UTC');
+  if Length(Text) < 29 then Exit;
+  Result := Carbon.TryParse(Copy(Text, 13, 4) + '-' +
+    Format('%.2d', [(Pos(Copy(Text, 9, 3), 'JanFebMarAprMayJunJulAugSepOctNovDec') + 2) div 3]) + '-' + Copy(Text, 6, 2) + ' ' + Copy(Text, 18, 8), Moment, 'UTC');
 end;
 
 { ---------- listing XML ---------- }
 
-function XmlText(const S: string): string;
+function XmlText(const Text: string): string;
 begin
-  Result := StringReplace(S, '&lt;', '<', [rfReplaceAll]);
+  Result := StringReplace(Text, '&lt;', '<', [rfReplaceAll]);
   Result := StringReplace(Result, '&gt;', '>', [rfReplaceAll]);
   Result := StringReplace(Result, '&quot;', '"', [rfReplaceAll]);
   Result := StringReplace(Result, '&apos;', '''', [rfReplaceAll]);
   Result := StringReplace(Result, '&amp;', '&', [rfReplaceAll]);
 end;
 
-{ next <Tag>text</Tag> starting at P }
-function NextTag(const Xml, Tag: string; var P: Integer; out Text: string): Boolean;
+{ next <Tag>text</Tag> starting at Position }
+function NextTag(const Xml, Tag: string; var Position: Integer; out Text: string): Boolean;
 var
-  A, B: Integer;
+  Left, Right: Integer;
 begin
-  A := Pos('<' + Tag + '>', Xml, P);
-  if A = 0 then Exit(False);
-  Inc(A, Length(Tag) + 2);
-  B := Pos('</' + Tag + '>', Xml, A);
-  if B = 0 then Exit(False);
-  Text := Copy(Xml, A, B - A);
-  P := B + Length(Tag) + 3;
+  Left := Pos('<' + Tag + '>', Xml, Position);
+  if Left = 0 then Exit(False);
+  Inc(Left, Length(Tag) + 2);
+  Right := Pos('</' + Tag + '>', Xml, Left);
+  if Right = 0 then Exit(False);
+  Text := Copy(Xml, Left, Right - Left);
+  Position := Right + Length(Tag) + 3;
   Result := True;
 end;
 
@@ -199,19 +199,19 @@ end;
 
 constructor TS3Disk.Create(const AName: string; const Settings: TDiskConfig);
 var
-  E, Scheme: string;
-  C: Char;
+  Endpoint, Scheme: string;
+  Character: Char;
 begin
   inherited Create(AName, Settings);
   if (Settings.Bucket = '') or (Settings.Key = '') or (Settings.Secret = '') then
     raise EStorage.Create('Disk ' + AName + ': provide bucket, key and secret');
-  for C in Settings.Bucket do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '.', '-', '_']) then raise EStorage.Create('Invalid bucket name');
-  E := Settings.Endpoint;
-  if E = '' then E := 'https://s3.' + Settings.Region + '.amazonaws.com';
-  while (E <> '') and (E[Length(E)] = '/') do SetLength(E, Length(E) - 1);
-  Scheme := Str.Before(E, '://');
-  FHost := Str.After(E, '://');
+  for Character in Settings.Bucket do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '.', '-', '_']) then raise EStorage.Create('Invalid bucket name');
+  Endpoint := Settings.Endpoint;
+  if Endpoint = '' then Endpoint := 'https://s3.' + Settings.Region + '.amazonaws.com';
+  while (Endpoint <> '') and (Endpoint[Length(Endpoint)] = '/') do SetLength(Endpoint, Length(Endpoint) - 1);
+  Scheme := Str.Before(Endpoint, '://');
+  FHost := Str.After(Endpoint, '://');
   if ((Scheme <> 'http') and (Scheme <> 'https')) or (Pos('/', FHost) > 0) then
     raise EStorage.Create('Disk ' + AName + ': invalid endpoint');
   if Settings.PathStyle then FPathPrefix := '/' + Settings.Bucket
@@ -230,10 +230,10 @@ begin
   Result.Service := 's3';
 end;
 
-function TS3Disk.KeyOf(const P: string): string;
+function TS3Disk.KeyOf(const Piece: string): string;
 begin
-  if FConfig.Prefix = '' then Result := P
-  else Result := Normalize(FConfig.Prefix) + '/' + P;
+  if FConfig.Prefix = '' then Result := Piece
+  else Result := Normalize(FConfig.Prefix) + '/' + Piece;
 end;
 
 function TS3Disk.PathOfKey(const Key: string): string;
@@ -262,11 +262,11 @@ begin
   Result := Carbon.Now.Utc.Format('Ymd\THis\Z');
 end;
 
-function TS3Disk.Call(const Method, Key, Query, Body: string; const Extra: array of string; out A: TRawResponse): Boolean;
+function TS3Disk.Call(const Method, Key, Query, Body: string; const Extra: array of string; out Response: TRawResponse): Boolean;
 var
-  R: TRawRequest;
-  L: TStringList;
-  H: TStringArray;
+  RawRequest: TRawRequest;
+  Lines: TStringList;
+  Items: TStringArray;
   Uri, Hash, Date: string;
   I, Attempt: Integer;
 begin
@@ -275,161 +275,161 @@ begin
   for Attempt := 1 to 3 do
   begin
     Date := AmzNow;
-    L := TStringList.Create;
+    Lines := TStringList.Create;
     try
-      L.CaseSensitive := True;
-      L.UseLocale := False;
-      L.Add('host'#1 + FHost);
-      L.Add('x-amz-content-sha256'#1 + Hash);
-      L.Add('x-amz-date'#1 + Date);
-      if FConfig.Token <> '' then L.Add('x-amz-security-token'#1 + FConfig.Token);
+      Lines.CaseSensitive := True;
+      Lines.UseLocale := False;
+      Lines.Add('host'#1 + FHost);
+      Lines.Add('x-amz-content-sha256'#1 + Hash);
+      Lines.Add('x-amz-date'#1 + Date);
+      if FConfig.Token <> '' then Lines.Add('x-amz-security-token'#1 + FConfig.Token);
       I := 0;
       while I < High(Extra) do
       begin
-        L.Add(Extra[I] + #1 + Extra[I + 1]);
+        Lines.Add(Extra[I] + #1 + Extra[I + 1]);
         Inc(I, 2);
       end;
-      L.Sort;
-      H := nil;
-      R := NewRawRequest(Method, FBase + Uri);
-      if Query <> '' then R.Url := R.Url + '?' + Query;
-      for I := 0 to L.Count - 1 do
+      Lines.Sort;
+      Items := nil;
+      RawRequest := NewRawRequest(Method, FBase + Uri);
+      if Query <> '' then RawRequest.Url := RawRequest.Url + '?' + Query;
+      for I := 0 to Lines.Count - 1 do
       begin
-        Push(H, Str.Before(L[I], #1), Str.After(L[I], #1));
-        if H[High(H) - 1] = 'host' then Continue;
-        R.Headers := R.Headers + H[High(H) - 1] + ': ' + H[High(H)] + #13#10;
+        Push(Items, Str.Before(Lines[I], #1), Str.After(Lines[I], #1));
+        if Items[High(Items) - 1] = 'host' then Continue;
+        RawRequest.Headers := RawRequest.Headers + Items[High(Items) - 1] + ': ' + Items[High(Items)] + #13#10;
       end;
     finally
-      L.Free;
+      Lines.Free;
     end;
-    R.Headers := R.Headers + 'Authorization: ' + AwsAuthorization(Keys, Method, Uri, Query, H, Hash, Date);
-    R.Body := Body;
-    R.TimeoutMs := FConfig.TimeoutMs;
-    R.MaxRedirects := 0;
-    R.CaFile := FConfig.CaFile;
-    Result := SendRaw(R, A);
+    RawRequest.Headers := RawRequest.Headers + 'Authorization: ' + AwsAuthorization(Keys, Method, Uri, Query, Items, Hash, Date);
+    RawRequest.Body := Body;
+    RawRequest.TimeoutMs := FConfig.TimeoutMs;
+    RawRequest.MaxRedirects := 0;
+    RawRequest.CaFile := FConfig.CaFile;
+    Result := SendRaw(RawRequest, Response);
     { every operation here can be repeated safely }
-    if Result and (A.Status < 500) and (A.Status <> 429) then Exit;
+    if Result and (Response.Status < 500) and (Response.Status <> 429) then Exit;
     if Attempt < 3 then Sleep(100 * Attempt * Attempt + Random(100));
   end;
 end;
 
-procedure Fail(const What: string; const A: TRawResponse);
+procedure Fail(const What: string; const Response: TRawResponse);
 var
-  P: Integer;
+  Position: Integer;
   Code: string;
 begin
-  if A.Status = 0 then raise EStorage.Create('S3: ' + What + ': ' + A.Error);
-  P := 1;
-  if not NextTag(A.Body, 'Code', P, Code) then Code := '';
-  raise EStorage.Create('S3: ' + What + ': response ' + IntToStr(A.Status) + ' ' + EscapeControls(System.Copy(Code, 1, 80)));
+  if Response.Status = 0 then raise EStorage.Create('S3: ' + What + ': ' + Response.Error);
+  Position := 1;
+  if not NextTag(Response.Body, 'Code', Position, Code) then Code := '';
+  raise EStorage.Create('S3: ' + What + ': response ' + IntToStr(Response.Status) + ' ' + EscapeControls(System.Copy(Code, 1, 80)));
 end;
 
-procedure TS3Disk.Need(const Method, Key, Query, Body: string; const Extra: array of string; out A: TRawResponse);
+procedure TS3Disk.Need(const Method, Key, Query, Body: string; const Extra: array of string; out Response: TRawResponse);
 begin
-  if not Call(Method, Key, Query, Body, Extra, A) or (A.Status < 200) or (A.Status > 299) then Fail(Method + ' ' + Key, A);
+  if not Call(Method, Key, Query, Body, Extra, Response) or (Response.Status < 200) or (Response.Status > 299) then Fail(Method + ' ' + Key, Response);
 end;
 
-function AclOf(const V: string): string;
+function AclOf(const Value: string): string;
 begin
-  if V = 'public' then Result := 'public-read' else Result := 'private';
+  if Value = 'public' then Result := 'public-read' else Result := 'private';
 end;
 
-procedure TS3Disk.DoPut(const P, Content, Mime, Visibility: string);
+procedure TS3Disk.DoPut(const Piece, Content, Mime, Visibility: string);
 var
-  A: TRawResponse;
-  V: string;
+  Response: TRawResponse;
+  Value: string;
 begin
-  V := Visibility;
-  if (V = '') and (FConfig.Visibility = 'public') then V := 'public';
+  Value := Visibility;
+  if (Value = '') and (FConfig.Visibility = 'public') then Value := 'public';
   { no ACL when private: several services (R2, new buckets) do not even accept the header }
-  if V = '' then Need('PUT', KeyOf(P), '', Content, ['content-type', Mime], A)
-  else Need('PUT', KeyOf(P), '', Content, ['content-type', Mime, 'x-amz-acl', AclOf(V)], A);
+  if Value = '' then Need('PUT', KeyOf(Piece), '', Content, ['content-type', Mime], Response)
+  else Need('PUT', KeyOf(Piece), '', Content, ['content-type', Mime, 'x-amz-acl', AclOf(Value)], Response);
 end;
 
-function TS3Disk.DoGet(const P: string; out Content: string): Boolean;
+function TS3Disk.DoGet(const Piece: string; out Content: string): Boolean;
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
   Content := '';
-  Result := Call('GET', KeyOf(P), '', '', [], A);
-  if Result and (A.Status = 404) then Exit(False);
-  if not Result or (A.Status <> 200) then Fail('GET ' + P, A);
-  Content := A.Body;
+  Result := Call('GET', KeyOf(Piece), '', '', [], Response);
+  if Result and (Response.Status = 404) then Exit(False);
+  if not Result or (Response.Status <> 200) then Fail('GET ' + Piece, Response);
+  Content := Response.Body;
 end;
 
-function TS3Disk.DoExists(const P: string): Boolean;
+function TS3Disk.DoExists(const Piece: string): Boolean;
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
-  if Call('HEAD', KeyOf(P), '', '', [], A) then
+  if Call('HEAD', KeyOf(Piece), '', '', [], Response) then
   begin
-    if A.Status = 200 then Exit(True);
-    if A.Status = 404 then Exit(False);
+    if Response.Status = 200 then Exit(True);
+    if Response.Status = 404 then Exit(False);
   end;
-  Fail('HEAD ' + P, A);
+  Fail('HEAD ' + Piece, Response);
   Result := False;
 end;
 
-procedure TS3Disk.DoDelete(const P: string);
+procedure TS3Disk.DoDelete(const Piece: string);
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
-  Need('DELETE', KeyOf(P), '', '', [], A);
+  Need('DELETE', KeyOf(Piece), '', '', [], Response);
 end;
 
-procedure TS3Disk.DoCopy(const A, B: string);
+procedure TS3Disk.DoCopy(const Source, Target: string);
 var
-  R: TRawResponse;
+  Response: TRawResponse;
 begin
-  Need('PUT', KeyOf(B), '', '', ['x-amz-copy-source', '/' + FConfig.Bucket + '/' + EncodeKey(KeyOf(A))], R);
+  Need('PUT', KeyOf(Target), '', '', ['x-amz-copy-source', '/' + FConfig.Bucket + '/' + EncodeKey(KeyOf(Source))], Response);
   { AWS may answer 200 with the error in the body }
-  if Pos('<Error>', R.Body) > 0 then
+  if Pos('<Error>', Response.Body) > 0 then
   begin
-    R.Status := 500;
-    Fail('COPY ' + A, R);
+    Response.Status := 500;
+    Fail('COPY ' + Source, Response);
   end;
 end;
 
-procedure TS3Disk.DoStat(const P: string; out Bytes, Modified: Int64);
+procedure TS3Disk.DoStat(const Piece: string; out Bytes, Modified: Int64);
 var
-  A: TRawResponse;
-  D: Carbon;
+  Response: TRawResponse;
+  Moment: Carbon;
 begin
-  Need('HEAD', KeyOf(P), '', '', [], A);
-  Bytes := StrToInt64Def(FindHeader(A.Headers, 'Content-Length'), 0);
+  Need('HEAD', KeyOf(Piece), '', '', [], Response);
+  Bytes := StrToInt64Def(FindHeader(Response.Headers, 'Content-Length'), 0);
   Modified := 0;
   { Wed, 21 Oct 2026 07:28:00 GMT }
-  if HttpDate(FindHeader(A.Headers, 'Last-Modified'), D) then Modified := D.Timestamp;
+  if HttpDate(FindHeader(Response.Headers, 'Last-Modified'), Moment) then Modified := Moment.Timestamp;
 end;
 
-procedure TS3Disk.DoList(const P: string; Deep, Dirs: Boolean; L: TStringList);
+procedure TS3Disk.DoList(const Piece: string; Deep, Dirs: Boolean; Lines: TStringList);
 var
-  Q: TStringArray;
-  A: TRawResponse;
+  Items: TStringArray;
+  Response: TRawResponse;
   Token, Prefix, Item, Text, Key, Dir: string;
   Pos_, Inner, I: Integer;
 begin
-  Prefix := KeyOf(P);
+  Prefix := KeyOf(Piece);
   if Prefix <> '' then Prefix := Str.Finish(Prefix, '/');
   Token := '';
   repeat
-    Q := nil;
-    Push(Q, 'list-type', '2');
-    Push(Q, 'encoding-type', 'url');
-    if Prefix <> '' then Push(Q, 'prefix', Prefix);
-    if not Deep then Push(Q, 'delimiter', '/');
-    if Token <> '' then Push(Q, 'continuation-token', Token);
-    Need('GET', '', SortedQuery(Q), '', [], A);
+    Items := nil;
+    Push(Items, 'list-type', '2');
+    Push(Items, 'encoding-type', 'url');
+    if Prefix <> '' then Push(Items, 'prefix', Prefix);
+    if not Deep then Push(Items, 'delimiter', '/');
+    if Token <> '' then Push(Items, 'continuation-token', Token);
+    Need('GET', '', SortedQuery(Items), '', [], Response);
     Pos_ := 1;
-    while NextTag(A.Body, 'Contents', Pos_, Item) do
+    while NextTag(Response.Body, 'Contents', Pos_, Item) do
     begin
       Inner := 1;
       if not NextTag(Item, 'Key', Inner, Text) then Continue;
       Key := UrlDecode(XmlText(Text));
       if not Dirs then
       begin
-        if Key[Length(Key)] <> '/' then L.Add(PathOfKey(Key));
+        if Key[Length(Key)] <> '/' then Lines.Add(PathOfKey(Key));
         Continue;
       end;
       { folders do not exist in S3: they are derived from the names }
@@ -437,78 +437,78 @@ begin
         if Key[I] = '/' then
         begin
           Dir := PathOfKey(System.Copy(Key, 1, I - 1));
-          if L.IndexOf(Dir) < 0 then L.Add(Dir);
+          if Lines.IndexOf(Dir) < 0 then Lines.Add(Dir);
         end;
     end;
     if Dirs and not Deep then
     begin
       Pos_ := 1;
-      while NextTag(A.Body, 'CommonPrefixes', Pos_, Item) do
+      while NextTag(Response.Body, 'CommonPrefixes', Pos_, Item) do
       begin
         Inner := 1;
         if not NextTag(Item, 'Prefix', Inner, Text) then Continue;
         Dir := PathOfKey(Str.ChopEnd(UrlDecode(XmlText(Text)), '/'));
-        if L.IndexOf(Dir) < 0 then L.Add(Dir);
+        if Lines.IndexOf(Dir) < 0 then Lines.Add(Dir);
       end;
     end;
     Token := '';
     Pos_ := 1;
-    if NextTag(A.Body, 'IsTruncated', Pos_, Text) and (Text = 'true') then
+    if NextTag(Response.Body, 'IsTruncated', Pos_, Text) and (Text = 'true') then
     begin
       Pos_ := 1;
-      if not NextTag(A.Body, 'NextContinuationToken', Pos_, Token) then Token := '';
+      if not NextTag(Response.Body, 'NextContinuationToken', Pos_, Token) then Token := '';
       Token := XmlText(Token);
     end;
   until Token = '';
 end;
 
-procedure TS3Disk.DoMakeDir(const P: string);
+procedure TS3Disk.DoMakeDir(const Piece: string);
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
-  Need('PUT', KeyOf(P) + '/', '', '', [], A);
+  Need('PUT', KeyOf(Piece) + '/', '', '', [], Response);
 end;
 
-procedure TS3Disk.DoDeleteDir(const P: string);
+procedure TS3Disk.DoDeleteDir(const Piece: string);
 var
-  L: TStringList;
-  A: TRawResponse;
+  Lines: TStringList;
+  Response: TRawResponse;
   I: Integer;
 begin
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    DoList(P, True, False, L);
-    for I := 0 to L.Count - 1 do DoDelete(L[I]);
-    L.Clear;
-    DoList(P, True, True, L);
-    for I := 0 to L.Count - 1 do Need('DELETE', KeyOf(L[I]) + '/', '', '', [], A);
-    Need('DELETE', KeyOf(P) + '/', '', '', [], A);
+    DoList(Piece, True, False, Lines);
+    for I := 0 to Lines.Count - 1 do DoDelete(Lines[I]);
+    Lines.Clear;
+    DoList(Piece, True, True, Lines);
+    for I := 0 to Lines.Count - 1 do Need('DELETE', KeyOf(Lines[I]) + '/', '', '', [], Response);
+    Need('DELETE', KeyOf(Piece) + '/', '', '', [], Response);
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
-procedure TS3Disk.DoSetVisibility(const P, Visibility: string);
+procedure TS3Disk.DoSetVisibility(const Piece, Visibility: string);
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
-  Need('PUT', KeyOf(P), 'acl=', '', ['x-amz-acl', AclOf(Visibility)], A);
+  Need('PUT', KeyOf(Piece), 'acl=', '', ['x-amz-acl', AclOf(Visibility)], Response);
 end;
 
 function TS3Disk.GetVisibility(const FileName: string): string;
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
-  Need('GET', KeyOf(Normalize(FileName)), 'acl=', '', [], A);
-  if Pos('groups/global/AllUsers', A.Body) > 0 then Result := 'public' else Result := 'private';
+  Need('GET', KeyOf(Normalize(FileName)), 'acl=', '', [], Response);
+  if Pos('groups/global/AllUsers', Response.Body) > 0 then Result := 'public' else Result := 'private';
 end;
 
 function TS3Disk.MimeType(const FileName: string): string;
 var
-  A: TRawResponse;
+  Response: TRawResponse;
 begin
-  Need('HEAD', KeyOf(Normalize(FileName)), '', '', [], A);
-  Result := FindHeader(A.Headers, 'Content-Type');
+  Need('HEAD', KeyOf(Normalize(FileName)), '', '', [], Response);
+  Result := FindHeader(Response.Headers, 'Content-Type');
 end;
 
 function TS3Disk.Url(const FileName: string): string;
@@ -517,21 +517,21 @@ begin
   Result := FBase + FPathPrefix + '/' + EncodeKey(KeyOf(Normalize(FileName)));
 end;
 
-function Presigned(D: TS3Disk; const Method, FileName: string; const Expires: Carbon; const Options: array of string): string;
+function Presigned(Disk: TS3Disk; const Method, FileName: string; const Expires: Carbon; const Options: array of string): string;
 var
   Uri: string;
-  Q: TStringArray;
-  I: Integer;
+  Items: TStringArray;
+  Index: Integer;
 begin
-  Uri := D.FPathPrefix + '/' + EncodeKey(D.KeyOf(TDisk.Normalize(FileName)));
-  Q := nil;
-  I := 0;
-  while I < High(Options) do
+  Uri := Disk.FPathPrefix + '/' + EncodeKey(Disk.KeyOf(TDisk.Normalize(FileName)));
+  Items := nil;
+  Index := 0;
+  while Index < High(Options) do
   begin
-    Push(Q, Options[I], Options[I + 1]);
-    Inc(I, 2);
+    Push(Items, Options[Index], Options[Index + 1]);
+    Inc(Index, 2);
   end;
-  Result := D.FBase + Uri + '?' + AwsPresign(D.Keys, Method, Uri, D.FHost, Q, Carbon.Now.DiffInSeconds(Expires), AmzNow);
+  Result := Disk.FBase + Uri + '?' + AwsPresign(Disk.Keys, Method, Uri, Disk.FHost, Items, Carbon.Now.DiffInSeconds(Expires), AmzNow);
 end;
 
 function TS3Disk.TemporaryUrl(const FileName: string; const Expires: Carbon; const Options: array of string): string;

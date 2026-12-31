@@ -27,8 +27,8 @@ type
     FQuestion: TQuestionHandler;
   public
     constructor Create(Capture: Boolean);
-    procedure Write(const S: string);
-    procedure WriteLn(const S: string; const Color: string = '');
+    procedure Write(const Content: string);
+    procedure WriteLn(const Content: string; const Color: string = '');
     { captured text }
     property Text: string read FBuffer;
     property OnQuestion: TQuestionHandler read FQuestion write FQuestion;
@@ -57,7 +57,7 @@ type
     FExitCode: Integer;
     function Find(const Name: string; IsOption: Boolean): Integer;
     procedure Parse(const Args: TStringArray);
-    function ReadAnswer(Kind: TQuestionKind; const Question: string; const Options: array of string; out S: string): Boolean;
+    function ReadAnswer(Kind: TQuestionKind; const Question: string; const Options: array of string; out Text: string): Boolean;
   public
     { 'mail:send {user : User ID} {cc?} {ids*} {--queue=default : Queue} {--F|force}' }
     function Signature: string; virtual; abstract;
@@ -77,11 +77,11 @@ type
     { was the option passed (with or without a value)? }
     function HasOption(const Name: string): Boolean;
 
-    procedure Line(const S: string = '');
-    procedure Info(const S: string);
-    procedure Error(const S: string);
-    procedure Warn(const S: string);
-    procedure Comment(const S: string);
+    procedure Line(const Text: string = '');
+    procedure Info(const Text: string);
+    procedure Error(const Text: string);
+    procedure Warn(const Text: string);
+    procedure Comment(const Text: string);
     procedure NewLine(Count: Integer = 1);
     { Rows: cells in sequence, row by row }
     procedure Table(const Headers: array of string; const Cells: array of string);
@@ -93,7 +93,7 @@ type
     function Choice(const Question: string; const Options: array of string; Default: Integer = 0): string;
     { Bar := CreateProgressBar(100); Bar.Advance; Bar.Finish. Freed with the command }
     function CreateProgressBar(Max: Integer): TProgressBar;
-    procedure Fail(const S: string);
+    procedure Fail(const Text: string);
     { runs another command with the same output }
     function Call(const Command: string; const Args: array of string): Integer;
     property Output: TConsoleOutput read FOut;
@@ -128,7 +128,7 @@ type
     FSignature, FPurpose, FName: string;
     FHidden: Boolean;
   public
-    function Purpose(const S: string): TCommandEntry;
+    function Purpose(const Text: string): TCommandEntry;
     property Name: string read FName;
     property Description: string read FPurpose;
   end;
@@ -138,16 +138,16 @@ type
     FEntries: TFPObjectList;
     function Find(const Name: string): TCommandEntry;
     function Suggest(const Name: string): string;
-    function Execute(E: TCommandEntry; const Args: TStringArray; Target: TConsoleOutput; Interactive: Boolean): Integer;
+    function Execute(CommandEntry: TCommandEntry; const Args: TStringArray; Target: TConsoleOutput; Interactive: Boolean): Integer;
     procedure PrintList(Target: TConsoleOutput; const Filter: string);
-    procedure PrintHelp(E: TCommandEntry; Target: TConsoleOutput);
+    procedure PrintHelp(CommandEntry: TCommandEntry; Target: TConsoleOutput);
     function RunWith(const Args: TStringArray; Target: TConsoleOutput; Interactive: Boolean): Integer;
   public
     { name shown at the top of list }
     Title: string;
     constructor Create;
     destructor Destroy; override;
-    procedure Add(C: TCommandClass); overload;
+    procedure Add(ACommand: TCommandClass); overload;
     procedure Add(const List: array of TCommandClass); overload;
     { Cli.Command('clear {--all}', ClearProc).Purpose('Deletes the files') }
     function Command(const Signature: string; Proc: TClosureProc): TCommandEntry;
@@ -167,11 +167,11 @@ type
 
 function Cli: TCli;
 { splits the signature into name, arguments and options }
-function ParseSignature(const S: string): TCommandDef;
+function ParseSignature(const Content: string): TCommandDef;
 { ParamStr(1..n) }
 function CommandLine: TStringArray;
 { 'a "b c" d' -> ['a', 'b c', 'd'] }
-function SplitCommandLine(const S: string): TStringArray;
+function SplitCommandLine(const Text: string): TStringArray;
 
 implementation
 
@@ -199,25 +199,25 @@ begin
   Result := Main;
 end;
 
-procedure Push(var A: TStringArray; const S: string);
+procedure Push(var Items: TStringArray; const Text: string);
 begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Text;
 end;
 
 { width on screen: counts characters, not bytes }
-function Width(const S: string): Integer;
+function Width(const Text: string): Integer;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := 0;
-  for C in S do
-    if Ord(C) and $C0 <> $80 then Inc(Result);
+  for Character in Text do
+    if Ord(Character) and $C0 <> $80 then Inc(Result);
 end;
 
-function Pad(const S: string; N: Integer): string;
+function Pad(const Text: string; Count: Integer): string;
 begin
-  Result := S + StringOfChar(' ', N - Width(S));
+  Result := Text + StringOfChar(' ', Count - Width(Text));
 end;
 
 function IsTerminal(Handle: Integer): Boolean;
@@ -233,7 +233,7 @@ begin
   for I := 1 to ParamCount do Push(Result, ParamStr(I));
 end;
 
-function SplitCommandLine(const S: string): TStringArray;
+function SplitCommandLine(const Text: string): TStringArray;
 var
   I: Integer;
   Quote: Char;
@@ -244,101 +244,101 @@ begin
   Item := '';
   Open := False;
   Quote := #0;
-  for I := 1 to Length(S) do
+  for I := 1 to Length(Text) do
     if Quote <> #0 then
     begin
-      if S[I] = Quote then Quote := #0 else Item := Item + S[I];
+      if Text[I] = Quote then Quote := #0 else Item := Item + Text[I];
     end
-    else if S[I] in ['"', ''''] then
+    else if Text[I] in ['"', ''''] then
     begin
-      Quote := S[I];
+      Quote := Text[I];
       Open := True;
     end
-    else if S[I] = ' ' then
+    else if Text[I] = ' ' then
     begin
       if Open or (Item <> '') then Push(Result, Item);
       Item := '';
       Open := False;
     end
     else
-      Item := Item + S[I];
+      Item := Item + Text[I];
   if Open or (Item <> '') then Push(Result, Item);
 end;
 
 { ---------- signature ---------- }
 
-function ParseSignature(const S: string): TCommandDef;
+function ParseSignature(const Content: string): TCommandDef;
 var
-  P, Q, N, K: Integer;
+  Position, Count, Size, Index: Integer;
   Text: string;
-  D: TInputDef;
+  Input: TInputDef;
 begin
   Result := Default(TCommandDef);
-  P := Pos('{', S);
-  if P = 0 then P := Length(S) + 1;
-  Result.Name := Trim(Copy(S, 1, P - 1));
-  if (Result.Name = '') or (Pos(' ', Result.Name) > 0) then raise EConsole.Create('Invalid command signature: ' + S);
-  while P <= Length(S) do
+  Position := Pos('{', Content);
+  if Position = 0 then Position := Length(Content) + 1;
+  Result.Name := Trim(Copy(Content, 1, Position - 1));
+  if (Result.Name = '') or (Pos(' ', Result.Name) > 0) then raise EConsole.Create('Invalid command signature: ' + Content);
+  while Position <= Length(Content) do
   begin
-    Q := Pos('}', S, P);
-    if Q = 0 then raise EConsole.Create('Missing closing brace for { in the signature: ' + S);
-    Text := Trim(Copy(S, P + 1, Q - P - 1));
-    P := Pos('{', S, Q);
-    if P = 0 then P := Length(S) + 1;
+    Count := Pos('}', Content, Position);
+    if Count = 0 then raise EConsole.Create('Missing closing brace for { in the signature: ' + Content);
+    Text := Trim(Copy(Content, Position + 1, Count - Position - 1));
+    Position := Pos('{', Content, Count);
+    if Position = 0 then Position := Length(Content) + 1;
 
-    D := Default(TInputDef);
+    Input := Default(TInputDef);
     { ' : ' separates the description }
-    K := Pos(' : ', Text);
-    if K > 0 then
+    Index := Pos(' : ', Text);
+    if Index > 0 then
     begin
-      D.Help := Trim(Copy(Text, K + 3, MaxInt));
-      Text := Trim(Copy(Text, 1, K - 1));
+      Input.Help := Trim(Copy(Text, Index + 3, MaxInt));
+      Text := Trim(Copy(Text, 1, Index - 1));
     end;
     if Copy(Text, 1, 2) = '--' then
     begin
-      D.IsOption := True;
+      Input.IsOption := True;
       System.Delete(Text, 1, 2);
-      K := Pos('|', Text);
-      if K > 0 then
+      Index := Pos('|', Text);
+      if Index > 0 then
       begin
-        D.Shortcut := Copy(Text, 1, K - 1);
-        System.Delete(Text, 1, K);
+        Input.Shortcut := Copy(Text, 1, Index - 1);
+        System.Delete(Text, 1, Index);
       end;
-      K := Pos('=', Text);
-      if K > 0 then
+      Index := Pos('=', Text);
+      if Index > 0 then
       begin
-        D.TakesValue := True;
-        D.Default := Copy(Text, K + 1, MaxInt);
-        SetLength(Text, K - 1);
-        if D.Default = '*' then
+        Input.TakesValue := True;
+        Input.Default := Copy(Text, Index + 1, MaxInt);
+        SetLength(Text, Index - 1);
+        if Input.Default = '*' then
         begin
-          D.IsArray := True;
-          D.Default := '';
+          Input.IsArray := True;
+          Input.Default := '';
         end;
       end;
     end
     else
     begin
-      D.TakesValue := True;
-      D.Required := True;
-      K := Pos('=', Text);
-      if K > 0 then
+      Input.TakesValue := True;
+      Input.Required := True;
+      Index := Pos('=', Text);
+      if Index > 0 then
       begin
-        D.Default := Copy(Text, K + 1, MaxInt);
-        D.Required := False;
-        SetLength(Text, K - 1);
+        Input.Default := Copy(Text, Index + 1, MaxInt);
+        Input.Required := False;
+        SetLength(Text, Index - 1);
       end;
       while (Text <> '') and (Text[Length(Text)] in ['?', '*']) do
       begin
-        if Text[Length(Text)] = '?' then D.Required := False else D.IsArray := True;
+        if Text[Length(Text)] = '?' then Input.Required := False else Input.IsArray := True;
         SetLength(Text, Length(Text) - 1);
       end;
     end;
-    D.Name := Trim(Text);
-    if D.Name = '' then raise EConsole.Create('Argument without a name in the signature: ' + S);
-    N := Length(Result.Items);
-    SetLength(Result.Items, N + 1);
-    Result.Items[N] := D;
+    Input.Name := Trim(Text);
+    if Input.Name = '' then raise EConsole.Create('Argument without a name in the signature: ' + Content);
+    Size := Length(Result.Items);
+    SetLength(Result.Items, Size + 1);
+    Result.Items[Size] := Input;
   end;
 end;
 
@@ -350,20 +350,20 @@ begin
   FColor := not Capture and IsTerminal(1) and (GetEnvironmentVariable('NO_COLOR') = '');
 end;
 
-procedure TConsoleOutput.Write(const S: string);
+procedure TConsoleOutput.Write(const Content: string);
 begin
-  if FCapture then FBuffer := FBuffer + S
+  if FCapture then FBuffer := FBuffer + Content
   else if not FQuiet then
   begin
-    System.Write(S);
+    System.Write(Content);
     Flush(System.Output);
   end;
 end;
 
-procedure TConsoleOutput.WriteLn(const S: string; const Color: string);
+procedure TConsoleOutput.WriteLn(const Content: string; const Color: string);
 begin
-  if FColor and (Color <> '') then Write(#27'[' + Color + 'm' + S + #27'[0m'#10)
-  else Write(S + #10);
+  if FColor and (Color <> '') then Write(#27'[' + Color + 'm' + Content + #27'[0m'#10)
+  else Write(Content + #10);
 end;
 
 { ---------- TCommand ---------- }
@@ -387,28 +387,28 @@ end;
 
 procedure TCommand.Parse(const Args: TStringArray);
 var
-  I, K, P: Integer;
-  S, Name, Value: string;
+  I, Slot, Position: Integer;
+  Text, Name, Value: string;
   OnlyArgs, HasValue: Boolean;
 
-  procedure Give(Index: Integer; const V: string);
+  procedure Give(Index: Integer; const Value: string);
   begin
     FDef.Items[Index].Given := True;
     if not FDef.Items[Index].IsArray then FDef.Items[Index].Values := nil;
-    Push(FDef.Items[Index].Values, V);
+    Push(FDef.Items[Index].Values, Value);
   end;
 
-  procedure GiveArgument(const V: string);
+  procedure GiveArgument(const Value: string);
   var
-    X: Integer;
+    First: Integer;
   begin
-    for X := 0 to High(FDef.Items) do
-      if not FDef.Items[X].IsOption and (not FDef.Items[X].Given or FDef.Items[X].IsArray) then
+    for First := 0 to High(FDef.Items) do
+      if not FDef.Items[First].IsOption and (not FDef.Items[First].Given or FDef.Items[First].IsArray) then
       begin
-        Give(X, V);
+        Give(First, Value);
         Exit;
       end;
-    raise EConsole.CreateFmt('Too many arguments: "%s"', [V]);
+    raise EConsole.CreateFmt('Too many arguments: "%s"', [Value]);
   end;
 
 begin
@@ -416,55 +416,55 @@ begin
   I := 0;
   while I < Length(Args) do
   begin
-    S := Args[I];
+    Text := Args[I];
     Inc(I);
-    if OnlyArgs or (S = '') or (S = '-') or (S[1] <> '-') then
+    if OnlyArgs or (Text = '') or (Text = '-') or (Text[1] <> '-') then
     begin
-      GiveArgument(S);
+      GiveArgument(Text);
       Continue;
     end;
-    if S = '--' then
+    if Text = '--' then
     begin
       OnlyArgs := True;
       Continue;
     end;
     HasValue := False;
     Value := '';
-    if S[2] = '-' then
+    if Text[2] = '-' then
     begin
-      Name := Copy(S, 3, MaxInt);
-      P := Pos('=', Name);
-      if P > 0 then
+      Name := Copy(Text, 3, MaxInt);
+      Position := Pos('=', Name);
+      if Position > 0 then
       begin
         HasValue := True;
-        Value := Copy(Name, P + 1, MaxInt);
-        SetLength(Name, P - 1);
+        Value := Copy(Name, Position + 1, MaxInt);
+        SetLength(Name, Position - 1);
       end;
-      K := Find(Name, True);
-      if K < 0 then raise EConsole.CreateFmt('The "--%s" option does not exist.', [Name]);
+      Slot := Find(Name, True);
+      if Slot < 0 then raise EConsole.CreateFmt('The "--%s" option does not exist.', [Name]);
     end
     else
     begin
       { -Qvalue, -Q value or combined flags: -mcr }
-      System.Delete(S, 1, 1);
+      System.Delete(Text, 1, 1);
       repeat
-        K := -1;
-        for P := 0 to High(FDef.Items) do
-          if FDef.Items[P].IsOption and (FDef.Items[P].Shortcut <> '') and
-            (Copy(S, 1, Length(FDef.Items[P].Shortcut)) = FDef.Items[P].Shortcut) then K := P;
-        if K < 0 then raise EConsole.CreateFmt('The "-%s" option does not exist.', [S]);
-        System.Delete(S, 1, Length(FDef.Items[K].Shortcut));
-        if FDef.Items[K].TakesValue or (S = '') then Break;
-        Give(K, 'true');
+        Slot := -1;
+        for Position := 0 to High(FDef.Items) do
+          if FDef.Items[Position].IsOption and (FDef.Items[Position].Shortcut <> '') and
+            (Copy(Text, 1, Length(FDef.Items[Position].Shortcut)) = FDef.Items[Position].Shortcut) then Slot := Position;
+        if Slot < 0 then raise EConsole.CreateFmt('The "-%s" option does not exist.', [Text]);
+        System.Delete(Text, 1, Length(FDef.Items[Slot].Shortcut));
+        if FDef.Items[Slot].TakesValue or (Text = '') then Break;
+        Give(Slot, 'true');
       until False;
-      Value := S;
+      Value := Text;
       HasValue := Value <> '';
-      Name := FDef.Items[K].Name;
+      Name := FDef.Items[Slot].Name;
     end;
-    if not FDef.Items[K].TakesValue then
+    if not FDef.Items[Slot].TakesValue then
     begin
       if HasValue then raise EConsole.CreateFmt('The "--%s" option does not accept a value.', [Name]);
-      Give(K, 'true');
+      Give(Slot, 'true');
       Continue;
     end;
     if not HasValue and (I < Length(Args)) and ((Args[I] = '') or (Args[I][1] <> '-')) then
@@ -472,7 +472,7 @@ begin
       Value := Args[I];
       Inc(I);
     end;
-    Give(K, Value);
+    Give(Slot, Value);
   end;
   for I := 0 to High(FDef.Items) do
     if FDef.Items[I].Required and not FDef.Items[I].Given then
@@ -481,82 +481,82 @@ end;
 
 function TCommand.Argument(const Name: string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := Find(Name, False);
-  if I < 0 then raise EConsole.CreateFmt('The command %s does not have the argument %s', [FDef.Name, Name]);
-  if FDef.Items[I].Given then Result := FDef.Items[I].Values[0] else Result := FDef.Items[I].Default;
+  Index := Find(Name, False);
+  if Index < 0 then raise EConsole.CreateFmt('The command %s does not have the argument %s', [FDef.Name, Name]);
+  if FDef.Items[Index].Given then Result := FDef.Items[Index].Values[0] else Result := FDef.Items[Index].Default;
 end;
 
 function TCommand.ArgumentList(const Name: string): TStringArray;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := Find(Name, False);
-  if I < 0 then raise EConsole.CreateFmt('The command %s does not have the argument %s', [FDef.Name, Name]);
-  Result := FDef.Items[I].Values;
+  Index := Find(Name, False);
+  if Index < 0 then raise EConsole.CreateFmt('The command %s does not have the argument %s', [FDef.Name, Name]);
+  Result := FDef.Items[Index].Values;
 end;
 
 function TCommand.Option(const Name: string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := Find(Name, True);
-  if I < 0 then raise EConsole.CreateFmt('The command %s does not have the option %s', [FDef.Name, Name]);
-  if FDef.Items[I].Given then Result := FDef.Items[I].Values[High(FDef.Items[I].Values)]
-  else Result := FDef.Items[I].Default;
+  Index := Find(Name, True);
+  if Index < 0 then raise EConsole.CreateFmt('The command %s does not have the option %s', [FDef.Name, Name]);
+  if FDef.Items[Index].Given then Result := FDef.Items[Index].Values[High(FDef.Items[Index].Values)]
+  else Result := FDef.Items[Index].Default;
 end;
 
 function TCommand.OptionInt(const Name: string; Default: Int64): Int64;
 var
-  S: string;
+  Text: string;
 begin
-  S := Option(Name);
-  if S = '' then Exit(Default);
-  if not TryStrToInt64(S, Result) then raise EConsole.CreateFmt('--%s must be an integer', [Name]);
+  Text := Option(Name);
+  if Text = '' then Exit(Default);
+  if not TryStrToInt64(Text, Result) then raise EConsole.CreateFmt('--%s must be an integer', [Name]);
 end;
 
 function TCommand.OptionList(const Name: string): TStringArray;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := Find(Name, True);
-  if I < 0 then raise EConsole.CreateFmt('The command %s does not have the option %s', [FDef.Name, Name]);
-  Result := FDef.Items[I].Values;
+  Index := Find(Name, True);
+  if Index < 0 then raise EConsole.CreateFmt('The command %s does not have the option %s', [FDef.Name, Name]);
+  Result := FDef.Items[Index].Values;
 end;
 
 function TCommand.HasOption(const Name: string): Boolean;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := Find(Name, True);
-  if I < 0 then raise EConsole.CreateFmt('The command %s does not have the option %s', [FDef.Name, Name]);
-  Result := FDef.Items[I].Given;
+  Index := Find(Name, True);
+  if Index < 0 then raise EConsole.CreateFmt('The command %s does not have the option %s', [FDef.Name, Name]);
+  Result := FDef.Items[Index].Given;
 end;
 
-procedure TCommand.Line(const S: string);
+procedure TCommand.Line(const Text: string);
 begin
-  FOut.WriteLn(S);
+  FOut.WriteLn(Text);
 end;
 
-procedure TCommand.Info(const S: string);
+procedure TCommand.Info(const Text: string);
 begin
-  FOut.WriteLn(S, Green);
+  FOut.WriteLn(Text, Green);
 end;
 
-procedure TCommand.Error(const S: string);
+procedure TCommand.Error(const Text: string);
 begin
-  FOut.WriteLn(S, Red);
+  FOut.WriteLn(Text, Red);
 end;
 
-procedure TCommand.Warn(const S: string);
+procedure TCommand.Warn(const Text: string);
 begin
-  FOut.WriteLn(S, Yellow);
+  FOut.WriteLn(Text, Yellow);
 end;
 
-procedure TCommand.Comment(const S: string);
+procedure TCommand.Comment(const Text: string);
 begin
-  FOut.WriteLn(S, Gray);
+  FOut.WriteLn(Text, Gray);
 end;
 
 procedure TCommand.NewLine(Count: Integer);
@@ -602,18 +602,18 @@ begin
   if Length(Cells) > 0 then Line(Rule);
 end;
 
-function TCommand.ReadAnswer(Kind: TQuestionKind; const Question: string; const Options: array of string; out S: string): Boolean;
+function TCommand.ReadAnswer(Kind: TQuestionKind; const Question: string; const Options: array of string; out Text: string): Boolean;
 begin
-  S := '';
+  Text := '';
   if Assigned(FOut.FQuestion) then
   begin
-    Result := FOut.FQuestion(Kind, Question, Options, S);
+    Result := FOut.FQuestion(Kind, Question, Options, Text);
     { the line break the user's Enter would give; Secret already writes its own }
     if Result and (Kind <> qkSecret) then FOut.WriteLn('');
     Exit;
   end;
   Result := FInteractive and not Eof(System.Input);
-  if Result then ReadLn(System.Input, S);
+  if Result then ReadLn(System.Input, Text);
 end;
 
 function TCommand.Ask(const Question: string; const Default: string): string;
@@ -653,15 +653,15 @@ end;
 
 function TCommand.Confirm(const Question: string; Default: Boolean): Boolean;
 var
-  S: string;
+  Text: string;
 begin
   if Default then FOut.Write(Question + ' (S/n) ') else FOut.Write(Question + ' (s/N) ');
-  if not ReadAnswer(qkConfirm, Question, [], S) then
+  if not ReadAnswer(qkConfirm, Question, [], Text) then
   begin
     FOut.WriteLn('');
     Exit(Default);
   end;
-  case LowerCase(Trim(S)) of
+  case LowerCase(Trim(Text)) of
     '': Result := Default;
     'y', 'yes': Result := True;
   else
@@ -671,20 +671,20 @@ end;
 
 function TCommand.Choice(const Question: string; const Options: array of string; Default: Integer): string;
 var
-  I, N: Integer;
-  S: string;
+  I, Count: Integer;
+  Text: string;
 begin
   if (Default < 0) or (Default > High(Options)) then raise EConsole.Create('Choice: invalid default option');
   repeat
     Line(Question);
     for I := 0 to High(Options) do Line('  [' + IntToStr(I) + '] ' + Options[I]);
     FOut.Write('> ');
-    if not ReadAnswer(qkChoice, Question, Options, S) or (Trim(S) = '') then Exit(Options[Default]);
-    S := Trim(S);
-    if TryStrToInt(S, N) and (N >= 0) and (N <= High(Options)) then Exit(Options[N]);
+    if not ReadAnswer(qkChoice, Question, Options, Text) or (Trim(Text) = '') then Exit(Options[Default]);
+    Text := Trim(Text);
+    if TryStrToInt(Text, Count) and (Count >= 0) and (Count <= High(Options)) then Exit(Options[Count]);
     for I := 0 to High(Options) do
-      if CompareText(Options[I], S) = 0 then Exit(Options[I]);
-    Error('Invalid option: ' + S);
+      if CompareText(Options[I], Text) = 0 then Exit(Options[I]);
+    Error('Invalid option: ' + Text);
   until False;
 end;
 
@@ -697,22 +697,22 @@ begin
   Result.Draw;
 end;
 
-procedure TCommand.Fail(const S: string);
+procedure TCommand.Fail(const Text: string);
 begin
-  raise ECommandFail.Create(S);
+  raise ECommandFail.Create(Text);
 end;
 
 function TCommand.Call(const Command: string; const Args: array of string): Integer;
 var
-  E: TCommandEntry;
+  CommandEntry: TCommandEntry;
   List: TStringArray;
   I: Integer;
 begin
-  E := Cli.Find(Command);
-  if E = nil then raise EConsole.CreateFmt('Command "%s" not found.', [Command]);
+  CommandEntry := Cli.Find(Command);
+  if CommandEntry = nil then raise EConsole.CreateFmt('Command "%s" not found.', [Command]);
   List := nil;
   for I := 0 to High(Args) do Push(List, Args[I]);
-  Result := Cli.Execute(E, List, FOut, FInteractive);
+  Result := Cli.Execute(CommandEntry, List, FOut, FInteractive);
 end;
 
 procedure TCommand.UseOutput(Target: TConsoleOutput);
@@ -767,9 +767,9 @@ begin
   Result := FExitCode;
 end;
 
-function TCommandEntry.Purpose(const S: string): TCommandEntry;
+function TCommandEntry.Purpose(const Text: string): TCommandEntry;
 begin
-  FPurpose := S;
+  FPurpose := Text;
   Result := Self;
 end;
 
@@ -786,37 +786,37 @@ begin
   inherited Destroy;
 end;
 
-procedure TCli.Add(C: TCommandClass);
+procedure TCli.Add(ACommand: TCommandClass);
 var
-  E, Old: TCommandEntry;
+  CommandEntry, Old: TCommandEntry;
   Cmd: TCommand;
   Previous: TScope;
 begin
-  E := TCommandEntry.Create;
+  CommandEntry := TCommandEntry.Create;
   try
-    E.FClass := C;
+    CommandEntry.FClass := ACommand;
     Previous := SwitchScope(nil);
     try
-      Cmd := TCommand(C.Create);
+      Cmd := TCommand(ACommand.Create);
       try
-        E.FSignature := Cmd.Signature;
-        E.FPurpose := Cmd.Description;
-        E.FHidden := Cmd.Hidden;
+        CommandEntry.FSignature := Cmd.Signature;
+        CommandEntry.FPurpose := Cmd.Description;
+        CommandEntry.FHidden := Cmd.Hidden;
       finally
         Cmd.Free;
       end;
     finally
       SwitchScope(Previous);
     end;
-    E.FName := ParseSignature(E.FSignature).Name;
+    CommandEntry.FName := ParseSignature(CommandEntry.FSignature).Name;
   except
-    E.Free;
+    CommandEntry.Free;
     raise;
   end;
   { an app command replaces the framework one with the same name }
-  Old := Find(E.FName);
+  Old := Find(CommandEntry.FName);
   if Old <> nil then FEntries.Remove(Old);
-  FEntries.Add(E);
+  FEntries.Add(CommandEntry);
 end;
 
 procedure TCli.Add(const List: array of TCommandClass);
@@ -858,41 +858,41 @@ end;
 
 function TCli.Names: TStringArray;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
   Result := nil;
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
     for I := 0 to FEntries.Count - 1 do
-      if not TCommandEntry(FEntries[I]).FHidden then L.Add(TCommandEntry(FEntries[I]).FName);
-    L.Sort;
-    for I := 0 to L.Count - 1 do Push(Result, L[I]);
+      if not TCommandEntry(FEntries[I]).FHidden then Lines.Add(TCommandEntry(FEntries[I]).FName);
+    Lines.Sort;
+    for I := 0 to Lines.Count - 1 do Push(Result, Lines[I]);
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
 { similar commands, for when the name is mistyped }
 function TCli.Suggest(const Name: string): string;
 var
-  S, Piece: string;
+  Item, Piece: string;
   All: TStringArray;
-  P: Integer;
+  Position: Integer;
 begin
   Result := '';
   All := Names;
   { those of the ./clermont tool, when it is what called this program }
-  for S in SplitCommandLine(GetEnvironmentVariable('CLERMONT_TOOL_COMMANDS')) do
-    if not Has(S) then Push(All, S);
-  P := Pos(':', Name);
-  if P > 0 then Piece := Copy(Name, P + 1, MaxInt) else Piece := Name;
-  for S in All do
-    if ((Piece <> '') and (Pos(Piece, S) > 0)) or ((P > 0) and (Copy(S, 1, P) = Copy(Name, 1, P))) then
-      Result := Result + #10'  ' + S;
+  for Item in SplitCommandLine(GetEnvironmentVariable('CLERMONT_TOOL_COMMANDS')) do
+    if not Has(Item) then Push(All, Item);
+  Position := Pos(':', Name);
+  if Position > 0 then Piece := Copy(Name, Position + 1, MaxInt) else Piece := Name;
+  for Item in All do
+    if ((Piece <> '') and (Pos(Piece, Item) > 0)) or ((Position > 0) and (Copy(Item, 1, Position) = Copy(Name, 1, Position))) then
+      Result := Result + #10'  ' + Item;
 end;
 
-function TCli.Execute(E: TCommandEntry; const Args: TStringArray; Target: TConsoleOutput; Interactive: Boolean): Integer;
+function TCli.Execute(CommandEntry: TCommandEntry; const Args: TStringArray; Target: TConsoleOutput; Interactive: Boolean): Integer;
 var
   Cmd: TCommand;
   Outer: TScope;
@@ -904,19 +904,19 @@ begin
     { each run has its own Scoped objects, like a request }
     Bag := BeginLifetime;
     try
-      Cmd := TCommand(E.FClass.Create);
-      if Cmd is TClosureCommand then TClosureCommand(Cmd).FEntry := E;
+      Cmd := TCommand(CommandEntry.FClass.Create);
+      if Cmd is TClosureCommand then TClosureCommand(Cmd).FEntry := CommandEntry;
       Cmd.FOut := Target;
       Cmd.FInteractive := Interactive;
-      Cmd.FDef := ParseSignature(E.FSignature);
+      Cmd.FDef := ParseSignature(CommandEntry.FSignature);
       Cmd.Parse(Args);
       if not (Cmd is TClosureCommand) then Container.Inject(Cmd);
       try
         Result := Cmd.Handle;
       except
-        on X: ECommandFail do
+        on Failure: ECommandFail do
         begin
-          Cmd.Error(X.Message);
+          Cmd.Error(Failure.Message);
           Result := 1;
         end;
       end;
@@ -931,9 +931,9 @@ end;
 procedure TCli.PrintList(Target: TConsoleOutput; const Filter: string);
 var
   All: TStringArray;
-  S, Space, Last: string;
-  W, P: Integer;
-  E: TCommandEntry;
+  Item, Space, Last: string;
+  Size, Position: Integer;
+  CommandEntry: TCommandEntry;
 begin
   if Title <> '' then Target.WriteLn(Title, Green);
   Target.WriteLn('');
@@ -942,78 +942,78 @@ begin
   Target.WriteLn('');
   Target.WriteLn('Commands:', Yellow);
   All := Names;
-  W := 0;
-  for S in All do
-    if Length(S) > W then W := Length(S);
+  Size := 0;
+  for Item in All do
+    if Length(Item) > Size then Size := Length(Item);
   { those without a prefix first, then by group }
   Last := '';
-  for S in All do
-    if (Pos(':', S) = 0) and ((Filter = '') or (Pos(Filter, S) = 1)) then
-      Target.WriteLn('  ' + Pad(S, W + 2) + Find(S).FPurpose);
-  for S in All do
+  for Item in All do
+    if (Pos(':', Item) = 0) and ((Filter = '') or (Pos(Filter, Item) = 1)) then
+      Target.WriteLn('  ' + Pad(Item, Size + 2) + Find(Item).FPurpose);
+  for Item in All do
   begin
-    P := Pos(':', S);
-    if (P = 0) or ((Filter <> '') and (Pos(Filter, S) <> 1)) then Continue;
-    Space := Copy(S, 1, P - 1);
+    Position := Pos(':', Item);
+    if (Position = 0) or ((Filter <> '') and (Pos(Filter, Item) <> 1)) then Continue;
+    Space := Copy(Item, 1, Position - 1);
     if Space <> Last then Target.WriteLn(' ' + Space, Yellow);
     Last := Space;
-    E := Find(S);
-    Target.WriteLn('  ' + Pad(S, W + 2) + E.FPurpose);
+    CommandEntry := Find(Item);
+    Target.WriteLn('  ' + Pad(Item, Size + 2) + CommandEntry.FPurpose);
   end;
 end;
 
-procedure TCli.PrintHelp(E: TCommandEntry; Target: TConsoleOutput);
+procedure TCli.PrintHelp(CommandEntry: TCommandEntry; Target: TConsoleOutput);
 var
-  D: TCommandDef;
-  I, W: Integer;
-  Usage, S: string;
+  Signature: TCommandDef;
+  I, Size: Integer;
+  Usage, Name: string;
   Labels: TStringArray;
   Pass: Integer;
 begin
-  D := ParseSignature(E.FSignature);
+  Signature := ParseSignature(CommandEntry.FSignature);
   Labels := nil;
-  Usage := D.Name;
-  W := 0;
-  for I := 0 to High(D.Items) do
+  Usage := Signature.Name;
+  Size := 0;
+  for I := 0 to High(Signature.Items) do
   begin
-    if D.Items[I].IsOption then
+    if Signature.Items[I].IsOption then
     begin
-      if D.Items[I].Shortcut <> '' then S := '-' + D.Items[I].Shortcut + ', --' + D.Items[I].Name
-      else S := '--' + D.Items[I].Name;
-      if D.Items[I].TakesValue then S := S + '=VALUE';
+      if Signature.Items[I].Shortcut <> '' then Name := '-' + Signature.Items[I].Shortcut + ', --' + Signature.Items[I].Name
+      else Name := '--' + Signature.Items[I].Name;
+      if Signature.Items[I].TakesValue then Name := Name + '=VALUE';
     end
     else
     begin
-      S := D.Items[I].Name;
-      if D.Items[I].IsArray then S := S + '...';
-      if D.Items[I].Required then Usage := Usage + ' <' + S + '>' else Usage := Usage + ' [' + S + ']';
+      Name := Signature.Items[I].Name;
+      if Signature.Items[I].IsArray then Name := Name + '...';
+      if Signature.Items[I].Required then Usage := Usage + ' <' + Name + '>' else Usage := Usage + ' [' + Name + ']';
     end;
-    Push(Labels, S);
-    if Length(S) > W then W := Length(S);
+    Push(Labels, Name);
+    if Length(Name) > Size then Size := Length(Name);
   end;
-  if E.FPurpose <> '' then
+  if CommandEntry.FPurpose <> '' then
   begin
     Target.WriteLn('Description:', Yellow);
-    Target.WriteLn('  ' + E.FPurpose);
+    Target.WriteLn('  ' + CommandEntry.FPurpose);
     Target.WriteLn('');
   end;
   Target.WriteLn('Usage:', Yellow);
   Target.WriteLn('  ' + Usage + ' [options]');
   for Pass := 0 to 1 do
   begin
-    S := '';
-    for I := 0 to High(D.Items) do
-      if D.Items[I].IsOption = (Pass = 1) then
+    Name := '';
+    for I := 0 to High(Signature.Items) do
+      if Signature.Items[I].IsOption = (Pass = 1) then
       begin
-        if S = '' then
+        if Name = '' then
         begin
           Target.WriteLn('');
           if Pass = 0 then Target.WriteLn('Arguments:', Yellow) else Target.WriteLn('Options:', Yellow);
         end;
-        S := '  ' + Pad(Labels[I], W + 2) + D.Items[I].Help;
-        if D.Items[I].Default <> '' then S := S + ' [default: ' + D.Items[I].Default + ']';
-        if D.Items[I].IsArray and D.Items[I].IsOption then S := S + ' (can be repeated)';
-        Target.WriteLn(S);
+        Name := '  ' + Pad(Labels[I], Size + 2) + Signature.Items[I].Help;
+        if Signature.Items[I].Default <> '' then Name := Name + ' [default: ' + Signature.Items[I].Default + ']';
+        if Signature.Items[I].IsArray and Signature.Items[I].IsOption then Name := Name + ' (can be repeated)';
+        Target.WriteLn(Name);
       end;
   end;
 end;
@@ -1021,26 +1021,26 @@ end;
 function TCli.RunWith(const Args: TStringArray; Target: TConsoleOutput; Interactive: Boolean): Integer;
 var
   Rest: TStringArray;
-  Name, S: string;
+  Name, Arg: string;
   Help, OnlyArgs: Boolean;
-  E: TCommandEntry;
+  CommandEntry: TCommandEntry;
 begin
   Rest := nil;
   Name := '';
   Help := False;
   OnlyArgs := False;
-  for S in Args do
+  for Arg in Args do
   begin
-    if S = '--' then OnlyArgs := True;
+    if Arg = '--' then OnlyArgs := True;
     if not OnlyArgs then
-      case S of
+      case Arg of
         '-h', '--help': begin Help := True; Continue; end;
         '-q', '--quiet': begin Target.Quiet := True; Continue; end;
         '-n', '--no-interaction': begin Interactive := False; Continue; end;
         '--ansi': begin Target.Color := True; Continue; end;
         '--no-ansi': begin Target.Color := False; Continue; end;
       end;
-    if (Name = '') and (S <> '') and (S[1] <> '-') then Name := S else Push(Rest, S);
+    if (Name = '') and (Arg <> '') and (Arg[1] <> '-') then Name := Arg else Push(Rest, Arg);
   end;
   if Name = 'help' then
   begin
@@ -1060,24 +1060,24 @@ begin
       Target.WriteLn('Unknown option: ' + Rest[0], Red);
       Exit(1);
     end;
-    if Length(Rest) > 0 then S := Rest[0] else S := '';
-    PrintList(Target, S);
+    if Length(Rest) > 0 then Arg := Rest[0] else Arg := '';
+    PrintList(Target, Arg);
     Exit(0);
   end;
-  E := Find(Name);
-  if E = nil then
+  CommandEntry := Find(Name);
+  if CommandEntry = nil then
   begin
     Target.WriteLn('The command "' + Name + '" does not exist.', Red);
-    S := Suggest(Name);
-    if S <> '' then Target.WriteLn('Did you mean?' + S);
+    Arg := Suggest(Name);
+    if Arg <> '' then Target.WriteLn('Did you mean?' + Arg);
     Exit(1);
   end;
   if Help then
   begin
-    PrintHelp(E, Target);
+    PrintHelp(CommandEntry, Target);
     Exit(0);
   end;
-  Result := Execute(E, Rest, Target, Interactive);
+  Result := Execute(CommandEntry, Rest, Target, Interactive);
 end;
 
 function TCli.Run(const Args: TStringArray): Integer;

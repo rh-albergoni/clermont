@@ -26,7 +26,7 @@ begin
   inherited Destroy;
 end;
 
-function TWhere.TestText(P: PChar; Len: Integer): Boolean;
+function TWhere.TestText(Cursor: PChar; Len: Integer): Boolean;
 type
   TChars = set of Char;
 
@@ -35,20 +35,20 @@ type
     I: Integer;
   begin
     for I := 0 to Len - 1 do
-      if not (P[I] in Chars) then Exit(False);
+      if not (Cursor[I] in Chars) then Exit(False);
     Result := Len > 0;
   end;
 
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
   case FKind of
     wkAny: Result := Len > 0;
     wkNumber: Result := AllIn(['0'..'9']);
     wkAlpha: Result := AllIn(['a'..'z', 'A'..'Z']);
     wkAlphaNumeric: Result := AllIn(['a'..'z', 'A'..'Z', '0'..'9']);
-    wkUlid: Result := (Len = 26) and (P^ in ['0'..'7']) and
+    wkUlid: Result := (Len = 26) and (Cursor^ in ['0'..'7']) and
       AllIn(['0'..'9', 'A'..'H', 'J', 'K', 'M', 'N', 'P'..'T', 'V'..'Z', 'a'..'h', 'j', 'k', 'm', 'n', 'p'..'t', 'v'..'z']);
     wkUuid:
       begin
@@ -56,31 +56,31 @@ begin
         for I := 0 to 35 do
           if I in [8, 13, 18, 23] then
           begin
-            if P[I] <> '-' then Exit(False);
+            if Cursor[I] <> '-' then Exit(False);
           end
-          else if not (P[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then Exit(False);
+          else if not (Cursor[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then Exit(False);
         Result := True;
       end;
     wkIn:
       begin
         for I := 0 to High(FList) do
-          if (Length(FList[I]) = Len) and (CompareByte(PChar(FList[I])^, P^, Len) = 0) then Exit(True);
+          if (Length(FList[I]) = Len) and (CompareByte(PChar(FList[I])^, Cursor^, Len) = 0) then Exit(True);
         Result := False;
       end;
   else
-    SetString(S, P, Len);
-    Result := FRegex.Match(S) = rmYes;
+    SetString(Text, Cursor, Len);
+    Result := FRegex.Match(Text) = rmYes;
   end;
 end;
 
-function TWhere.Test(const S: TSlice): Boolean;
+function TWhere.Test(const Slice: TSlice): Boolean;
 var
-  D: string;
+  Text: string;
 begin
-  if S.P = nil then Exit(True); { missing optional }
-  if IndexByte(S.P^, S.Len, Ord('%')) < 0 then Exit(TestText(S.P, S.Len));
-  D := UrlDecode(S.P, S.Len, False);
-  Result := TestText(PChar(D), Length(D));
+  if Slice.Data = nil then Exit(True); { missing optional }
+  if IndexByte(Slice.Data^, Slice.Len, Ord('%')) < 0 then Exit(TestText(Slice.Data, Slice.Len));
+  Text := UrlDecode(Slice.Data, Slice.Len, False);
+  Result := TestText(PChar(Text), Length(Text));
 end;
 
 { ---------- TRoute ---------- }
@@ -92,21 +92,21 @@ end;
 
 destructor TRoute.Destroy;
 var
-  W: TWhere;
+  Condition: TWhere;
 begin
-  for W in FWheres do W.Free;
+  for Condition in FWheres do Condition.Free;
   inherited Destroy;
 end;
 
-function TRoute.Name(const S: string): TRoute;
+function TRoute.Name(const Text: string): TRoute;
 begin
-  FName := FNamePrefix + S;
+  FName := FNamePrefix + Text;
   Result := Self;
 end;
 
-function TRoute.Middleware(const S: string): TRoute;
+function TRoute.Middleware(const Text: string): TRoute;
 begin
-  Push(FMiddleware, S);
+  Push(FMiddleware, Text);
   Result := Self;
 end;
 
@@ -116,14 +116,14 @@ begin
   Result := Self;
 end;
 
-function TRoute.Middleware(C: TMiddlewareClass): TRoute;
+function TRoute.Middleware(AMiddleware: TMiddlewareClass): TRoute;
 begin
-  Result := Middleware(C, []);
+  Result := Middleware(AMiddleware, []);
 end;
 
-function TRoute.Middleware(C: TMiddlewareClass; const Args: array of string): TRoute;
+function TRoute.Middleware(AMiddleware: TMiddlewareClass; const Args: array of string): TRoute;
 begin
-  Push(FMiddleware, TMiddlewareConfig.Spec(C, Args));
+  Push(FMiddleware, TMiddlewareConfig.Spec(AMiddleware, Args));
   Result := Self;
 end;
 
@@ -133,16 +133,16 @@ begin
   Result := Self;
 end;
 
-function TRoute.WithoutMiddleware(C: TMiddlewareClass): TRoute;
+function TRoute.WithoutMiddleware(AMiddleware: TMiddlewareClass): TRoute;
 begin
-  Push(FWithout, TMiddlewareConfig.Spec(C, []));
+  Push(FWithout, TMiddlewareConfig.Spec(AMiddleware, []));
   Result := Self;
 end;
 
-procedure TRoute.AddWhere(W: TWhere);
+procedure TRoute.AddWhere(Condition: TWhere);
 begin
   SetLength(FWheres, Length(FWheres) + 1);
-  FWheres[High(FWheres)] := W;
+  FWheres[High(FWheres)] := Condition;
 end;
 
 function TRoute.Can(const Ability: string; const Param: string): TRoute;
@@ -198,9 +198,9 @@ begin
   Result := Self;
 end;
 
-function TRoute.Domain(const S: string): TRoute;
+function TRoute.Domain(const Text: string): TRoute;
 begin
-  FDomain := LowerCase(S);
+  FDomain := LowerCase(Text);
   Result := Self;
 end;
 
@@ -230,7 +230,7 @@ end;
 
 function TRoute.ActionName: string;
 var
-  F: TFrame;
+  Frame: TFrame;
   Name_: string;
 begin
   case FAction.Kind of
@@ -250,7 +250,7 @@ begin
     Exit;
   end;
   { standalone function: in dev mode we can tell where it is }
-  if Locate(FAction.Code, F) then Result := ExtractFileName(F.FileName) + ':' + IntToStr(F.Line)
+  if Locate(FAction.Code, Frame) then Result := ExtractFileName(Frame.FileName) + ':' + IntToStr(Frame.Line)
   else Result := 'function';
 end;
 
@@ -279,12 +279,12 @@ end;
 procedure TRoute.ParsePath;
 var
   Parts, Hosts: TStringArray;
-  I, K, P: Integer;
-  S: string;
+  I, K, Position: Integer;
+  Text: string;
   Seg: TSegment;
-  W: TWhere;
+  Condition: TWhere;
   SawOptional: Boolean;
-  C: Char;
+  Character: Char;
 
   procedure AddParam(const ParamName: string);
   var
@@ -311,40 +311,40 @@ begin
     for I := 0 to High(Parts) do
     begin
       Seg := Default(TSegment);
-      S := Parts[I];
-      if S[1] = '{' then
+      Text := Parts[I];
+      if Text[1] = '{' then
       begin
-        if S[Length(S)] <> '}' then
+        if Text[Length(Text)] <> '}' then
           raise ERouting.CreateFmt('%s: the parameter must take up the whole segment between the slashes', [FPath]);
-        S := Copy(S, 2, Length(S) - 2);
+        Text := Copy(Text, 2, Length(Text) - 2);
         Seg.IsParam := True;
-        if (S <> '') and (S[Length(S)] = '?') then
+        if (Text <> '') and (Text[Length(Text)] = '?') then
         begin
           Seg.Optional := True;
-          SetLength(S, Length(S) - 1);
+          SetLength(Text, Length(Text) - 1);
         end;
-        P := Pos(':', S);
-        if P > 0 then
+        Position := Pos(':', Text);
+        if Position > 0 then
         begin
-          Seg.Field := Copy(S, P + 1, MaxInt);
-          SetLength(S, P - 1);
-          for C in Seg.Field do
-            if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+          Seg.Field := Copy(Text, Position + 1, MaxInt);
+          SetLength(Text, Position - 1);
+          for Character in Seg.Field do
+            if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
               raise ERouting.CreateFmt('Invalid field in %s: %s', [FPath, Seg.Field]);
         end;
         if SawOptional and not Seg.Optional then
           raise ERouting.CreateFmt('%s: an optional parameter can only be followed by another optional one', [FPath]);
         SawOptional := Seg.Optional;
-        AddParam(S);
+        AddParam(Text);
       end
       else
       begin
-        if (Pos('{', S) > 0) or (Pos('}', S) > 0) then
+        if (Pos('{', Text) > 0) or (Pos('}', Text) > 0) then
           raise ERouting.CreateFmt('%s: the parameter must take up the whole segment between the slashes', [FPath]);
         if SawOptional then
           raise ERouting.CreateFmt('%s: an optional parameter can only be followed by another optional one', [FPath]);
       end;
-      Seg.Text := S;
+      Seg.Text := Text;
       SetLength(FSegments, I + 1);
       FSegments[I] := Seg;
     end;
@@ -355,13 +355,13 @@ begin
     Hosts := SplitBy(FDomain, '.');
     for I := 0 to High(Hosts) do
     begin
-      S := Hosts[I];
-      if (S <> '') and (S[1] = '{') and (S[Length(S)] = '}') then
+      Text := Hosts[I];
+      if (Text <> '') and (Text[1] = '{') and (Text[Length(Text)] = '}') then
       begin
-        AddParam(Copy(S, 2, Length(S) - 2));
-        S := '{';
+        AddParam(Copy(Text, 2, Length(Text) - 2));
+        Text := '{';
       end;
-      Push(FHostParts, S);
+      Push(FHostParts, Text);
     end;
   end;
 
@@ -373,10 +373,10 @@ begin
     for K := 0 to High(Router.FPatterns) do
       if Router.FPatterns[K].Param = FParams[I] then
       begin
-        W := nil;
-        for P := 0 to High(FWheres) do
-          if FWheres[P].FParam = FParams[I] then W := FWheres[P];
-        if W = nil then Where(FParams[I], Router.FPatterns[K].Pattern);
+        Condition := nil;
+        for Position := 0 to High(FWheres) do
+          if FWheres[Position].FParam = FParams[I] then Condition := FWheres[Position];
+        if Condition = nil then Where(FParams[I], Router.FPatterns[K].Pattern);
       end;
     for K := 0 to High(FWheres) do
       if FWheres[K].FParam = FParams[I] then FChecks[I] := FWheres[K];
@@ -388,80 +388,80 @@ begin
       Continue;
     end;
   { .* takes the rest of the path, slashes included, and is only valid in the last segment }
-  P := 0;
+  Position := 0;
   for I := 0 to High(FSegments) do
     if FSegments[I].IsParam then
     begin
-      if (FChecks[P] <> nil) and (FChecks[P].FKind = wkAny) then
+      if (FChecks[Position] <> nil) and (FChecks[Position].FKind = wkAny) then
       begin
         if I < High(FSegments) then
           raise ERouting.CreateFmt('%s: .* can only be used in the last parameter', [FPath]);
         FSegments[I].IsRest := True;
       end;
-      Inc(P);
+      Inc(Position);
     end;
 end;
 
 function TRoute.MatchHost(const Host: TSlice; var Values: TSlices): Boolean;
 var
-  P, Start, Stop: PChar;
-  I, N: Integer;
+  Cursor, Start, Stop: PChar;
+  I, Params: Integer;
 begin
-  P := Host.P;
-  Stop := P + Host.Len;
-  N := FPathParams;
+  Cursor := Host.Data;
+  Stop := Cursor + Host.Len;
+  Params := FPathParams;
   for I := 0 to High(FHostParts) do
   begin
-    Start := P;
-    while (P < Stop) and (P^ <> '.') do Inc(P);
+    Start := Cursor;
+    while (Cursor < Stop) and (Cursor^ <> '.') do Inc(Cursor);
     if FHostParts[I] = '{' then
     begin
-      if P = Start then Exit(False);
-      Values[N].P := Start;
-      Values[N].Len := P - Start;
-      Inc(N);
+      if Cursor = Start then Exit(False);
+      Values[Params].Data := Start;
+      Values[Params].Len := Cursor - Start;
+      Inc(Params);
     end
-    else if (P - Start <> Length(FHostParts[I])) or
-      (StrLIComp(Start, PChar(FHostParts[I]), P - Start) <> 0) then Exit(False);
+    else if (Cursor - Start <> Length(FHostParts[I])) or
+      (StrLIComp(Start, PChar(FHostParts[I]), Cursor - Start) <> 0) then Exit(False);
     if I < High(FHostParts) then
     begin
-      if P >= Stop then Exit(False);
-      Inc(P);
+      if Cursor >= Stop then Exit(False);
+      Inc(Cursor);
     end;
   end;
-  Result := P >= Stop;
+  Result := Cursor >= Stop;
 end;
 
 { decides which URL parameter feeds each method argument }
 procedure TRoute.CompileArgs;
 var
   I, K, Next, Models, Seg: Integer;
-  C: TClass;
-  S: string;
+  Args: TClass;
+  Text: string;
   Rule: TBindRule;
   Used: array of Boolean;
 
   procedure AddRule(Param: Integer; Cls: TBindableClass);
   var
-    X, SegIdx: Integer;
+    First, SegIdx: Integer;
   begin
     Rule := Default(TBindRule);
     Rule.Param := Param;
     Rule.Cls := Cls;
     Rule.Parent := -1;
     SegIdx := -1;
-    for X := 0 to High(FSegments) do
-      if FSegments[X].IsParam then
+    for First := 0 to High(FSegments) do
+      if FSegments[First].IsParam then
       begin
         Inc(SegIdx);
-        if SegIdx = Param then Rule.Field := FSegments[X].Field;
+        if SegIdx = Param then Rule.Field := FSegments[First].Field;
       end;
     { Route.Bind / Route.Model take priority }
-    for X := 0 to High(Router.FBinders) do
-      if Router.FBinders[X].Param = FParams[Param] then
+    for First := 0 to High(Router.FBinders) do
+      if Router.FBinders[First].Param = FParams[Param] then
       begin
-        Rule.Func := Router.FBinders[X].Func;
-        if Rule.Cls = nil then Rule.Cls := Router.FBinders[X].Cls;
+        Rule.Func := Router.FBinders[First].Func;
+        if Rule.Cls = nil then Rule.Cls := Router.FBinders[First].Cls;
       end;
     if FScoped and (Length(FBinds) > 0) then Rule.Parent := FBinds[High(FBinds)].Param;
     SetLength(FBinds, Length(FBinds) + 1);
@@ -474,21 +474,21 @@ begin
   Models := 0;
   for I := 0 to FAction.Count - 1 do
   begin
-    C := FAction.Args[I];
-    if C.InheritsFrom(TRequest) then
+    Args := FAction.Args[I];
+    if Args.InheritsFrom(TRequest) then
     begin
-      if (FRequestClass <> TRequest) and (C <> TRequest) then
+      if (FRequestClass <> TRequest) and (Args <> TRequest) then
         raise ERouting.CreateFmt('%s: only one FormRequest per route', [FPath]);
-      if C <> TRequest then FRequestClass := TRequestClass(C);
+      if Args <> TRequest then FRequestClass := TRequestClass(Args);
       FArgParam[I] := -1;
     end
-    else if C.InheritsFrom(TBindable) then
+    else if Args.InheritsFrom(TBindable) then
     begin
       Inc(Models);
       FArgParam[I] := -2;
     end
     else
-      raise ERouting.CreateFmt('%s: %s is neither a TRequest nor a model (TBindable)', [FPath, C.ClassName]);
+      raise ERouting.CreateFmt('%s: %s is neither a TRequest nor a model (TBindable)', [FPath, Args.ClassName]);
   end;
   if Models > FPathParams then
     raise ERouting.CreateFmt('%s: the method takes %d model(s), but the URL has %d parameter(s)', [FPath, Models, FPathParams]);
@@ -500,9 +500,9 @@ begin
     for I := 0 to FAction.Count - 1 do
     begin
       if FArgParam[I] <> -2 then Continue;
-      S := SnakeCase(Copy(FAction.Args[I].ClassName, 2, MaxInt));
+      Text := SnakeCase(Copy(FAction.Args[I].ClassName, 2, MaxInt));
       for K := 0 to FPathParams - 1 do
-        if not Used[K] and ((FParams[K] = S) or
+        if not Used[K] and ((FParams[K] = Text) or
           (CompareText(StringReplace(FParams[K], '_', '', [rfReplaceAll]), Copy(FAction.Args[I].ClassName, 2, MaxInt)) = 0)) then
         begin
           FArgParam[I] := K;
@@ -555,7 +555,7 @@ end;
 procedure TRoute.ResolveBindings(Request: TRequest);
 var
   I: Integer;
-  B: ^TBindRule;
+  Binds: ^TBindRule;
   Obj, Parent: TBindable;
   Value: string;
   E: ERecordNotFound;
@@ -563,27 +563,27 @@ begin
   if Request.BindingsResolved then Exit;
   for I := 0 to High(FBinds) do
   begin
-    B := @FBinds[I];
-    if Request.RouteSlice(B^.Param).P = nil then Continue; { missing optional: nil }
-    Value := Request.RouteValue(B^.Param);
+    Binds := @FBinds[I];
+    if Request.RouteSlice(Binds^.Param).Data = nil then Continue; { missing optional: nil }
+    Value := Request.RouteValue(Binds^.Param);
     Parent := nil;
-    if B^.Parent >= 0 then Parent := Request.BoundModel(FParams[B^.Parent]);
-    if Assigned(B^.Func) then Obj := B^.Func(Value)
-    else if Parent <> nil then Obj := Parent.ResolveChildRouteBinding(FParams[B^.Param], Value, B^.Field)
-    else if FTrashed then Obj := B^.Cls.ResolveSoftDeletableRouteBinding(Value, B^.Field)
-    else Obj := B^.Cls.ResolveRouteBinding(Value, B^.Field);
+    if Binds^.Parent >= 0 then Parent := Request.BoundModel(FParams[Binds^.Parent]);
+    if Assigned(Binds^.Func) then Obj := Binds^.Func(Value)
+    else if Parent <> nil then Obj := Parent.ResolveChildRouteBinding(FParams[Binds^.Param], Value, Binds^.Field)
+    else if FTrashed then Obj := Binds^.Cls.ResolveSoftDeletableRouteBinding(Value, Binds^.Field)
+    else Obj := Binds^.Cls.ResolveRouteBinding(Value, Binds^.Field);
     if Obj = nil then
     begin
-      if B^.Cls <> nil then
-        E := ERecordNotFound.Create(404, Trans('http.model_not_found', ['model', Copy(B^.Cls.ClassName, 2, MaxInt), 'id', Value]))
+      if Binds^.Cls <> nil then
+        E := ERecordNotFound.Create(404, Trans('http.model_not_found', ['model', Copy(Binds^.Cls.ClassName, 2, MaxInt), 'id', Value]))
       else
         E := ERecordNotFound.Create(404, StatusMessage(404));
       raise E;
     end;
     { a typed route trusts the type when calling the method }
-    if (B^.Cls <> nil) and not (Obj is B^.Cls) then
-      raise ERouting.CreateFmt('The binding for {%s} returned %s, expected %s', [FParams[B^.Param], Obj.ClassName, B^.Cls.ClassName]);
-    Request.SetBound(B^.Param, Obj);
+    if (Binds^.Cls <> nil) and not (Obj is Binds^.Cls) then
+      raise ERouting.CreateFmt('The binding for {%s} returned %s, expected %s', [FParams[Binds^.Param], Obj.ClassName, Binds^.Cls.ClassName]);
+    Request.SetBound(Binds^.Param, Obj);
   end;
   Request.BindingsResolved := True;
 end;
@@ -626,36 +626,36 @@ end;
 
 function TRoute.Execute(Request: TRequest): TObject;
 type
-  TCall1 = function(A: TObject): TObject of object;
-  TCall2 = function(A, B: TObject): TObject of object;
-  TCall3 = function(A, B, C: TObject): TObject of object;
+  TCall1 = function(First: TObject): TObject of object;
+  TCall2 = function(First, Second: TObject): TObject of object;
+  TCall3 = function(First, Second, Third: TObject): TObject of object;
 var
-  M: TMethod;
-  C: TController;
-  A: array[0..2] of TObject;
+  Method: TMethod;
+  Controller: TController;
+  Instances: array[0..2] of TObject;
   I: Integer;
 begin
   if FAction.Kind = akPlain then Exit(TPlainAction(FAction.Code)(Request));
   if FAction.Kind >= akRedirect then Exit(ExecuteSpecial(Request));
   if FAction.Cls <> nil then
   begin
-    C := FAction.Cls.Create;
-    C.FRequest := Request;
-    if Length(FPlan^.Items) > 0 then Container.Inject(C, FPlan) else C.Injected;
-    if FAction.Kind = akInvoke then Exit(C.Invoke(Request));
-    M.Data := C;
+    Controller := FAction.Cls.Create;
+    Controller.FRequest := Request;
+    if Length(FPlan^.Items) > 0 then Container.Inject(Controller, FPlan) else Controller.Injected;
+    if FAction.Kind = akInvoke then Exit(Controller.Invoke(Request));
+    Method.Data := Controller;
   end
   else
-    M.Data := FAction.Data;
-  M.Code := FAction.Code;
+    Method.Data := FAction.Data;
+  Method.Code := FAction.Code;
   for I := 0 to FAction.Count - 1 do
-    if FArgParam[I] < 0 then A[I] := Request
-    else A[I] := Request.BoundModel(FParams[FArgParam[I]]);
+    if FArgParam[I] < 0 then Instances[I] := Request
+    else Instances[I] := Request.BoundModel(FParams[FArgParam[I]]);
   { safe: the request was created with the class the method expects, and the models were checked }
   case FAction.Count of
-    1: Result := TCall1(M)(A[0]);
-    2: Result := TCall2(M)(A[0], A[1]);
+    1: Result := TCall1(Method)(Instances[0]);
+    2: Result := TCall2(Method)(Instances[0], Instances[1]);
   else
-    Result := TCall3(M)(A[0], A[1], A[2]);
+    Result := TCall3(Method)(Instances[0], Instances[1], Instances[2]);
   end;
 end;

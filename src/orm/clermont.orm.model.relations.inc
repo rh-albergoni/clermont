@@ -2,29 +2,29 @@
 
 { ---- relations in the object ---- }
 
-function TModelBase.IsLoaded(R: TRelationDef): Boolean;
+function TModelBase.IsLoaded(Relation: TRelationDef): Boolean;
 begin
-  Result := FLoaded and (QWord(1) shl R.FIndex) <> 0;
+  Result := FLoaded and (QWord(1) shl Relation.FIndex) <> 0;
 end;
 
-function TModelBase.GetRelated(R: TRelationDef): TObject;
+function TModelBase.GetRelated(Relation: TRelationDef): TObject;
 begin
-  if R.FOffset >= 0 then Result := TObject(PPointer(Pointer(Self) + R.FOffset)^)
-  else if (FMore <> nil) and (R.FIndex < Length(FMore^.Related)) then Result := FMore^.Related[R.FIndex]
+  if Relation.FOffset >= 0 then Result := TObject(PPointer(Pointer(Self) + Relation.FOffset)^)
+  else if (FMore <> nil) and (Relation.FIndex < Length(FMore^.Related)) then Result := FMore^.Related[Relation.FIndex]
   else Result := nil;
 end;
 
-procedure TModelBase.SetRelated(R: TRelationDef; Obj: TObject);
+procedure TModelBase.SetRelated(Relation: TRelationDef; Obj: TObject);
 begin
-  FLoaded := FLoaded or (QWord(1) shl R.FIndex);
-  if R.FOffset >= 0 then
+  FLoaded := FLoaded or (QWord(1) shl Relation.FIndex);
+  if Relation.FOffset >= 0 then
   begin
-    PPointer(Pointer(Self) + R.FOffset)^ := Pointer(Obj);
+    PPointer(Pointer(Self) + Relation.FOffset)^ := Pointer(Obj);
     Exit;
   end;
   More;
   if Length(FMore^.Related) = 0 then SetLength(FMore^.Related, Length(Info.Relations));
-  FMore^.Related[R.FIndex] := Obj;
+  FMore^.Related[Relation.FIndex] := Obj;
 end;
 
 function TModelBase.RelationLoaded(const Name: string): Boolean;
@@ -34,145 +34,145 @@ end;
 
 function TModelBase.GetRelation(const Name: string): TObject;
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
-  R := Info.Relation(Name);
-  if not IsLoaded(R) then
+  Relation := Info.Relation(Name);
+  if not IsLoaded(Relation) then
   begin
     if NoLazyLoading and FFromList then
       raise ELazyLoading.CreateFmt('Relation %s of %s was not loaded: use Include (avoids one query per record)', [Name, ClassName]);
     DoLoad([Name], nil, True);
   end;
-  Result := GetRelated(R);
+  Result := GetRelated(Relation);
 end;
 
 procedure TModelBase.SetRelation(const Name: string; Obj: TObject);
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
-  R := Info.Relation(Name);
+  Relation := Info.Relation(Name);
   if Obj <> nil then
-    if R.Many then
+    if Relation.Many then
     begin
-      if not (Obj is TModelCollection) then R.Fail('expects a collection');
+      if not (Obj is TModelCollection) then Relation.Fail('expects a collection');
     end
-    else if not (Obj is TModelBase) or ((R.FTarget <> nil) and not Obj.InheritsFrom(R.FTarget)) then R.Fail('expects another model');
-  SetRelated(R, Obj);
+    else if not (Obj is TModelBase) or ((Relation.FTarget <> nil) and not Obj.InheritsFrom(Relation.FTarget)) then Relation.Fail('expects another model');
+  SetRelated(Relation, Obj);
 end;
 
 procedure TModelBase.UnsetRelation(const Name: string);
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
-  R := Info.Relation(Name);
-  SetRelated(R, nil);
-  FLoaded := FLoaded and not (QWord(1) shl R.FIndex);
+  Relation := Info.Relation(Name);
+  SetRelated(Relation, nil);
+  FLoaded := FLoaded and not (QWord(1) shl Relation.FIndex);
 end;
 
 procedure TModelBase.Associate(const Relation: string; Owner: TModelBase);
 var
-  R: TRelationDef;
+  Definition: TRelationDef;
 begin
-  R := Info.Relation(Relation);
+  Definition := Info.Relation(Relation);
   if Owner = nil then
   begin
     Dissociate(Relation);
     Exit;
   end;
-  case R.FKind of
+  case Definition.FKind of
     rkBelongsTo:
       begin
-        if not Owner.InheritsFrom(R.FTarget) then R.Fail('expects ' + R.FTarget.ClassName);
-        Assign(R.FParentProp, Owner.ValueAt(Owner.Info.NeedProp(R.FLocalKey), True));
+        if not Owner.InheritsFrom(Definition.FTarget) then Definition.Fail('expects ' + Definition.FTarget.ClassName);
+        Assign(Definition.FParentProp, Owner.ValueAt(Owner.Info.NeedProp(Definition.FLocalKey), True));
       end;
     rkMorphTo:
       begin
-        Assign(R.FParentProp, Owner.KeyValue);
-        Assign(R.FTypeProp, MorphNameOf(Owner.ClassType));
+        Assign(Definition.FParentProp, Owner.KeyValue);
+        Assign(Definition.FTypeProp, MorphNameOf(Owner.ClassType));
       end;
   else
-    R.Fail('Associate only applies to BelongsTo and MorphTo');
+    Definition.Fail('Associate only applies to BelongsTo and MorphTo');
   end;
-  SetRelated(R, Owner);
+  SetRelated(Definition, Owner);
 end;
 
 procedure TModelBase.Dissociate(const Relation: string);
 var
-  R: TRelationDef;
+  Definition: TRelationDef;
 begin
-  R := Info.Relation(Relation);
-  if not (R.FKind in [rkBelongsTo, rkMorphTo]) then R.Fail('Dissociate only applies to BelongsTo and MorphTo');
-  Assign(R.FParentProp, DbNull);
-  if R.FKind = rkMorphTo then Assign(R.FTypeProp, DbNull);
-  SetRelated(R, nil);
+  Definition := Info.Relation(Relation);
+  if not (Definition.FKind in [rkBelongsTo, rkMorphTo]) then Definition.Fail('Dissociate only applies to BelongsTo and MorphTo');
+  Assign(Definition.FParentProp, DbNull);
+  if Definition.FKind = rkMorphTo then Assign(Definition.FTypeProp, DbNull);
+  SetRelated(Definition, nil);
 end;
 
 procedure TModelBase.StartRelation(Rel: TModelQuery; const Name: string);
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
-  R := Info.Relation(Name);
-  if R.FKind = rkMorphTo then
+  Relation := Info.Relation(Name);
+  if Relation.FKind = rkMorphTo then
   begin
-    if not IsNullAt(R.FTypeProp) then
-      if not GetMorphedModel(ValueAt(R.FTypeProp).AsText).InheritsFrom(Rel.FInfo.Cls) then
-        R.Fail('the owner is of another type');
+    if not IsNullAt(Relation.FTypeProp) then
+      if not GetMorphedModel(ValueAt(Relation.FTypeProp).AsText).InheritsFrom(Rel.FInfo.Cls) then
+        Relation.Fail('the owner is of another type');
   end
-  else if not R.FTarget.InheritsFrom(Rel.FInfo.Cls) then
-    R.Fail('it is for ' + R.FTarget.ClassName + ', not ' + Rel.FInfo.Cls.ClassName);
-  Rel.InitRelation(R, Self);
+  else if not Relation.FTarget.InheritsFrom(Rel.FInfo.Cls) then
+    Relation.Fail('it is for ' + Relation.FTarget.ClassName + ', not ' + Rel.FInfo.Cls.ClassName);
+  Rel.InitRelation(Relation, Self);
 end;
 
 function TModelBase.RelationQuery(const Name: string): TModelQuery;
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
-  R := Info.Relation(Name);
-  if R.FTarget = nil then R.Fail('use Related with the owner type');
-  Result := TModelQuery.CreateFor(R.FTarget);
+  Relation := Info.Relation(Name);
+  if Relation.FTarget = nil then Relation.Fail('use Related with the owner type');
+  Result := TModelQuery.CreateFor(Relation.FTarget);
   StartRelation(Result, Name);
 end;
 
 function TModelBase.OwnerRelation(Owner: TClass; const Name: string): string;
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
   if Name <> '' then
   begin
-    R := Info.FindRelation(Name);
-    if (R <> nil) and (R.FKind in [rkBelongsTo, rkMorphTo]) then Exit(R.FName);
+    Relation := Info.FindRelation(Name);
+    if (Relation <> nil) and (Relation.FKind in [rkBelongsTo, rkMorphTo]) then Exit(Relation.FName);
     Exit('');
   end;
   { if there is more than one, the one with the class name }
   Result := '';
-  for R in Info.Relations do
-    if (R.FKind = rkBelongsTo) and Owner.InheritsFrom(R.FTarget) and ((Result = '') or SameText(R.FSnake, BaseName(Owner))) then
-      Result := R.FName;
+  for Relation in Info.Relations do
+    if (Relation.FKind = rkBelongsTo) and Owner.InheritsFrom(Relation.FTarget) and ((Result = '') or SameText(Relation.FSnake, BaseName(Owner))) then
+      Result := Relation.FName;
 end;
 
 function TModelBase.ChildRelation(Child: TClass; const Name: string): string;
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
   if Name <> '' then
   begin
-    R := Info.FindRelation(Name);
-    if (R <> nil) and not (R.FKind in [rkBelongsTo, rkMorphTo]) then Exit(R.FName);
+    Relation := Info.FindRelation(Name);
+    if (Relation <> nil) and not (Relation.FKind in [rkBelongsTo, rkMorphTo]) then Exit(Relation.FName);
     Exit('');
   end;
   Result := '';
-  for R in Info.Relations do
-    if not (R.FKind in [rkBelongsTo, rkMorphTo, rkHasOneThrough, rkHasManyThrough]) and Child.InheritsFrom(R.FTarget) and
-       ((Result = '') or SameText(R.FSnake, PluralName(BaseName(Child)))) then
-      Result := R.FName;
+  for Relation in Info.Relations do
+    if not (Relation.FKind in [rkBelongsTo, rkMorphTo, rkHasOneThrough, rkHasManyThrough]) and Child.InheritsFrom(Relation.FTarget) and
+       ((Result = '') or SameText(Relation.FSnake, PluralName(BaseName(Child)))) then
+      Result := Relation.FName;
 end;
 
 function TModelBase.IsManyToMany(const Relation: string): Boolean;
 var
-  R: TRelationDef;
+  Definition: TRelationDef;
 begin
-  R := Info.FindRelation(Relation);
-  Result := (R <> nil) and R.HasPivot;
+  Definition := Info.FindRelation(Relation);
+  Result := (Definition <> nil) and Definition.HasPivot;
 end;
 
 procedure TModelBase.Adopt(const Relation: string; Child: TModelBase);

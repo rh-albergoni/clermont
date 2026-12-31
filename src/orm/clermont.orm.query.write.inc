@@ -2,16 +2,16 @@
 
 { ---- writing ---- }
 
-procedure TModelQuery.FillRelation(M: TModelBase);
+procedure TModelQuery.FillRelation(Model: TModelBase);
 begin
   if FRel = nil then Exit;
   if not FParent.FExists then FRel.Fail('save ' + FParent.ClassName + ' before creating through the relation');
   case FRel.FKind of
-    rkHasOne, rkHasMany: M.Assign(FRel.FChildProp, FParent.ValueAt(FRel.FParentProp, True));
+    rkHasOne, rkHasMany: Model.Assign(FRel.FChildProp, FParent.ValueAt(FRel.FParentProp, True));
     rkMorphOne, rkMorphMany:
       begin
-        M.Assign(FRel.FChildProp, FParent.ValueAt(FRel.FParentProp, True));
-        M.Assign(M.Info.NeedProp(FRel.FMorphType), FRel.FMorphValue);
+        Model.Assign(FRel.FChildProp, FParent.ValueAt(FRel.FParentProp, True));
+        Model.Assign(Model.Info.NeedProp(FRel.FMorphType), FRel.FMorphValue);
       end;
     rkHasOneThrough, rkHasManyThrough: FRel.Fail('cannot create through a "through" relation');
   end;
@@ -56,7 +56,7 @@ end;
 { Mode: 0 = FirstOrNew, 1 = FirstOrCreate, 2 = CreateOrFirst, 3 = UpdateOrCreate }
 function TModelQuery.FirstOr(const Attributes, Values: array of TDbValue; Mode: Integer): TModelBase;
 var
-  F: TModelQuery;
+  ModelQuery: TModelQuery;
   All: TDbValues;
   Pin: TTransaction;
 
@@ -88,12 +88,12 @@ var
 begin
   All := DbParams(Attributes);
   AddParams(All, Values);
-  F := TModelQuery(CloneCore);
-  F.Enclose;
-  F.DoWherePairs('AND', Attributes);
+  ModelQuery := TModelQuery(CloneCore);
+  ModelQuery.Enclose;
+  ModelQuery.DoWherePairs('AND', Attributes);
   if Mode <> 2 then
   begin
-    Result := F.FetchFirst(False);
+    Result := ModelQuery.FetchFirst(False);
     if Result = nil then Result := Unlinked;
     if Result <> nil then
     begin
@@ -111,7 +111,7 @@ begin
       { on the write server: the read replica may not have the record yet }
       Pin := FDb.Reserve;
       try
-        Result := F.FetchFirst(False);
+        Result := ModelQuery.FetchFirst(False);
         if Result = nil then Result := Unlinked;
       finally
         Pin.Rollback;
@@ -124,12 +124,12 @@ end;
 
 procedure TModelQuery.InsertList(List: TManagedList);
 var
-  I, J, N, At, Per: Integer;
-  M: TModelBase;
-  P: TDbValues;
+  I, J, Total, At, Per: Integer;
+  Model: TModelBase;
+  Params: TDbValues;
   Cols, One_, Sql: string;
-  R: TDbResult;
-  K: Boolean;
+  Reply: TDbResult;
+  Flag: Boolean;
   Use: array of Boolean;
 
   procedure Prepare_(Item: TModelBase);
@@ -152,15 +152,15 @@ begin
     if TModelBase(List[I]).FExists then raise EModel.Create('InsertMany with a record that already exists');
     Prepare_(TModelBase(List[I]));
   end;
-  M := TModelBase(List[0]);
-  K := (FInfo.FKey < 0) or not FInfo.FIncrementing or M.IsDirtyAt(FInfo.FKey);
+  Model := TModelBase(List[0]);
+  Flag := (FInfo.FKey < 0) or not FInfo.FIncrementing or Model.IsDirtyAt(FInfo.FKey);
   SetLength(Use, Length(FInfo.Props));
   Cols := '';
   One_ := '';
-  N := 0;
+  Total := 0;
   for J := 0 to High(FInfo.Props) do
   begin
-    if FInfo.Props[J].IsExtra or ((J = FInfo.FKey) and not K) then Continue;
+    if FInfo.Props[J].IsExtra or ((J = FInfo.FKey) and not Flag) then Continue;
     { text that nobody set gets the column default }
     for I := 0 to List.Count - 1 do
       if not TModelBase(List[I]).IsUnset(J) then
@@ -169,16 +169,16 @@ begin
         Break;
       end;
     if not Use[J] then Continue;
-    if N > 0 then
+    if Total > 0 then
     begin
       Cols := Cols + ', ';
       One_ := One_ + ', ';
     end;
     Cols := Cols + FInfo.Props[J].Quoted;
     One_ := One_ + '?';
-    Inc(N);
+    Inc(Total);
   end;
-  Per := FDb.Dialect.MaxParams div N;
+  Per := FDb.Dialect.MaxParams div Total;
   if Per > 500 then Per := 500; { the prepared SQL of each size is kept }
   At := 0;
   while At < List.Count do
@@ -186,20 +186,20 @@ begin
     if Per > List.Count - At then Per := List.Count - At;
     Sql := 'INSERT INTO ' + FInfo.QTable + ' (' + Cols + ') VALUES (' + One_ + ')';
     for I := 2 to Per do Sql := Sql + ', (' + One_ + ')';
-    P := nil;
-    SetLength(P, Per * N);
-    R.Affected := 0;
+    Params := nil;
+    SetLength(Params, Per * Total);
+    Reply.Affected := 0;
     for I := At to At + Per - 1 do
     begin
-      M := TModelBase(List[I]);
+      Model := TModelBase(List[I]);
       for J := 0 to High(FInfo.Props) do
       begin
         if not Use[J] then Continue;
-        if M.IsUnset(J) then P[R.Affected] := DbNull else P[R.Affected] := M.ValueAt(J);
-        Inc(R.Affected);
+        if Model.IsUnset(J) then Params[Reply.Affected] := DbNull else Params[Reply.Affected] := Model.ValueAt(J);
+        Inc(Reply.Affected);
       end;
     end;
-    FDb.Run(FDb.Dialect.Finish(Sql), P, nil, R);
+    FDb.Run(FDb.Dialect.Finish(Sql), Params, nil, Reply);
     Inc(At, Per);
   end;
 end;
@@ -217,14 +217,14 @@ var
 begin
   { also reaches the ones already deleted }
   Old := FTrashed;
-  OldAll := S.AllRows;
+  OldAll := State.AllRows;
   if FTrashed = tmWithout then FTrashed := tmWith;
-  if (FTrashed = tmOnly) and (FInfo.FDeleted >= 0) then S.AllRows := True; { OnlyTrashed is already a filter }
+  if (FTrashed = tmOnly) and (FInfo.FDeleted >= 0) then State.AllRows := True; { OnlyTrashed is already a filter }
   try
     Result := inherited Delete;
   finally
     FTrashed := Old;
-    S.AllRows := OldAll;
+    State.AllRows := OldAll;
   end;
 end;
 
@@ -236,20 +236,20 @@ var
 begin
   if FInfo.FDeleted < 0 then raise EModel.Create(FInfo.Cls.ClassName + ' does not use soft delete');
   Old := FTrashed;
-  OldAll := S.AllRows;
+  OldAll := State.AllRows;
   FTrashed := tmOnly;
-  S.AllRows := True;
+  State.AllRows := True;
   try
     Result := Update([FInfo.Props[FInfo.FDeleted].Col, DbNull]);
   finally
     FTrashed := Old;
-    S.AllRows := OldAll;
+    State.AllRows := OldAll;
   end;
 end;
 
 function TModelQuery.DeleteKeys(const Keys: array of TDbValue; Force: Boolean): Int64;
 var
-  L: TManagedList;
+  List: TManagedList;
   I: Integer;
   Done: Boolean;
 begin
@@ -258,11 +258,11 @@ begin
   DoWhereKeys(Keys, False);
   FIncludes := nil;
   if Force and (FInfo.FDeleted >= 0) then FTrashed := tmWith;
-  L := TManagedList.Create;
-  FetchInto(L);
-  for I := 0 to L.Count - 1 do
+  List := TManagedList.Create;
+  FetchInto(List);
+  for I := 0 to List.Count - 1 do
   begin
-    if Force then Done := TModelBase(L[I]).ForceDelete else Done := TModelBase(L[I]).Delete;
+    if Force then Done := TModelBase(List[I]).ForceDelete else Done := TModelBase(List[I]).Delete;
     if Done then Inc(Result);
   end;
 end;
@@ -285,9 +285,9 @@ end;
 
 procedure TModelQuery.SaveMany(const Models: array of TModelBase);
 var
-  M: TModelBase;
+  Model: TModelBase;
 begin
-  for M in Models do Save(M);
+  for Model in Models do Save(Model);
 end;
 
 procedure TModelQuery.Associate(Owner: TModelBase);
@@ -322,21 +322,21 @@ begin
   for Rule in FPivotRules do Result.Where(Rule.Col, Rule.Op, Rule.Value);
 end;
 
-procedure SetPair(var P: TDbValues; const Name: string; const V: TDbValue);
+procedure SetPair(var Params: TDbValues; const Name: string; const Value: TDbValue);
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := 0;
-  while I < High(P) do
+  Index := 0;
+  while Index < High(Params) do
   begin
-    if SameText(P[I].AsText, Name) then
+    if SameText(Params[Index].AsText, Name) then
     begin
-      P[I + 1] := V;
+      Params[Index + 1] := Value;
       Exit;
     end;
-    Inc(I, 2);
+    Inc(Index, 2);
   end;
-  AddParams(P, [Name, V]);
+  AddParams(Params, [Name, Value]);
 end;
 
 procedure TModelQuery.InsertPivots(const Items: array of TPivotItem; const Shared_: TDbValues);
@@ -346,18 +346,18 @@ var
   Rule: TRelationRule;
   Base: TDbValues;
   Cols: TStringArray;
-  R: TDbValues;
+  Params: TDbValues;
   Now_: TDbValue;
 
   function Find_(const Row_: TDbValues; const Name: string): TDbValue;
   var
-    K: Integer;
+    Index: Integer;
   begin
-    K := 0;
-    while K < High(Row_) do
+    Index := 0;
+    while Index < High(Row_) do
     begin
-      if SameText(Row_[K].AsText, Name) then Exit(Row_[K + 1]);
-      Inc(K, 2);
+      if SameText(Row_[Index].AsText, Name) then Exit(Row_[Index + 1]);
+      Inc(Index, 2);
     end;
     Result := DbNull;
   end;
@@ -389,39 +389,39 @@ begin
   for I := 0 to High(Items) do
   begin
     if Items[I].Id.IsNull then FRel.Fail('null id in Attach');
-    R := Copy(Base);
-    SetPair(R, FRel.FRelatedKey, Items[I].Id);
+    Params := Copy(Base);
+    SetPair(Params, FRel.FRelatedKey, Items[I].Id);
     J := 0;
     while J < High(Shared_) do
     begin
-      SetPair(R, Shared_[J].AsText, Shared_[J + 1]);
+      SetPair(Params, Shared_[J].AsText, Shared_[J + 1]);
       Inc(J, 2);
     end;
     J := 0;
     while J < High(Items[I].Pairs) do
     begin
-      SetPair(R, Items[I].Pairs[J].AsText, Items[I].Pairs[J + 1]);
+      SetPair(Params, Items[I].Pairs[J].AsText, Items[I].Pairs[J + 1]);
       Inc(J, 2);
     end;
-    Rows[I] := R;
+    Rows[I] := Params;
     J := 0;
-    while J < High(R) do
+    while J < High(Params) do
     begin
-      if not HasName(Cols, R[J].AsText) then AddName(Cols, R[J].AsText);
+      if not HasName(Cols, Params[J].AsText) then AddName(Cols, Params[J].AsText);
       Inc(J, 2);
     end;
   end;
   { a single INSERT: rows that did not set a column get null }
   for I := 0 to High(Rows) do
   begin
-    R := nil;
-    SetLength(R, Length(Cols) * 2);
+    Params := nil;
+    SetLength(Params, Length(Cols) * 2);
     for J := 0 to High(Cols) do
     begin
-      R[J * 2] := Cols[J];
-      R[J * 2 + 1] := Find_(Rows[I], Cols[J]);
+      Params[J * 2] := Cols[J];
+      Params[J * 2 + 1] := Find_(Rows[I], Cols[J]);
     end;
-    Rows[I] := R;
+    Rows[I] := Params;
   end;
   FDb.Table(FRel.FTable).Insert(Rows);
 end;
@@ -429,16 +429,16 @@ end;
 { Touches from both sides }
 procedure TModelQuery.TouchPivot;
 var
-  R: TRelationDef;
+  Relation: TRelationDef;
 begin
   if StampsOff > 0 then Exit;
   if HasName(FRel.FOwner.FTouches, FRel.FName) then FParent.TouchOwners;
   if FRel.FOwner.FUpdated < 0 then Exit;
-  for R in FRel.FTargetInfo.Relations do
-    if R.HasPivot and HasName(FRel.FTargetInfo.FTouches, R.FName) then
+  for Relation in FRel.FTargetInfo.Relations do
+    if Relation.HasPivot and HasName(FRel.FTargetInfo.FTouches, Relation.FName) then
     begin
-      R.Resolve;
-      if (R.FTable = FRel.FTable) and (R.FTarget = FRel.FOwner.Cls) then
+      Relation.Resolve;
+      if (Relation.FTable = FRel.FTable) and (Relation.FTarget = FRel.FOwner.Cls) then
       begin
         FParent.Touch;
         Exit;
@@ -486,24 +486,24 @@ begin
   TouchPivot;
 end;
 
-function IndexOfId(const L: TDbValues; const V: TDbValue): Integer;
+function IndexOfId(const Params: TDbValues; const Value: TDbValue): Integer;
 var
-  T: string;
+  Text: string;
 begin
-  T := V.AsText;
-  for Result := 0 to High(L) do
-    if L[Result].AsText = T then Exit;
+  Text := Value.AsText;
+  for Result := 0 to High(Params) do
+    if Params[Result].AsText = Text then Exit;
   Result := -1;
 end;
 
 function TModelQuery.UpdateExistingPivot(const Id: TDbValue; const Pairs: array of TDbValue): Int64;
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   NeedPivot('UpdateExistingPivot');
-  P := DbParams(Pairs);
-  if FRel.FPivotTimestamps then SetPair(P, 'updated_at', NowSeconds);
-  Result := PivotQuery.Where(FRel.FRelatedKey, Id).Update(P);
+  Params := DbParams(Pairs);
+  if FRel.FPivotTimestamps then SetPair(Params, 'updated_at', NowSeconds);
+  Result := PivotQuery.Where(FRel.FRelatedKey, Id).Update(Params);
   TouchPivot;
 end;
 
@@ -555,22 +555,22 @@ end;
 function TModelQuery.Sync(Ids: TJson; Detaching: Boolean): TSyncResult;
 var
   Items: array of TPivotItem;
-  C: TJson;
-  N: Integer;
+  Child: TJson;
+  Total: Integer;
 begin
   Items := nil;
   if (Ids <> nil) and (Ids.Kind <> jkNull) then
   begin
     if Ids.Kind <> jkArray then raise EAttribute.Create(422, 'Expected a list of ids');
     SetLength(Items, Ids.Count);
-    C := Ids.First;
-    N := 0;
-    while C <> nil do
+    Child := Ids.First;
+    Total := 0;
+    while Child <> nil do
     begin
-      if not (C.Kind in [jkNumber, jkString]) then raise EAttribute.Create(422, 'Expected a list of ids');
-      Items[N].Id := JsonToDb(C);
-      Inc(N);
-      C := C.Next;
+      if not (Child.Kind in [jkNumber, jkString]) then raise EAttribute.Create(422, 'Expected a list of ids');
+      Items[Total].Id := JsonToDb(Child);
+      Inc(Total);
+      Child := Child.Next;
     end;
   end;
   Result := Sync(Items, Detaching);
@@ -583,16 +583,16 @@ end;
 
 function TModelQuery.SyncWithPivotValues(const Items: array of TPivotItem; const Pairs: array of TDbValue): TSyncResult;
 var
-  L: array of TPivotItem;
+  PivotItems: array of TPivotItem;
   I: Integer;
 begin
-  SetLength(L, Length(Items));
+  SetLength(PivotItems, Length(Items));
   for I := 0 to High(Items) do
   begin
-    L[I].Id := Items[I].Id;
-    L[I].Pairs := DbParams(Pairs);
+    PivotItems[I].Id := Items[I].Id;
+    PivotItems[I].Pairs := DbParams(Pairs);
   end;
-  Result := Sync(L, True);
+  Result := Sync(PivotItems, True);
 end;
 
 function TModelQuery.Toggle(const Items: array of TPivotItem): TSyncResult;

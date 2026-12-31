@@ -4,9 +4,9 @@
 
 destructor TNode.Destroy;
 var
-  N: TNode;
+  Node: TNode;
 begin
-  for N in FKids do N.Free;
+  for Node in FKids do Node.Free;
   FParam.Free;
   inherited Destroy;
 end;
@@ -34,10 +34,10 @@ end;
 
 destructor TRouter.Destroy;
 var
-  R: TRoute;
+  Route: TRoute;
   I: Integer;
 begin
-  for R in FRoutes do R.Free;
+  for Route in FRoutes do Route.Free;
   FNotFound.Free;
   FNotAllowed.Free;
   FOptions.Free;
@@ -55,28 +55,28 @@ begin
   Result := Length(FRoutes);
 end;
 
-procedure TRouter.Forget(R: TRoute);
+procedure TRouter.Forget(Route: TRoute);
 var
   I: Integer;
 begin
   for I := High(FRoutes) downto 0 do
-    if FRoutes[I] = R then
+    if FRoutes[I] = Route then
     begin
       System.Delete(FRoutes, I, 1);
-      R.Free;
+      Route.Free;
       Exit;
     end;
 end;
 
-function TRouter.RouteAt(I: Integer): TRoute;
+function TRouter.RouteAt(Index: Integer): TRoute;
 begin
-  Result := FRoutes[I];
+  Result := FRoutes[Index];
 end;
 
 function TRouter.Register(Verbs: TVerbs; const Path: string; const Action: TRouteAction): TRoute;
 var
   I: Integer;
-  W: TWhere;
+  Condition: TWhere;
 begin
   Result := TRoute.Create;
   SetLength(FRoutes, Length(FRoutes) + 1);
@@ -92,8 +92,8 @@ begin
   Result.FWithout := Copy(FGroup.Without);
   for I := 0 to High(FGroup.Wheres) do
   begin
-    W := TWhere.Create(FGroup.Wheres[I].Param, wkRegex, FGroup.Wheres[I].Pattern, []);
-    Result.AddWhere(W);
+    Condition := TWhere.Create(FGroup.Wheres[I].Param, wkRegex, FGroup.Wheres[I].Pattern, []);
+    Result.AddWhere(Condition);
   end;
 end;
 
@@ -103,19 +103,19 @@ begin
   FKeep.Add(Result);
 end;
 
-function TRouter.Prefix(const S: string): TRouteRegistrar;
+function TRouter.Prefix(const Text: string): TRouteRegistrar;
 begin
-  Result := NewRegistrar.Prefix(S);
+  Result := NewRegistrar.Prefix(Text);
 end;
 
-function TRouter.Name(const S: string): TRouteRegistrar;
+function TRouter.Name(const Text: string): TRouteRegistrar;
 begin
-  Result := NewRegistrar.Name(S);
+  Result := NewRegistrar.Name(Text);
 end;
 
-function TRouter.Middleware(const S: string): TRouteRegistrar;
+function TRouter.Middleware(const Text: string): TRouteRegistrar;
 begin
-  Result := NewRegistrar.Middleware(S);
+  Result := NewRegistrar.Middleware(Text);
 end;
 
 function TRouter.Middleware(const List: array of string): TRouteRegistrar;
@@ -123,9 +123,9 @@ begin
   Result := NewRegistrar.Middleware(List);
 end;
 
-function TRouter.Middleware(C: TMiddlewareClass): TRouteRegistrar;
+function TRouter.Middleware(AMiddleware: TMiddlewareClass): TRouteRegistrar;
 begin
-  Result := NewRegistrar.Middleware(C);
+  Result := NewRegistrar.Middleware(AMiddleware);
 end;
 
 function TRouter.WithoutMiddleware(const List: array of string): TRouteRegistrar;
@@ -133,9 +133,9 @@ begin
   Result := NewRegistrar.WithoutMiddleware(List);
 end;
 
-function TRouter.Domain(const S: string): TRouteRegistrar;
+function TRouter.Domain(const Text: string): TRouteRegistrar;
 begin
-  Result := NewRegistrar.Domain(S);
+  Result := NewRegistrar.Domain(Text);
 end;
 
 function TRouter.ScopeBindings: TRouteRegistrar;
@@ -161,16 +161,16 @@ begin
   end;
 end;
 
-function TRouter.Prototype(C: TControllerClass): TController;
+function TRouter.Prototype(AController: TControllerClass): TController;
 var
   I: Integer;
   Previous: TScope;
 begin
   for I := 0 to FPrototypes.Count - 1 do
-    if TObject(FPrototypes[I]).ClassType = C then Exit(TController(FPrototypes[I]));
+    if TObject(FPrototypes[I]).ClassType = AController then Exit(TController(FPrototypes[I]));
   Previous := SwitchScope(nil);
   try
-    Result := TController(C.NewInstance);
+    Result := TController(AController.NewInstance);
   finally
     SwitchScope(Previous);
   end;
@@ -182,12 +182,12 @@ begin
   Result := T(MakePrototype(T));
 end;
 
-function TRouter.MakePrototype(C: TControllerClass): TController;
+function TRouter.MakePrototype(AController: TControllerClass): TController;
 begin
-  Result := Prototype(C);
+  Result := Prototype(AController);
 end;
 
-function TRouter.ApiResource(const Resource: string; C: TResourceControllerClass): TResourceRoutes;
+function TRouter.ApiResource(const Resource: string; AController: TResourceControllerClass): TResourceRoutes;
 const
   { index before store etc.: the route:list order }
   Verb: array[0..4] of record Action: string; Verbs: TVerbs; end = (
@@ -195,44 +195,44 @@ const
     (Action: 'update'; Verbs: [vPut, vPatch]), (Action: 'destroy'; Verbs: [vDelete]));
 var
   List: TResourceActions;
-  I, K, N: Integer;
-  M: TMethod;
-  A: TRouteAction;
+  I, K, Size: Integer;
+  Method: TMethod;
+  RouteAction: TRouteAction;
 begin
   Result := TResourceRoutes.Create;
   FKeep.Add(Result);
   Result.FResource := CleanPath(Resource);
   Result.FAttr := MergeAttr(FGroup, Default(TGroupAttributes));
-  Result.FSingleton := C.IsSingleton;
-  Result.FController := C;
+  Result.FSingleton := AController.IsSingleton;
+  Result.FController := AController;
   if Result.FResource = '' then raise ERouting.Create('ApiResource without a name');
-  if (C.ParentCount > 0) and (Pos('.', Resource) = 0) then
-    raise ERouting.CreateFmt('ApiResource %s: %s expects a nested resource (''parents.children'')', [Resource, C.ClassName]);
+  if (AController.ParentCount > 0) and (Pos('.', Resource) = 0) then
+    raise ERouting.CreateFmt('ApiResource %s: %s expects a nested resource (''parents.children'')', [Resource, AController.ClassName]);
   List := nil;
-  TResourceController(Prototype(C)).Describe(List);
+  TResourceController(Prototype(AController)).Describe(List);
   for I := 0 to High(Verb) do
     for K := 0 to High(List) do
       if (List[K].Name = Verb[I].Action) and List[K].Overridden then
       begin
-        M.Code := List[K].Code;
-        M.Data := Prototype(C);
-        A := MethodAction(M, List[K].Args);
-        A.Name := List[K].Name;
-        N := Length(Result.FItems);
-        SetLength(Result.FItems, N + 1);
-        Result.FItems[N].Action := List[K].Name;
-        Result.FItems[N].Route := Register(Verb[I].Verbs, Resource, A);
+        Method.Code := List[K].Code;
+        Method.Data := Prototype(AController);
+        RouteAction := MethodAction(Method, List[K].Args);
+        RouteAction.Name := List[K].Name;
+        Size := Length(Result.FItems);
+        SetLength(Result.FItems, Size + 1);
+        Result.FItems[Size].Action := List[K].Name;
+        Result.FItems[Size].Route := Register(Verb[I].Verbs, Resource, RouteAction);
       end;
   if Length(Result.FItems) = 0 then
-    raise ERouting.CreateFmt('ApiResource %s: %s does not override any action', [Resource, C.ClassName]);
+    raise ERouting.CreateFmt('ApiResource %s: %s does not override any action', [Resource, AController.ClassName]);
   Result.Rebuild;
 end;
 
-function TRouter.ApiSingleton(const Resource: string; C: TResourceControllerClass): TResourceRoutes;
+function TRouter.ApiSingleton(const Resource: string; AController: TResourceControllerClass): TResourceRoutes;
 begin
-  if not C.IsSingleton then
-    raise ERouting.CreateFmt('ApiSingleton %s: %s must inherit from TApiSingletonController', [Resource, C.ClassName]);
-  Result := ApiResource(Resource, C);
+  if not AController.IsSingleton then
+    raise ERouting.CreateFmt('ApiSingleton %s: %s must inherit from TApiSingletonController', [Resource, AController.ClassName]);
+  Result := ApiResource(Resource, AController);
 end;
 
 procedure TRouter.Pattern(const Param, Regex: string);
@@ -242,11 +242,11 @@ begin
   FPatterns[High(FPatterns)].Pattern := Regex;
 end;
 
-procedure TRouter.Model(const Param: string; C: TBindableClass);
+procedure TRouter.Model(const Param: string; Bindable: TBindableClass);
 begin
   SetLength(FBinders, Length(FBinders) + 1);
   FBinders[High(FBinders)].Param := Param;
-  FBinders[High(FBinders)].Cls := C;
+  FBinders[High(FBinders)].Cls := Bindable;
 end;
 
 procedure TRouter.Bind(const Param: string; Func: TBindFunc);
@@ -268,70 +268,70 @@ end;
 
 { ---- building ---- }
 
-procedure TRouter.Insert(R: TRoute);
+procedure TRouter.Insert(Route: TRoute);
 var
-  Node, Kid, N: TNode;
+  Node, Kid, CurrentNode: TNode;
   I: Integer;
 
-  function SameRules(A, B: TRoute): Boolean;
+  function SameRules(Left, Right: TRoute): Boolean;
   var
-    X: Integer;
+    First: Integer;
   begin
-    if (Length(A.FChecks) <> Length(B.FChecks)) or (A.FDomain <> B.FDomain) then Exit(False);
-    for X := 0 to High(A.FChecks) do
-      if (A.FChecks[X] = nil) <> (B.FChecks[X] = nil) then Exit(False)
-      else if (A.FChecks[X] <> nil) and ((A.FChecks[X].FKind <> B.FChecks[X].FKind) or
-        (A.FChecks[X].FPattern <> B.FChecks[X].FPattern) or (A.FChecks[X].FKind = wkIn)) then Exit(False);
+    if (Length(Left.FChecks) <> Length(Right.FChecks)) or (Left.FDomain <> Right.FDomain) then Exit(False);
+    for First := 0 to High(Left.FChecks) do
+      if (Left.FChecks[First] = nil) <> (Right.FChecks[First] = nil) then Exit(False)
+      else if (Left.FChecks[First] <> nil) and ((Left.FChecks[First].FKind <> Right.FChecks[First].FKind) or
+        (Left.FChecks[First].FPattern <> Right.FChecks[First].FPattern) or (Left.FChecks[First].FKind = wkIn)) then Exit(False);
     Result := True;
   end;
 
   procedure Attach(Rest: Boolean);
   var
-    X: Integer;
+    First: Integer;
     Other: TRoute;
   begin
     if Rest then
     begin
       SetLength(Node.FRest, Length(Node.FRest) + 1);
-      Node.FRest[High(Node.FRest)] := R;
+      Node.FRest[High(Node.FRest)] := Route;
       Exit;
     end;
-    for X := 0 to High(Node.FRoutes) do
+    for First := 0 to High(Node.FRoutes) do
     begin
-      Other := Node.FRoutes[X];
-      if (Other.FVerbs * R.FVerbs <> []) and SameRules(Other, R) and
+      Other := Node.FRoutes[First];
+      if (Other.FVerbs * Route.FVerbs <> []) and SameRules(Other, Route) and
          { Any/Redirect after Get on the same path is allowed: the first one wins }
-         (R.FVerbs <> AllVerbs) and (Other.FVerbs <> AllVerbs) then
-        raise ERouting.CreateFmt('Duplicate route: %s /%s', [VerbList(Other.FVerbs * R.FVerbs), R.FPath]);
+         (Route.FVerbs <> AllVerbs) and (Other.FVerbs <> AllVerbs) then
+        raise ERouting.CreateFmt('Duplicate route: %s /%s', [VerbList(Other.FVerbs * Route.FVerbs), Route.FPath]);
     end;
     SetLength(Node.FRoutes, Length(Node.FRoutes) + 1);
-    Node.FRoutes[High(Node.FRoutes)] := R;
+    Node.FRoutes[High(Node.FRoutes)] := Route;
   end;
 
 begin
   Node := FRoot;
-  for I := 0 to High(R.FSegments) do
+  for I := 0 to High(Route.FSegments) do
   begin
-    if R.FSegments[I].Optional then Attach(False); { also matches without the parameter }
-    if R.FSegments[I].IsRest then
+    if Route.FSegments[I].Optional then Attach(False); { also matches without the parameter }
+    if Route.FSegments[I].IsRest then
     begin
       Attach(True);
       Exit;
     end;
     Kid := nil;
-    if R.FSegments[I].IsParam then
+    if Route.FSegments[I].IsParam then
     begin
       if Node.FParam = nil then Node.FParam := TNode.Create;
       Kid := Node.FParam;
     end
     else
     begin
-      for N in Node.FKids do
-        if N.FPart = R.FSegments[I].Text then Kid := N;
+      for CurrentNode in Node.FKids do
+        if CurrentNode.FPart = Route.FSegments[I].Text then Kid := CurrentNode;
       if Kid = nil then
       begin
         Kid := TNode.Create;
-        Kid.FPart := R.FSegments[I].Text;
+        Kid.FPart := Route.FSegments[I].Text;
         SetLength(Node.FKids, Length(Node.FKids) + 1);
         Node.FKids[High(Node.FKids)] := Kid;
       end;
@@ -341,51 +341,51 @@ begin
   Attach(False);
 end;
 
-procedure TRouter.CompileSteps(R: TRoute);
+procedure TRouter.CompileSteps(Route: TRoute);
 var
   Own, All: TMiddlewareSteps;
-  S: string;
-  I: Integer;
+  Item: string;
+  Size: Integer;
 begin
   Own := nil;
   All := nil;
-  for S in Config.FGlobal do Config.Expand(S, All, 0);
-  for S in R.FMiddleware do Config.Expand(S, Own, 0);
-  if R.FAction.Cls <> nil then
-    for S in R.FAction.Cls.Middleware do Config.Expand(S, Own, 0);
-  for S in R.FWithout do Config.Exclude(S, Own);
+  for Item in Config.FGlobal do Config.Expand(Item, All, 0);
+  for Item in Route.FMiddleware do Config.Expand(Item, Own, 0);
+  if Route.FAction.Cls <> nil then
+    for Item in Route.FAction.Cls.Middleware do Config.Expand(Item, Own, 0);
+  for Item in Route.FWithout do Config.Exclude(Item, Own);
   Config.Sort(Own);
-  I := Length(All);
-  SetLength(All, I + Length(Own));
-  while I < Length(All) do
+  Size := Length(All);
+  SetLength(All, Size + Length(Own));
+  while Size < Length(All) do
   begin
-    All[I] := Own[I - Length(All) + Length(Own)];
-    Inc(I);
+    All[Size] := Own[Size - Length(All) + Length(Own)];
+    Inc(Size);
   end;
-  R.FSteps := All;
+  Route.FSteps := All;
 end;
 
 procedure TRouter.Prepare;
 var
-  R: TRoute;
+  Route: TRoute;
 begin
   FRoot.Free;
   FRoot := TNode.Create;
   FNames.Clear;
   Container.CheckAll;
-  for R in FRoutes do
+  for Route in FRoutes do
   begin
-    if R.FRemoved then Continue;
-    R.ParsePath;
-    R.CompileArgs;
-    if R.FAction.Cls <> nil then R.FPlan := Container.PlanOf(R.FAction.Cls);
-    CompileSteps(R);
-    Insert(R);
-    if R.FName <> '' then
+    if Route.FRemoved then Continue;
+    Route.ParsePath;
+    Route.CompileArgs;
+    if Route.FAction.Cls <> nil then Route.FPlan := Container.PlanOf(Route.FAction.Cls);
+    CompileSteps(Route);
+    Insert(Route);
+    if Route.FName <> '' then
     begin
-      if FNames.Find(R.FName) <> nil then
-        raise ERouting.CreateFmt('Two routes named %s: /%s and /%s', [R.FName, TRoute(FNames.Find(R.FName)).FPath, R.FPath]);
-      FNames.Add(R.FName, R);
+      if FNames.Find(Route.FName) <> nil then
+        raise ERouting.CreateFmt('Two routes named %s: /%s and /%s', [Route.FName, TRoute(FNames.Find(Route.FName)).FPath, Route.FPath]);
+      FNames.Add(Route.FName, Route);
     end;
   end;
   CompileSteps(FNotFound);
@@ -396,94 +396,94 @@ end;
 { ---- matching: nothing here allocates memory, except for segments with %. The hot routines have no string
   variables or temporaries: each one would cost an exception frame per call ---- }
 
-function TNode.FindEncoded(P: PChar; Len: Integer): TNode;
+function TNode.FindEncoded(Cursor: PChar; Len: Integer): TNode;
 var
-  D: string;
+  Text: string;
   I: Integer;
 begin
-  D := UrlDecode(P, Len, False);
+  Text := UrlDecode(Cursor, Len, False);
   for I := 0 to High(FKids) do
-    if FKids[I].FPart = D then Exit(FKids[I]);
+    if FKids[I].FPart = Text then Exit(FKids[I]);
   Result := nil;
 end;
 
-function HostOf(const M: TRouteMatch): TSlice;
+function HostOf(const RouteMatch: TRouteMatch): TSlice;
 begin
   { pointers to strings that the caller of Dispatch keeps alive }
-  Result := RawHost(PAnsiString(@M.Headers)^, PAnsiString(@M.Ip)^);
+  Result := RawHost(PAnsiString(@RouteMatch.Headers)^, PAnsiString(@RouteMatch.Ip)^);
 end;
 
-function TRouter.TryRoute(R: TRoute; Depth: Integer; V: TVerb; var M: TRouteMatch): Boolean;
+function TRouter.TryRoute(Route: TRoute; Depth: Integer; Verb: TVerb; var RouteMatch: TRouteMatch): Boolean;
 var
   I: Integer;
 begin
-  for I := Depth to R.FPathParams - 1 do M.Values[I].P := nil; { missing optional parameters }
-  if (R.FHostParts <> nil) and not R.MatchHost(HostOf(M), M.Values) then Exit(False);
-  for I := 0 to High(R.FChecks) do
-    if (R.FChecks[I] <> nil) and not R.FChecks[I].Test(M.Values[I]) then Exit(False);
-  if not (V in R.FVerbs) then
+  for I := Depth to Route.FPathParams - 1 do RouteMatch.Values[I].Data := nil; { missing optional parameters }
+  if (Route.FHostParts <> nil) and not Route.MatchHost(HostOf(RouteMatch), RouteMatch.Values) then Exit(False);
+  for I := 0 to High(Route.FChecks) do
+    if (Route.FChecks[I] <> nil) and not Route.FChecks[I].Test(RouteMatch.Values[I]) then Exit(False);
+  if not (Verb in Route.FVerbs) then
   begin
-    if not R.FFallback then M.Allowed := M.Allowed + R.FVerbs;
+    if not Route.FFallback then RouteMatch.Allowed := RouteMatch.Allowed + Route.FVerbs;
     Exit(False);
   end;
-  M.Route := R;
-  M.Count := Length(R.FParams);
+  RouteMatch.Route := Route;
+  RouteMatch.Count := Length(Route.FParams);
   Result := True;
 end;
 
-function TRouter.Search(Node: TNode; P: PChar; Depth: Integer; V: TVerb; var M: TRouteMatch): Boolean;
+function TRouter.Search(Node: TNode; Cursor: PChar; Depth: Integer; Verb: TVerb; var RouteMatch: TRouteMatch): Boolean;
 var
   Start: PChar;
   I, Len: Integer;
-  N: TNode;
+  Kids: TNode;
 begin
-  if P = nil then Exit(False);
-  if P^ = '/' then Inc(P);
+  if Cursor = nil then Exit(False);
+  if Cursor^ = '/' then Inc(Cursor);
   { a trailing slash does not change the route }
-  Start := P;
+  Start := Cursor;
   while Start^ = '/' do Inc(Start);
   if Start^ in [#0, '?', '#'] then
   begin
     for I := 0 to High(Node.FRoutes) do
-      if TryRoute(Node.FRoutes[I], Depth, V, M) then Exit(True);
+      if TryRoute(Node.FRoutes[I], Depth, Verb, RouteMatch) then Exit(True);
     Exit(False);
   end;
-  Start := P;
-  while not (P^ in [#0, '/', '?', '#']) do Inc(P);
-  Len := P - Start;
+  Start := Cursor;
+  while not (Cursor^ in [#0, '/', '?', '#']) do Inc(Cursor);
+  Len := Cursor - Start;
   if Len > 0 then
   begin
     for I := 0 to High(Node.FKids) do
     begin
-      N := Node.FKids[I];
-      if (Length(N.FPart) = Len) and (N.FPart[1] = Start^) and
-         (CompareByte(Pointer(N.FPart)^, Start^, Len) = 0) then
+      Kids := Node.FKids[I];
+      if (Length(Kids.FPart) = Len) and (Kids.FPart[1] = Start^) and
+         (CompareByte(Pointer(Kids.FPart)^, Start^, Len) = 0) then
       begin
-        if Search(N, P, Depth, V, M) then Exit(True);
+        if Search(Kids, Cursor, Depth, Verb, RouteMatch) then Exit(True);
         Break;
       end;
     end;
     { fixed segment written with %XX }
     if (Node.FKids <> nil) and (IndexByte(Start^, Len, Ord('%')) >= 0) then
     begin
-      N := Node.FindEncoded(Start, Len);
-      if (N <> nil) and Search(N, P, Depth, V, M) then Exit(True);
+      Kids := Node.FindEncoded(Start, Len);
+      if (Kids <> nil) and Search(Kids, Cursor, Depth, Verb, RouteMatch) then Exit(True);
     end;
     if (Node.FParam <> nil) and (Depth < MaxParams) then
     begin
-      M.Values[Depth].P := Start;
-      M.Values[Depth].Len := Len;
-      if Search(Node.FParam, P, Depth + 1, V, M) then Exit(True);
+      RouteMatch.Values[Depth].Data := Start;
+      RouteMatch.Values[Depth].Len := Len;
+      if Search(Node.FParam, Cursor, Depth + 1, Verb, RouteMatch) then Exit(True);
     end;
   end;
   for I := 0 to High(Node.FRest) do
   begin
     { the catch-all alternative does not hide a 405 }
-    if Node.FRest[I].FFallback and (M.Allowed <> []) then Continue;
-    while not (P^ in [#0, '?', '#']) do Inc(P);
-    M.Values[Depth].P := Start;
-    M.Values[Depth].Len := P - Start;
-    if TryRoute(Node.FRest[I], Depth + 1, V, M) then Exit(True);
+    if Node.FRest[I].FFallback and (RouteMatch.Allowed <> []) then Continue;
+    while not (Cursor^ in [#0, '?', '#']) do Inc(Cursor);
+    RouteMatch.Values[Depth].Data := Start;
+    RouteMatch.Values[Depth].Len := Cursor - Start;
+    if TryRoute(Node.FRest[I], Depth + 1, Verb, RouteMatch) then Exit(True);
   end;
   Result := False;
 end;
@@ -513,15 +513,15 @@ begin
   raise E;
 end;
 
-procedure RaiseNoResponse(M: TMiddleware);
+procedure RaiseNoResponse(Middleware: TMiddleware);
 begin
-  raise ERouting.Create(M.ClassName + '.Handle returned nil');
+  raise ERouting.Create(Middleware.ClassName + '.Handle returned nil');
 end;
 
 function TRoutePipeline.Advance(Request: TRequest; From: Integer): TResponse;
 var
   Step: ^TMiddlewareStep;
-  M: TMiddleware;
+  Middleware: TMiddleware;
 begin
   while From < Length(FRoute.FSteps) do
   begin
@@ -534,16 +534,16 @@ begin
       if Result <> nil then Exit;
       Continue;
     end;
-    M := TMiddleware(Step^.Cls.Create);
-    M.Attach(Self, From, Step^.Args);
-    Container.Inject(M, Step^.Plan);
+    Middleware := TMiddleware(Step^.Cls.Create);
+    Middleware.Attach(Self, From, Step^.Args);
+    Container.Inject(Middleware, Step^.Plan);
     if Step^.Terminates then
     begin
       SetLength(FDone, Length(FDone) + 1);
-      FDone[High(FDone)] := M;
+      FDone[High(FDone)] := Middleware;
     end;
-    Result := M.Handle(Request, @M.CallNext);
-    if Result = nil then RaiseNoResponse(M);
+    Result := Middleware.Handle(Request, @Middleware.CallNext);
+    if Result = nil then RaiseNoResponse(Middleware);
     Exit;
   end;
 
@@ -579,70 +579,70 @@ end;
 
 { ---- execution ---- }
 
-procedure TRouter.Dispatch(const Raw: TRawRequest; out D: TDispatched);
+procedure TRouter.Dispatch(const Raw: TRawRequest; out Dispatched: TDispatched);
 begin
-  Dispatch(RawUtf8(Raw.Method), RawUtf8(Raw.Url), RawUtf8(Raw.Headers), RawUtf8(Raw.Content), RawUtf8(Raw.Ip), Raw.Https, Raw.User, D);
+  Dispatch(RawUtf8(Raw.Method), RawUtf8(Raw.Url), RawUtf8(Raw.Headers), RawUtf8(Raw.Content), RawUtf8(Raw.Ip), Raw.Https, Raw.User, Dispatched);
 end;
 
-procedure TRouter.Dispatch(const AMethod, AUrl, AHeaders, AContent, AIp: RawUtf8; Https: Boolean; User: TAuthenticatable; out D: TDispatched);
+procedure TRouter.Dispatch(const AMethod, AUrl, AHeaders, AContent, AIp: RawUtf8; Https: Boolean; User: TAuthenticatable; out Dispatched: TDispatched);
 var
-  M: TRouteMatch;
-  V: TVerb;
+  RouteMatch: TRouteMatch;
+  Verb: TVerb;
   Known: Boolean;
   Pipe: TRoutePipeline;
-  R: TRoute;
+  Route: TRoute;
 begin
-  M.Route := nil;
-  M.Count := 0;
-  M.Allowed := [];
-  M.Headers := Pointer(AHeaders);
-  M.Ip := Pointer(AIp);
-  Known := ParseVerb(PAnsiString(@AMethod)^, V);
+  RouteMatch.Route := nil;
+  RouteMatch.Count := 0;
+  RouteMatch.Allowed := [];
+  RouteMatch.Headers := Pointer(AHeaders);
+  RouteMatch.Ip := Pointer(AIp);
+  Known := ParseVerb(PAnsiString(@AMethod)^, Verb);
   if not Known then
   begin
     { unknown verb: the lookup only tells which ones the route accepts }
-    Search(FRoot, PChar(Pointer(AUrl)), 0, vGet, M);
-    if M.Route <> nil then M.Allowed := M.Allowed + M.Route.FVerbs;
-    M.Route := nil;
-    M.Count := 0;
+    Search(FRoot, PChar(Pointer(AUrl)), 0, vGet, RouteMatch);
+    if RouteMatch.Route <> nil then RouteMatch.Allowed := RouteMatch.Allowed + RouteMatch.Route.FVerbs;
+    RouteMatch.Route := nil;
+    RouteMatch.Count := 0;
   end
   else
-    Search(FRoot, PChar(Pointer(AUrl)), 0, V, M);
-  R := M.Route;
-  if R = nil then
-    if M.Allowed = [] then R := FNotFound
-    else if Known and (V = vOptions) then R := FOptions
-    else R := FNotAllowed;
+    Search(FRoot, PChar(Pointer(AUrl)), 0, Verb, RouteMatch);
+  Route := RouteMatch.Route;
+  if Route = nil then
+    if RouteMatch.Allowed = [] then Route := FNotFound
+    else if Known and (Verb = vOptions) then Route := FOptions
+    else Route := FNotAllowed;
 
-  D.Request := R.FRequestClass.Create;
-  D.Request.Prepare(AMethod, AUrl, AHeaders, AContent, AIp, V, R, M.Values, M.Count, M.Allowed);
-  D.Request.Context(Https, User);
-  D.Previous := SwitchRequest(D.Request);
-  D.Active := True;
+  Dispatched.Request := Route.FRequestClass.Create;
+  Dispatched.Request.Prepare(AMethod, AUrl, AHeaders, AContent, AIp, Verb, Route, RouteMatch.Values, RouteMatch.Count, RouteMatch.Allowed);
+  Dispatched.Request.Context(Https, User);
+  Dispatched.Previous := SwitchRequest(Dispatched.Request);
+  Dispatched.Active := True;
   Pipe := TRoutePipeline.Create;
-  Pipe.FRoute := R;
-  D.Pipeline := Pipe;
-  D.Response := Pipe.Run(D.Request, 0);
-  if D.Request.ResponseHeaders <> '' then D.Response.AppendRawHeaders(D.Request.ResponseHeaders);
+  Pipe.FRoute := Route;
+  Dispatched.Pipeline := Pipe;
+  Dispatched.Response := Pipe.Run(Dispatched.Request, 0);
+  if Dispatched.Request.ResponseHeaders <> '' then Dispatched.Response.AppendRawHeaders(Dispatched.Request.ResponseHeaders);
 end;
 
-class function TRouter.NeedsTerminate(const D: TDispatched): Boolean;
+class function TRouter.NeedsTerminate(const Dispatched: TDispatched): Boolean;
 begin
-  Result := D.Active and (TRoutePipeline(D.Pipeline).FDone <> nil);
+  Result := Dispatched.Active and (TRoutePipeline(Dispatched.Pipeline).FDone <> nil);
 end;
 
-procedure TRouter.Finish(var D: TDispatched);
+procedure TRouter.Finish(var Dispatched: TDispatched);
 begin
-  if not D.Active then Exit;
-  D.Active := False;
-  if TRoutePipeline(D.Pipeline).FDone = nil then
+  if not Dispatched.Active then Exit;
+  Dispatched.Active := False;
+  if TRoutePipeline(Dispatched.Pipeline).FDone = nil then
   begin
-    SwitchRequest(D.Previous);
+    SwitchRequest(Dispatched.Previous);
     Exit;
   end;
   try
-    TRoutePipeline(D.Pipeline).TerminateAll(D.Request, D.Response);
+    TRoutePipeline(Dispatched.Pipeline).TerminateAll(Dispatched.Request, Dispatched.Response);
   finally
-    SwitchRequest(D.Previous);
+    SwitchRequest(Dispatched.Previous);
   end;
 end;

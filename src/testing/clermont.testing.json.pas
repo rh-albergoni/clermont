@@ -31,7 +31,7 @@ type
     function Need(const Key: string): TJson;
     function Child(const Key: string): TAssertableJson;
     function NeedList: TJson;
-    procedure Scoped(C: TAssertableJson; const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod);
+    procedure Scoped(Json: TAssertableJson; const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod);
     function DoHas(const Key: string; Count: Integer; const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod): TAssertableJson;
     function DoFirst(const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod): TAssertableJson;
     function DoEach(const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod): TAssertableJson;
@@ -54,10 +54,10 @@ type
     function HasAny(const Keys: array of string): TAssertableJson;
     function Missing(const Key: string): TAssertableJson;
     function MissingAll(const Keys: array of string): TAssertableJson;
-    function Count(const Key: string; N: Integer): TAssertableJson;
+    function Count(const Key: string; Number: Integer): TAssertableJson;
     { equal value, including the type: 1 is not '1' }
-    function Where(const Key: string; const V: TJsonValue): TAssertableJson;
-    function WhereNot(const Key: string; const V: TJsonValue): TAssertableJson;
+    function Where(const Key: string; const Value: TJsonValue): TAssertableJson;
+    function WhereNot(const Key: string; const Value: TJsonValue): TAssertableJson;
     { WhereAll(['id', 1, 'name', 'Anna']) }
     function WhereAll(const Pairs: array of TJsonValue): TAssertableJson;
     { string, integer, double, boolean, array, object, null; several with '|' or in a list }
@@ -65,8 +65,8 @@ type
     function WhereType(const Key: string; const Types: array of string): TAssertableJson; overload;
     { WhereAllType(['id', 'integer', 'email', 'string|null']) }
     function WhereAllType(const Pairs: array of string): TAssertableJson;
-    { the list in Key contains V }
-    function WhereContains(const Key: string; const V: TJsonValue): TAssertableJson;
+    { the list in Key contains Value }
+    function WhereContains(const Key: string; const Value: TJsonValue): TAssertableJson;
     { first item of the list }
     function First(Proc: TJsonAssertions): TAssertableJson; overload;
     function First(Proc: TJsonAssertionsMethod): TAssertableJson; overload;
@@ -82,10 +82,10 @@ type
   end;
 
 { plain value -> JSON node, with references already resolved }
-function ValueToJson(const V: TJsonValue): TJson;
+function ValueToJson(const Value: TJsonValue): TJson;
 function PairsToTree(const Pairs: array of TJsonValue): TJson;
 { 'integer', 'string'... }
-function JsonTypeOf(J: TJson): string;
+function JsonTypeOf(Json: TJson): string;
 { node at 'a.0.b'; '' = the root; nil if it does not exist }
 function JsonAt(Root: TJson; const Path: string): TJson;
 { is there something at this path? Accepts * }
@@ -93,7 +93,7 @@ function JsonHasPath(Root: TJson; const Path: string): Boolean;
 { Fails if any path is missing. 'data.*.{id,name}' checks id and name in every item }
 procedure CheckJsonStructure(Root: TJson; const Paths: array of string);
 { the key: value pair appears in some object, at any level }
-function JsonHasPair(Root: TJson; const Key: string; V: TJson): Boolean;
+function JsonHasPair(Root: TJson; const Key: string; Value: TJson): Boolean;
 
 implementation
 
@@ -102,26 +102,26 @@ begin
   Result := PlainJson(Obj(Pairs));
 end;
 
-function ValueToJson(const V: TJsonValue): TJson;
+function ValueToJson(const Value: TJsonValue): TJson;
 begin
-  Result := PairsToTree(['v', V]).First;
+  Result := PairsToTree(['v', Value]).First;
 end;
 
-function IsInteger(J: TJson): Boolean;
+function IsInteger(Json: TJson): Boolean;
 begin
-  Result := (Pos('.', J.Text) = 0) and (Pos('e', LowerCase(J.Text)) = 0);
+  Result := (Pos('.', Json.Text) = 0) and (Pos('e', LowerCase(Json.Text)) = 0);
 end;
 
-function JsonTypeOf(J: TJson): string;
+function JsonTypeOf(Json: TJson): string;
 begin
-  case J.Kind of
+  case Json.Kind of
     jkNull: Result := 'null';
     jkBool: Result := 'boolean';
     jkString: Result := 'string';
     jkArray: Result := 'array';
     jkObject: Result := 'object';
   else
-    if IsInteger(J) then Result := 'integer' else Result := 'double';
+    if IsInteger(Json) then Result := 'integer' else Result := 'double';
   end;
 end;
 
@@ -132,79 +132,79 @@ end;
 
 function JsonHasPath(Root: TJson; const Path: string): Boolean;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := JsonAt(Root, Path);
-  Result := (J <> nil) and ((Pos('*', Path) = 0) or (J.Count > 0));
+  Json := JsonAt(Root, Path);
+  Result := (Json <> nil) and ((Pos('*', Path) = 0) or (Json.Count > 0));
 end;
 
 procedure CheckPath(Node: TJson; const Rest, Trail: string);
 var
-  P: Integer;
+  Position: Integer;
   Key, Next: string;
-  C: TJson;
-  I: Integer;
+  Child: TJson;
+  Index: Integer;
 begin
   if Rest = '' then Exit;
-  P := Pos('.', Rest);
-  if P = 0 then P := Length(Rest) + 1;
-  Key := Copy(Rest, 1, P - 1);
-  Next := Copy(Rest, P + 1, MaxInt);
+  Position := Pos('.', Rest);
+  if Position = 0 then Position := Length(Rest) + 1;
+  Key := Copy(Rest, 1, Position - 1);
+  Next := Copy(Rest, Position + 1, MaxInt);
   if Key = '*' then
   begin
     if not (Node.Kind in [jkArray, jkObject]) then
       AssertionFailed('The structure expected a list at "' + Trail + '", but found ' + JsonTypeOf(Node) + '.');
-    C := Node.First;
-    I := 0;
-    while C <> nil do
+    Child := Node.First;
+    Index := 0;
+    while Child <> nil do
     begin
-      if Node.Kind = jkObject then CheckPath(C, Next, Trail + '.' + C.Key) else CheckPath(C, Next, Trail + '.' + IntToStr(I));
-      Inc(I);
-      C := C.Next;
+      if Node.Kind = jkObject then CheckPath(Child, Next, Trail + '.' + Child.Key) else CheckPath(Child, Next, Trail + '.' + IntToStr(Index));
+      Inc(Index);
+      Child := Child.Next;
     end;
     Exit;
   end;
-  C := nil;
-  if Node.Kind in [jkArray, jkObject] then C := Node.Get(Key);
-  if C = nil then
+  Child := nil;
+  if Node.Kind in [jkArray, jkObject] then Child := Node.Get(Key);
+  if Child = nil then
     AssertionFailed('Missing "' + Copy(Trail + '.' + Key, 2, MaxInt) + '" in the JSON:'#10 + Shorten(PrettyJson(Node), 1500));
-  CheckPath(C, Next, Trail + '.' + Key);
+  CheckPath(Child, Next, Trail + '.' + Key);
 end;
 
 procedure CheckJsonStructure(Root: TJson; const Paths: array of string);
 
   { 'a.{b,c.{d,e}}' -> one path per alternative }
-  procedure Expand(const S: string);
+  procedure Expand(const Text: string);
   var
-    A, I, Start, Depth: Integer;
+    Position, I, Start, Depth: Integer;
   begin
-    A := Pos('{', S);
-    if A = 0 then
+    Position := Pos('{', Text);
+    if Position = 0 then
     begin
-      CheckPath(Root, S, '');
+      CheckPath(Root, Text, '');
       Exit;
     end;
     Depth := 0;
-    Start := A + 1;
-    for I := A to Length(S) do
-      case S[I] of
+    Start := Position + 1;
+    for I := Position to Length(Text) do
+      case Text[I] of
         '{': Inc(Depth);
         ',', '}':
           begin
-            if S[I] = '}' then Dec(Depth);
-            if ((S[I] = ',') and (Depth = 1)) or (Depth = 0) then
+            if Text[I] = '}' then Dec(Depth);
+            if ((Text[I] = ',') and (Depth = 1)) or (Depth = 0) then
             begin
-              Expand(Copy(S, 1, A - 1) + Trim(Copy(S, Start, I - Start)));
+              Expand(Copy(Text, 1, Position - 1) + Trim(Copy(Text, Start, I - Start)));
               Start := I + 1;
               if Depth = 0 then
               begin
-                if I < Length(S) then raise EConvertError.Create('Invalid structure: nothing can come after } in ' + S);
+                if I < Length(Text) then raise EConvertError.Create('Invalid structure: nothing can come after } in ' + Text);
                 Exit;
               end;
             end;
           end;
       end;
-    raise EConvertError.Create('Invalid structure: missing } in ' + S);
+    raise EConvertError.Create('Invalid structure: missing } in ' + Text);
   end;
 
 var
@@ -214,16 +214,16 @@ begin
   for I := 0 to High(Paths) do Expand(Paths[I]);
 end;
 
-function JsonHasPair(Root: TJson; const Key: string; V: TJson): Boolean;
+function JsonHasPair(Root: TJson; const Key: string; Value: TJson): Boolean;
 var
-  C: TJson;
+  Child: TJson;
 begin
-  C := Root.First;
-  while C <> nil do
+  Child := Root.First;
+  while Child <> nil do
   begin
-    if (Root.Kind = jkObject) and (C.Key = Key) and JsonEquals(V, C) then Exit(True);
-    if (C.Kind in [jkArray, jkObject]) and JsonHasPair(C, Key, V) then Exit(True);
-    C := C.Next;
+    if (Root.Kind = jkObject) and (Child.Key = Key) and JsonEquals(Value, Child) then Exit(True);
+    if (Child.Kind in [jkArray, jkObject]) and JsonHasPair(Child, Key, Value) then Exit(True);
+    Child := Child.Next;
   end;
   Result := False;
 end;
@@ -246,14 +246,14 @@ end;
 
 procedure TAssertableJson.Touch(const Key: string);
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := Pos('.', Key);
-  if P = 0 then P := Length(Key) + 1;
+  Position := Pos('.', Key);
+  if Position = 0 then Position := Length(Key) + 1;
   SetLength(FSeen, Length(FSeen) + 1);
-  FSeen[High(FSeen)] := Copy(Key, 1, P - 1);
+  FSeen[High(FSeen)] := Copy(Key, 1, Position - 1);
   { key with a dot in its own name }
-  if (P <= Length(Key)) and (FNode.Kind = jkObject) and (FNode.Find(Key) <> nil) then FSeen[High(FSeen)] := Key;
+  if (Position <= Length(Key)) and (FNode.Kind = jkObject) and (FNode.Find(Key) <> nil) then FSeen[High(FSeen)] := Key;
 end;
 
 function TAssertableJson.Need(const Key: string): TJson;
@@ -268,10 +268,10 @@ begin
   Result := TAssertableJson.Create(Need(Key), Where_(Key));
 end;
 
-procedure TAssertableJson.Scoped(C: TAssertableJson; const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod);
+procedure TAssertableJson.Scoped(Json: TAssertableJson; const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod);
 begin
-  if Assigned(Proc) then Proc(C) else Method(C);
-  C.Interacted;
+  if Assigned(Proc) then Proc(Json) else Method(Json);
+  Json.Interacted;
 end;
 
 function TAssertableJson.Has(const Key: string): TAssertableJson;
@@ -280,13 +280,13 @@ begin
   Result := Self;
 end;
 
-function TAssertableJson.Count(const Key: string; N: Integer): TAssertableJson;
+function TAssertableJson.Count(const Key: string; Number: Integer): TAssertableJson;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Need(Key);
-  Check((J.Kind in [jkArray, jkObject]) and (J.Count = N),
-    '"' + Where_(Key) + '" should have ' + IntToStr(N) + ' item(s), but has ' + IntToStr(J.Count) + '.');
+  Json := Need(Key);
+  Check((Json.Kind in [jkArray, jkObject]) and (Json.Count = Number),
+    '"' + Where_(Key) + '" should have ' + IntToStr(Number) + ' item(s), but has ' + IntToStr(Json.Count) + '.');
   Result := Self;
 end;
 
@@ -305,11 +305,11 @@ end;
 function TAssertableJson.DoHas(const Key: string; Count: Integer; const Proc: TJsonAssertions;
   const Method: TJsonAssertionsMethod): TAssertableJson;
 var
-  C: TAssertableJson;
+  Json: TAssertableJson;
 begin
   if Count >= 0 then Has(Key, Count);
-  C := Child(Key);
-  if Count >= 0 then C.DoFirst(Proc, Method) else Scoped(C, Proc, Method);
+  Json := Child(Key);
+  if Count >= 0 then Json.DoFirst(Proc, Method) else Scoped(Json, Proc, Method);
   Result := Self;
 end;
 
@@ -375,22 +375,22 @@ begin
   Result := Self;
 end;
 
-function TAssertableJson.Where(const Key: string; const V: TJsonValue): TAssertableJson;
+function TAssertableJson.Where(const Key: string; const Value: TJsonValue): TAssertableJson;
 var
-  J, E: TJson;
+  Json, Document: TJson;
 begin
-  J := Need(Key);
-  E := ValueToJson(V);
-  Check(JsonEquals(E, J), '"' + Where_(Key) + '" has a different value.'#10 + LineDiff(PrettyJson(E, True), PrettyJson(J, True)));
+  Json := Need(Key);
+  Document := ValueToJson(Value);
+  Check(JsonEquals(Document, Json), '"' + Where_(Key) + '" has a different value.'#10 + LineDiff(PrettyJson(Document, True), PrettyJson(Json, True)));
   Result := Self;
 end;
 
-function TAssertableJson.WhereNot(const Key: string; const V: TJsonValue): TAssertableJson;
+function TAssertableJson.WhereNot(const Key: string; const Value: TJsonValue): TAssertableJson;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Need(Key);
-  Check(not JsonEquals(ValueToJson(V), J), '"' + Where_(Key) + '" should not be ' + PrettyJson(J) + '.');
+  Json := Need(Key);
+  Check(not JsonEquals(ValueToJson(Value), Json), '"' + Where_(Key) + '" should not be ' + PrettyJson(Json) + '.');
   Result := Self;
 end;
 
@@ -405,28 +405,28 @@ end;
 
 function TAssertableJson.WhereType(const Key, Types: string): TAssertableJson;
 var
-  J: TJson;
-  T: string;
+  Json: TJson;
+  Text: string;
 begin
-  J := Need(Key);
-  T := JsonTypeOf(J);
-  Check(Pos('|' + T + '|', '|' + StringReplace(Types, ' ', '', [rfReplaceAll]) + '|') > 0,
-    '"' + Where_(Key) + '" should be ' + Types + ', but is ' + T + '.');
+  Json := Need(Key);
+  Text := JsonTypeOf(Json);
+  Check(Pos('|' + Text + '|', '|' + StringReplace(Types, ' ', '', [rfReplaceAll]) + '|') > 0,
+    '"' + Where_(Key) + '" should be ' + Types + ', but is ' + Text + '.');
   Result := Self;
 end;
 
 function TAssertableJson.WhereType(const Key: string; const Types: array of string): TAssertableJson;
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
-  S := '';
+  Text := '';
   for I := 0 to High(Types) do
   begin
-    if I > 0 then S := S + '|';
-    S := S + Types[I];
+    if I > 0 then Text := Text + '|';
+    Text := Text + Types[I];
   end;
-  Result := WhereType(Key, S);
+  Result := WhereType(Key, Text);
 end;
 
 function TAssertableJson.WhereAllType(const Pairs: array of string): TAssertableJson;
@@ -438,20 +438,20 @@ begin
   Result := Self;
 end;
 
-function TAssertableJson.WhereContains(const Key: string; const V: TJsonValue): TAssertableJson;
+function TAssertableJson.WhereContains(const Key: string; const Value: TJsonValue): TAssertableJson;
 var
-  J, E, C: TJson;
+  Json, Document, Source: TJson;
 begin
-  J := Need(Key);
-  E := ValueToJson(V);
+  Json := Need(Key);
+  Document := ValueToJson(Value);
   Result := Self;
-  C := J.First;
-  while C <> nil do
+  Source := Json.First;
+  while Source <> nil do
   begin
-    if JsonEquals(E, C) then Exit;
-    C := C.Next;
+    if JsonEquals(Document, Source) then Exit;
+    Source := Source.Next;
   end;
-  AssertionFailed('"' + Where_(Key) + '" does not contain ' + PrettyJson(E) + ':'#10 + Shorten(PrettyJson(J), 1500));
+  AssertionFailed('"' + Where_(Key) + '" does not contain ' + PrettyJson(Document) + ':'#10 + Shorten(PrettyJson(Json), 1500));
 end;
 
 function TAssertableJson.NeedList: TJson;
@@ -467,27 +467,27 @@ end;
 
 function TAssertableJson.DoFirst(const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod): TAssertableJson;
 var
-  J: TJson;
+  List: TJson;
 begin
-  J := NeedList;
-  Touch(KeyOf(FNode, J, 0));
-  Scoped(TAssertableJson.Create(J, Where_(KeyOf(FNode, J, 0))), Proc, Method);
+  List := NeedList;
+  Touch(KeyOf(FNode, List, 0));
+  Scoped(TAssertableJson.Create(List, Where_(KeyOf(FNode, List, 0))), Proc, Method);
   Result := Self;
 end;
 
 function TAssertableJson.DoEach(const Proc: TJsonAssertions; const Method: TJsonAssertionsMethod): TAssertableJson;
 var
-  J: TJson;
-  I: Integer;
+  List: TJson;
+  Index: Integer;
 begin
-  J := NeedList;
-  I := 0;
-  while J <> nil do
+  List := NeedList;
+  Index := 0;
+  while List <> nil do
   begin
-    Touch(KeyOf(FNode, J, I));
-    Scoped(TAssertableJson.Create(J, Where_(KeyOf(FNode, J, I))), Proc, Method);
-    Inc(I);
-    J := J.Next;
+    Touch(KeyOf(FNode, List, Index));
+    Scoped(TAssertableJson.Create(List, Where_(KeyOf(FNode, List, Index))), Proc, Method);
+    Inc(Index);
+    List := List.Next;
   end;
   Result := Self;
 end;
@@ -520,23 +520,23 @@ end;
 
 procedure TAssertableJson.Interacted;
 var
-  C: TJson;
-  S, Left: string;
+  Json: TJson;
+  Item, Left: string;
   Seen: Boolean;
 begin
   if FEtc or (FNode.Kind <> jkObject) then Exit;
   Left := '';
-  C := FNode.First;
-  while C <> nil do
+  Json := FNode.First;
+  while Json <> nil do
   begin
     Seen := False;
-    for S in FSeen do Seen := Seen or (S = C.Key);
+    for Item in FSeen do Seen := Seen or (Item = Json.Key);
     if not Seen then
     begin
       if Left <> '' then Left := Left + ', ';
-      Left := Left + C.Key;
+      Left := Left + Json.Key;
     end;
-    C := C.Next;
+    Json := Json.Next;
   end;
   Check(Left = '', 'Unexpected fields in "' + Where_('') + '": ' + Left + '. Check each one or call Etc.');
 end;

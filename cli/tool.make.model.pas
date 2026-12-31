@@ -92,18 +92,18 @@ function TMakeResource.ExtraSignature: string; begin Result := '{--m|model= : Mo
 
 procedure TMakeResource.Prepare;
 var
-  M: string;
+  Text: string;
 begin
-  M := StudlyCase(Option('model'));
-  if M = '' then
+  Text := StudlyCase(Option('model'));
+  if Text = '' then
   begin
-    M := UnitName;
-    if (Length(M) > 8) and (Copy(M, Length(M) - 7, 8) = 'Resource') then SetLength(M, Length(M) - 8);
+    Text := UnitName;
+    if (Length(Text) > 8) and (Copy(Text, Length(Text) - 7, 8) = 'Resource') then SetLength(Text, Length(Text) - 8);
   end;
-  if not ValidName(M) or (M = UnitName) then Fail('Provide the model: --model=Customer');
-  if FindUnit(M) = '' then Warn('The unit ' + M + ' does not exist in app/Models yet; create it before you compile.');
-  Replace('model', M);
-  Replace('modelClass', 'T' + M);
+  if not ValidName(Text) or (Text = UnitName) then Fail('Provide the model: --model=Customer');
+  if FindUnit(Text) = '' then Warn('The unit ' + Text + ' does not exist in app/Models yet; create it before you compile.');
+  Replace('model', Text);
+  Replace('modelClass', 'T' + Text);
 end;
 
 initialization

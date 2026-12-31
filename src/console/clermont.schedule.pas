@@ -62,9 +62,9 @@ type
     FElected: Integer;
     procedure CopyShared(From: TScheduledEvent);
     function Put(const Minute, Hour: string; const Day: string = ''; const Month: string = ''; const Week: string = ''): TScheduledEvent;
-    function AddFilter(const F: TTaskFilter): TScheduledEvent;
-    function AddTime(const A, B: string; Negate: Boolean): TScheduledEvent;
-    function AddHook(const H: TTaskHook): TScheduledEvent;
+    function AddFilter(const TaskFilter: TTaskFilter): TScheduledEvent;
+    function AddTime(const Start, Finish: string; Negate: Boolean): TScheduledEvent;
+    function AddHook(const TaskHook: TTaskHook): TScheduledEvent;
     function Ping(AWhen: Integer; Condition: Boolean; const Url: string): TScheduledEvent;
     procedure CheckKind(const What: string);
     procedure RunHooks(const Moments: array of Integer; const Output: string);
@@ -129,8 +129,8 @@ type
     function Saturdays: TScheduledEvent;
     function Days(const List: array of Integer): TScheduledEvent;
     { includes both ends; may cross midnight: ('23:00', '4:00') }
-    function Between(const A, B: string): TScheduledEvent;
-    function UnlessBetween(const A, B: string): TScheduledEvent;
+    function Between(const Start, Finish: string): TScheduledEvent;
+    function UnlessBetween(const Start, Finish: string): TScheduledEvent;
     { functions only, evaluated every time. A Boolean here would be computed once, at boot }
     function When(Test: TScheduleTest): TScheduledEvent;
     function Skip(Test: TScheduleTest): TScheduledEvent;
@@ -138,7 +138,7 @@ type
 
     { ---- execution ---- }
     { identifies the task in schedule:list and in the locks. Required for Call with WithoutOverlapping or OnOneServer }
-    function Name(const S: string): TScheduledEvent;
+    function Name(const Text: string): TScheduledEvent;
     { does not start while the previous run is still going. The lock expires on its own after Minutes }
     function WithoutOverlapping(Minutes: Integer = 1440): TScheduledEvent;
     function OnOneServer: TScheduledEvent;
@@ -193,13 +193,13 @@ type
     FAllOnOne: Boolean;
     FPrint: TScheduleOutputProc;
     function Add(Kind: TTaskKind): TScheduledEvent;
-    procedure Say(const S: string);
+    procedure Say(const Text: string);
     function StoreName: string;
-    function Execute(E: TScheduledEvent; out Output: string): Integer;
-    procedure Launch(E: TScheduledEvent; const Owner: string);
-    procedure Start(E: TScheduledEvent);
-    function Elected(E: TScheduledEvent; const Began: Carbon): Boolean;
-    procedure Consider(E: TScheduledEvent; const Began: Carbon; IsPaused: Boolean);
+    function Execute(Task: TScheduledEvent; out Output: string): Integer;
+    procedure Launch(Task: TScheduledEvent; const Owner: string);
+    procedure Start(Task: TScheduledEvent);
+    function Elected(Task: TScheduledEvent; const Began: Carbon): Boolean;
+    procedure Consider(Task: TScheduledEvent; const Began: Carbon; IsPaused: Boolean);
     procedure Check;
   public
     destructor Destroy; override;
@@ -210,9 +210,9 @@ type
     function Exec(const Line: string): TScheduledEvent;
     function Call(Proc: TScheduleProc): TScheduledEvent;
     { a new job every time }
-    function Job(C: TJobClass; const QueueName: string = ''; const ConnectionName: string = ''): TScheduledEvent; overload;
+    function Job(JobClass: TJobClass; const QueueName: string = ''; const ConnectionName: string = ''): TScheduledEvent; overload;
     { with data: stores the job as it is now }
-    function Job(J: TJob; const QueueName: string = ''; const ConnectionName: string = ''): TScheduledEvent; overload;
+    function Job(AJob: TJob; const QueueName: string = ''; const ConnectionName: string = ''): TScheduledEvent; overload;
     { options for several tasks: Schedule.Shared.Daily.OnOneServer.Group(@Reports) }
     function Shared: TScheduledEvent;
     { cache for the locks; '' = the default }
@@ -223,7 +223,7 @@ type
     { runs what is due this minute. If there are sub-minute tasks, stays until the minute ends }
     procedure Run(Print: TScheduleOutputProc = nil);
     { runs one now, ignoring schedule and constraints }
-    procedure RunNow(E: TScheduledEvent; Print: TScheduleOutputProc = nil);
+    procedure RunNow(Task: TScheduledEvent; Print: TScheduleOutputProc = nil);
     procedure Finish(const Mutex, Owner: string; Code: Integer);
     procedure Pause;
     procedure Resume;
@@ -235,7 +235,7 @@ type
     { deletes everything (tests) }
     procedure Clear;
     function Count: Integer;
-    function Item(I: Integer): TScheduledEvent;
+    function Item(Index: Integer): TScheduledEvent;
   end;
 
   { events dispatched through Clermont.Events. Task is valid during the event }
@@ -357,66 +357,66 @@ begin
   fpSignal(SIGQUIT, @OnStop);
 end;
 
-function JoinInts(const A: array of Integer): string;
+function JoinInts(const Numbers: array of Integer): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 0 to High(A) do
+  for I := 0 to High(Numbers) do
   begin
     if I > 0 then Result := Result + ',';
-    Result := Result + IntToStr(A[I]);
+    Result := Result + IntToStr(Numbers[I]);
   end;
 end;
 
 { '13:00', '8:5' or '8' }
-procedure ReadTime(const S: string; out Hour, Minute: Integer);
+procedure ReadTime(const Text: string; out Hour, Minute: Integer);
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := Pos(':', S);
-  if P = 0 then P := Length(S) + 1;
-  Hour := StrToIntDef(Copy(S, 1, P - 1), -1);
-  if P > Length(S) then Minute := 0 else Minute := StrToIntDef(Copy(S, P + 1, MaxInt), -1);
+  Position := Pos(':', Text);
+  if Position = 0 then Position := Length(Text) + 1;
+  Hour := StrToIntDef(Copy(Text, 1, Position - 1), -1);
+  if Position > Length(Text) then Minute := 0 else Minute := StrToIntDef(Copy(Text, Position + 1, MaxInt), -1);
   if (Hour < 0) or (Hour > 23) or (Minute < 0) or (Minute > 59) then
-    raise ESchedule.Create('Invalid time: ' + S + '. Use HH:MM');
+    raise ESchedule.Create('Invalid time: ' + Text + '. Use HH:MM');
 end;
 
-function ShellQuote(const S: string): string;
+function ShellQuote(const Text: string): string;
 begin
-  Result := '''' + StringReplace(S, '''', '''\''''', [rfReplaceAll]) + '''';
+  Result := '''' + StringReplace(Text, '''', '''\''''', [rfReplaceAll]) + '''';
 end;
 
 function ReadAll(const FileName: string): string;
 var
-  F: TFileStream;
+  Stream: TFileStream;
 begin
   Result := '';
   if not FileExists(FileName) then Exit;
-  F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+  Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
   try
-    SetLength(Result, F.Size);
-    if Result <> '' then F.ReadBuffer(Result[1], Length(Result));
+    SetLength(Result, Stream.Size);
+    if Result <> '' then Stream.ReadBuffer(Result[1], Length(Result));
   finally
-    F.Free;
+    Stream.Free;
   end;
 end;
 
-procedure WriteOutput(E: TScheduledEvent; const Text: string);
+procedure WriteOutput(Task: TScheduledEvent; const Text: string);
 var
-  F: TFileStream;
+  Stream: TFileStream;
   Mode: Word;
 begin
-  if E.FOutput = '' then Exit;
-  if ExtractFileDir(E.FOutput) <> '' then ForceDirectories(ExtractFileDir(E.FOutput));
+  if Task.FOutput = '' then Exit;
+  if ExtractFileDir(Task.FOutput) <> '' then ForceDirectories(ExtractFileDir(Task.FOutput));
   Mode := fmCreate;
-  if E.FAppend and FileExists(E.FOutput) then Mode := fmOpenWrite or fmShareDenyNone;
-  F := TFileStream.Create(E.FOutput, Mode);
+  if Task.FAppend and FileExists(Task.FOutput) then Mode := fmOpenWrite or fmShareDenyNone;
+  Stream := TFileStream.Create(Task.FOutput, Mode);
   try
-    F.Seek(0, soEnd);
-    if Text <> '' then F.WriteBuffer(Text[1], Length(Text));
+    Stream.Seek(0, soEnd);
+    if Text <> '' then Stream.WriteBuffer(Text[1], Length(Text));
   finally
-    F.Free;
+    Stream.Free;
   end;
 end;
 
@@ -455,28 +455,28 @@ end;
 
 function TScheduledEvent.Cron(const Expression: string): TScheduledEvent;
 var
-  S: string;
-  I, N: Integer;
+  Text: string;
+  I, Count: Integer;
 begin
   TCron.Parse(Expression);
-  S := Trim(Expression);
-  if S[1] = '@' then
-    case LowerCase(S) of
-      '@yearly', '@annually': S := '0 0 1 1 *';
-      '@monthly': S := '0 0 1 * *';
-      '@weekly': S := '0 0 * * 0';
-      '@hourly': S := '0 * * * *';
+  Text := Trim(Expression);
+  if Text[1] = '@' then
+    case LowerCase(Text) of
+      '@yearly', '@annually': Text := '0 0 1 1 *';
+      '@monthly': Text := '0 0 1 * *';
+      '@weekly': Text := '0 0 * * 0';
+      '@hourly': Text := '0 * * * *';
     else
-      S := '0 0 * * *';
+      Text := '0 0 * * *';
     end;
   for I := 0 to 4 do FFields[I] := '';
-  N := 0;
-  for I := 1 to Length(S) do
-    if S[I] in [' ', #9] then
+  Count := 0;
+  for I := 1 to Length(Text) do
+    if Text[I] in [' ', #9] then
     begin
-      if not (S[I - 1] in [' ', #9]) then Inc(N);
+      if not (Text[I - 1] in [' ', #9]) then Inc(Count);
     end
-    else FFields[N] := FFields[N] + S[I];
+    else FFields[Count] := FFields[Count] + Text[I];
   Result := Self;
 end;
 
@@ -610,10 +610,10 @@ end;
 
 function TScheduledEvent.DailyAt(const Time: string): TScheduledEvent;
 var
-  H, M: Integer;
+  Hour, Minute: Integer;
 begin
-  ReadTime(Time, H, M);
-  Result := Put(IntToStr(M), IntToStr(H));
+  ReadTime(Time, Hour, Minute);
+  Result := Put(IntToStr(Minute), IntToStr(Hour));
 end;
 
 function TScheduledEvent.At(const Time: string): TScheduledEvent;
@@ -743,45 +743,45 @@ begin
   Result := Put('', '', '', '', JoinInts(List));
 end;
 
-function TScheduledEvent.AddFilter(const F: TTaskFilter): TScheduledEvent;
+function TScheduledEvent.AddFilter(const TaskFilter: TTaskFilter): TScheduledEvent;
 begin
   SetLength(FFilters, Length(FFilters) + 1);
-  FFilters[High(FFilters)] := F;
+  FFilters[High(FFilters)] := TaskFilter;
   Result := Self;
 end;
 
-function TScheduledEvent.AddTime(const A, B: string; Negate: Boolean): TScheduledEvent;
+function TScheduledEvent.AddTime(const Start, Finish: string; Negate: Boolean): TScheduledEvent;
 var
-  F: TTaskFilter;
-  H, M: Integer;
+  TaskFilter: TTaskFilter;
+  Hour, Minute: Integer;
 begin
-  F := Default(TTaskFilter);
-  F.IsTime := True;
-  F.Negate := Negate;
-  ReadTime(A, H, M);
-  F.From := H * 60 + M;
-  ReadTime(B, H, M);
-  F.Until_ := H * 60 + M;
-  Result := AddFilter(F);
+  TaskFilter := Default(TTaskFilter);
+  TaskFilter.IsTime := True;
+  TaskFilter.Negate := Negate;
+  ReadTime(Start, Hour, Minute);
+  TaskFilter.From := Hour * 60 + Minute;
+  ReadTime(Finish, Hour, Minute);
+  TaskFilter.Until_ := Hour * 60 + Minute;
+  Result := AddFilter(TaskFilter);
 end;
 
-function TScheduledEvent.Between(const A, B: string): TScheduledEvent;
+function TScheduledEvent.Between(const Start, Finish: string): TScheduledEvent;
 begin
-  Result := AddTime(A, B, False);
+  Result := AddTime(Start, Finish, False);
 end;
 
-function TScheduledEvent.UnlessBetween(const A, B: string): TScheduledEvent;
+function TScheduledEvent.UnlessBetween(const Start, Finish: string): TScheduledEvent;
 begin
-  Result := AddTime(A, B, True);
+  Result := AddTime(Start, Finish, True);
 end;
 
 function TScheduledEvent.When(Test: TScheduleTest): TScheduledEvent;
 var
-  F: TTaskFilter;
+  TaskFilter: TTaskFilter;
 begin
-  F := Default(TTaskFilter);
-  F.Test := Test;
-  Result := AddFilter(F);
+  TaskFilter := Default(TTaskFilter);
+  TaskFilter.Test := Test;
+  Result := AddFilter(TaskFilter);
 end;
 
 function TScheduledEvent.Skip(Test: TScheduleTest): TScheduledEvent;
@@ -799,9 +799,9 @@ begin
   Result := Self;
 end;
 
-function TScheduledEvent.Name(const S: string): TScheduledEvent;
+function TScheduledEvent.Name(const Text: string): TScheduledEvent;
 begin
-  FName := S;
+  FName := Text;
   Result := Self;
 end;
 
@@ -860,21 +860,21 @@ begin
   Result := Self;
 end;
 
-function TScheduledEvent.AddHook(const H: TTaskHook): TScheduledEvent;
+function TScheduledEvent.AddHook(const TaskHook: TTaskHook): TScheduledEvent;
 begin
   SetLength(FHooks, Length(FHooks) + 1);
-  FHooks[High(FHooks)] := H;
+  FHooks[High(FHooks)] := TaskHook;
   Result := Self;
 end;
 
 function TScheduledEvent.Before(Proc: TScheduleProc): TScheduledEvent;
 var
-  H: TTaskHook;
+  TaskHook: TTaskHook;
 begin
-  H := Default(TTaskHook);
-  H.When := hwBefore;
-  H.Proc := Proc;
-  Result := AddHook(H);
+  TaskHook := Default(TTaskHook);
+  TaskHook.When := hwBefore;
+  TaskHook.Proc := Proc;
+  Result := AddHook(TaskHook);
 end;
 
 function TScheduledEvent.After(Proc: TScheduleProc): TScheduledEvent;
@@ -885,12 +885,12 @@ end;
 
 function TScheduledEvent.After(Proc: TScheduleOutputProc): TScheduledEvent;
 var
-  H: TTaskHook;
+  TaskHook: TTaskHook;
 begin
-  H := Default(TTaskHook);
-  H.When := hwAfter;
-  H.WithOutput := Proc;
-  Result := AddHook(H);
+  TaskHook := Default(TTaskHook);
+  TaskHook.When := hwAfter;
+  TaskHook.WithOutput := Proc;
+  Result := AddHook(TaskHook);
 end;
 
 function TScheduledEvent.OnSuccess(Proc: TScheduleProc): TScheduledEvent;
@@ -919,20 +919,20 @@ end;
 
 function TScheduledEvent.Ping(AWhen: Integer; Condition: Boolean; const Url: string): TScheduledEvent;
 var
-  H: TTaskHook;
+  TaskHook: TTaskHook;
 begin
   Result := Self;
   if not Condition then Exit;
-  H := Default(TTaskHook);
+  TaskHook := Default(TTaskHook);
   case AWhen of
-    hmBefore: H.When := hwBefore;
-    hmAfter: H.When := hwAfter;
-    hmSuccess: H.When := hwSuccess;
+    hmBefore: TaskHook.When := hwBefore;
+    hmAfter: TaskHook.When := hwAfter;
+    hmSuccess: TaskHook.When := hwSuccess;
   else
-    H.When := hwFailure;
+    TaskHook.When := hwFailure;
   end;
-  H.Ping := Url;
-  AddHook(H);
+  TaskHook.Ping := Url;
+  AddHook(TaskHook);
 end;
 
 function TScheduledEvent.PingBefore(const Url: string): TScheduledEvent;
@@ -1046,11 +1046,11 @@ end;
 
 function TScheduledEvent.LocalNow: Carbon;
 var
-  Z: string;
+  Zone: string;
 begin
-  Z := FZone;
-  if Z = '' then Z := Config('app.schedule_timezone');
-  if Z = '' then Result := Carbon.Now else Result := Carbon.Now(Z);
+  Zone := FZone;
+  if Zone = '' then Zone := Config('app.schedule_timezone');
+  if Zone = '' then Result := Carbon.Now else Result := Carbon.Now(Zone);
 end;
 
 function TScheduledEvent.IsDue: Boolean;
@@ -1061,24 +1061,24 @@ end;
 
 function TScheduledEvent.FiltersPass: Boolean;
 var
-  I, M: Integer;
-  F: ^TTaskFilter;
+  I, Number: Integer;
+  Filters: ^TTaskFilter;
   Ok: Boolean;
-  T: Carbon;
+  Moment: Carbon;
 begin
   Result := True;
   for I := 0 to High(FFilters) do
   begin
-    F := @FFilters[I];
-    if F^.IsTime then
+    Filters := @FFilters[I];
+    if Filters^.IsTime then
     begin
-      T := LocalNow;
-      M := T.Hour * 60 + T.Minute;
-      if F^.From <= F^.Until_ then Ok := (M >= F^.From) and (M <= F^.Until_)
-      else Ok := (M >= F^.From) or (M <= F^.Until_);
+      Moment := LocalNow;
+      Number := Moment.Hour * 60 + Moment.Minute;
+      if Filters^.From <= Filters^.Until_ then Ok := (Number >= Filters^.From) and (Number <= Filters^.Until_)
+      else Ok := (Number >= Filters^.From) or (Number <= Filters^.Until_);
     end
-    else Ok := F^.Test();
-    if Ok = F^.Negate then Exit(False);
+    else Ok := Filters^.Test();
+    if Ok = Filters^.Negate then Exit(False);
   end;
 end;
 
@@ -1097,9 +1097,9 @@ end;
 
 procedure TSchedule.Clear;
 var
-  E: TScheduledEvent;
+  Task: TScheduledEvent;
 begin
-  for E in FEvents do E.Free;
+  for Task in FEvents do Task.Free;
   FEvents := nil;
   FreeAndNil(FShared);
   FAllOnOne := False;
@@ -1143,11 +1143,11 @@ end;
 
 function TSchedule.Command(const Line: string): TScheduledEvent;
 var
-  A: TStringArray;
+  Items: TStringArray;
 begin
-  A := SplitCommandLine(Line);
-  if A = nil then raise ESchedule.Create('Provide the command');
-  Result := Command(A[0], Copy(A, 1, MaxInt));
+  Items := SplitCommandLine(Line);
+  if Items = nil then raise ESchedule.Create('Provide the command');
+  Result := Command(Items[0], Copy(Items, 1, MaxInt));
 end;
 
 function TSchedule.Exec(const Line: string): TScheduledEvent;
@@ -1162,20 +1162,20 @@ begin
   Result.FProc := Proc;
 end;
 
-function TSchedule.Job(C: TJobClass; const QueueName, ConnectionName: string): TScheduledEvent;
+function TSchedule.Job(JobClass: TJobClass; const QueueName, ConnectionName: string): TScheduledEvent;
 begin
   Result := Add(tkJob);
-  Result.FJobClass := C;
+  Result.FJobClass := JobClass;
   Result.FJobQueue := QueueName;
   Result.FJobConnection := ConnectionName;
 end;
 
-function TSchedule.Job(J: TJob; const QueueName, ConnectionName: string): TScheduledEvent;
+function TSchedule.Job(AJob: TJob; const QueueName, ConnectionName: string): TScheduledEvent;
 begin
   Result := Add(tkJob);
-  if QueueName <> '' then J.QueueName := QueueName;
-  if ConnectionName <> '' then J.ConnectionName := ConnectionName;
-  Result.FEnvelope := MakeEnvelope(J);
+  if QueueName <> '' then AJob.QueueName := QueueName;
+  if ConnectionName <> '' then AJob.ConnectionName := ConnectionName;
+  Result.FEnvelope := MakeEnvelope(AJob);
 end;
 
 function TSchedule.Shared: TScheduledEvent;
@@ -1202,9 +1202,9 @@ begin
   Result := Length(FEvents);
 end;
 
-function TSchedule.Item(I: Integer): TScheduledEvent;
+function TSchedule.Item(Index: Integer): TScheduledEvent;
 begin
-  Result := FEvents[I];
+  Result := FEvents[Index];
 end;
 
 { ---------- TSchedule: execution ---------- }
@@ -1215,204 +1215,204 @@ begin
   if Result = '' then Result := Cache.Name;
 end;
 
-procedure TSchedule.Say(const S: string);
+procedure TSchedule.Say(const Text: string);
 begin
-  if FPrint <> nil then FPrint(S);
+  if FPrint <> nil then FPrint(Text);
 end;
 
 { warnings that depend on the complete definition }
 procedure TSchedule.Check;
 var
-  E: TScheduledEvent;
+  Task: TScheduledEvent;
   Local: Boolean;
 begin
   Local := (Cache.Store(StoreName).Driver is TArrayStore) or (Cache.Store(StoreName).Driver is TNullStore);
-  for E in FEvents do
+  for Task in FEvents do
   begin
-    if (E.FKind = tkCall) and (E.FName = '') and (E.FNoOverlap or E.FOneServer) then
+    if (Task.FKind = tkCall) and (Task.FName = '') and (Task.FNoOverlap or Task.FOneServer) then
       raise ESchedule.Create('Schedule.Call with WithoutOverlapping or OnOneServer needs a Name');
-    if Local and (E.FNoOverlap or E.FOneServer) then
-      Say('WARNING: ' + E.Summary + ' uses a lock, but the cache "' + StoreName +
+    if Local and (Task.FNoOverlap or Task.FOneServer) then
+      Say('WARNING: ' + Task.Summary + ' uses a lock, but the cache "' + StoreName +
         '" is not visible to other processes. Use file, database or redis');
   end;
 end;
 
-procedure Fire(C: TEventClass; Task: TScheduledEvent; Code: Integer; Millis: Int64);
+procedure Fire(AEvent: TEventClass; Task: TScheduledEvent; Code: Integer; Millis: Int64);
 var
-  E: TScheduledTaskEvent;
+  TaskEvent: TScheduledTaskEvent;
 begin
-  if not Event.HasListeners(C) then Exit;
+  if not Event.HasListeners(AEvent) then Exit;
   try
-    E := TScheduledTaskEvent(C.Create);
-    E.Task := Task;
-    E.ExitCode := Code;
-    E.Millis := Millis;
-    E.Dispatch;
+    TaskEvent := TScheduledTaskEvent(AEvent.Create);
+    TaskEvent.Task := Task;
+    TaskEvent.ExitCode := Code;
+    TaskEvent.Millis := Millis;
+    TaskEvent.Dispatch;
   except
-    on X: Exception do Report(X);
+    on Failure: Exception do Report(Failure);
   end;
 end;
 
 { system command line, in the project folder, with stdout and stderr combined }
 function RunShell(const Line: string; out Output: string): Integer;
 var
-  P: TProcess;
-  B: array[0..8191] of Char;
-  N: Integer;
+  Process: TProcess;
+  Buffer: array[0..8191] of Char;
+  Count: Integer;
 begin
   Output := '';
-  P := TProcess.Create(nil);
+  Process := TProcess.Create(nil);
   try
-    P.Executable := '/bin/sh';
-    P.Parameters.Add('-c');
-    P.Parameters.Add(Line);
-    P.CurrentDirectory := BasePath;
-    P.Options := [poUsePipes, poStderrToOutPut];
-    P.Execute;
-    P.CloseInput;
+    Process.Executable := '/bin/sh';
+    Process.Parameters.Add('-c');
+    Process.Parameters.Add(Line);
+    Process.CurrentDirectory := BasePath;
+    Process.Options := [poUsePipes, poStderrToOutPut];
+    Process.Execute;
+    Process.CloseInput;
     repeat
-      N := P.Output.Read(B, SizeOf(B));
-      if N > 0 then Output := Output + Copy(string(B), 1, N);
-    until N <= 0;
-    P.WaitOnExit;
-    Result := P.ExitCode;
-    if (Result = 0) and (P.ExitStatus and $7F <> 0) then Result := 128 + (P.ExitStatus and $7F);
+      Count := Process.Output.Read(Buffer, SizeOf(Buffer));
+      if Count > 0 then Output := Output + Copy(string(Buffer), 1, Count);
+    until Count <= 0;
+    Process.WaitOnExit;
+    Result := Process.ExitCode;
+    if (Result = 0) and (Process.ExitStatus and $7F <> 0) then Result := 128 + (Process.ExitStatus and $7F);
   finally
-    P.Free;
+    Process.Free;
   end;
 end;
 
-function TSchedule.Execute(E: TScheduledEvent; out Output: string): Integer;
+function TSchedule.Execute(Task: TScheduledEvent; out Output: string): Integer;
 var
-  J: TJob;
+  NewJob: TJob;
 begin
   Output := '';
   Result := 0;
-  case E.FKind of
-    tkCommand: Result := Cli.Call(E.FLine, E.FArgs, Output);
-    tkExec: Result := RunShell(E.FLine, Output);
-    tkCall: E.FProc();
+  case Task.FKind of
+    tkCommand: Result := Cli.Call(Task.FLine, Task.FArgs, Output);
+    tkExec: Result := RunShell(Task.FLine, Output);
+    tkCall: Task.FProc();
     tkJob:
-      if E.FJobClass <> nil then
+      if Task.FJobClass <> nil then
       begin
-        J := TJob(E.FJobClass.Create);
-        if E.FJobQueue <> '' then J.QueueName := E.FJobQueue;
-        if E.FJobConnection <> '' then J.ConnectionName := E.FJobConnection;
-        J.Dispatch;
+        NewJob := TJob(Task.FJobClass.Create);
+        if Task.FJobQueue <> '' then NewJob.QueueName := Task.FJobQueue;
+        if Task.FJobConnection <> '' then NewJob.ConnectionName := Task.FJobConnection;
+        NewJob.Dispatch;
       end
-      else PushEnvelope(E.FEnvelope);
+      else PushEnvelope(Task.FEnvelope);
   end;
 end;
 
 { the shell waits for the command and calls schedule:finish, which runs the After hooks and releases the lock }
-procedure TSchedule.Launch(E: TScheduledEvent; const Owner: string);
+procedure TSchedule.Launch(Task: TScheduledEvent; const Owner: string);
 var
   Line, Target, Arg: string;
-  P: TProcess;
+  Process: TProcess;
 begin
-  if E.FKind = tkExec then Line := '(' + E.FLine + ')'
+  if Task.FKind = tkExec then Line := '(' + Task.FLine + ')'
   else
   begin
-    Line := ShellQuote(SelfPath) + ' ' + ShellQuote(E.FLine);
-    for Arg in E.FArgs do Line := Line + ' ' + ShellQuote(Arg);
+    Line := ShellQuote(SelfPath) + ' ' + ShellQuote(Task.FLine);
+    for Arg in Task.FArgs do Line := Line + ' ' + ShellQuote(Arg);
   end;
   Target := '/dev/null';
-  if E.FOutput <> '' then
+  if Task.FOutput <> '' then
   begin
-    Target := ShellQuote(E.FOutput);
-    if ExtractFileDir(E.FOutput) <> '' then ForceDirectories(ExtractFileDir(E.FOutput));
+    Target := ShellQuote(Task.FOutput);
+    if ExtractFileDir(Task.FOutput) <> '' then ForceDirectories(ExtractFileDir(Task.FOutput));
   end;
-  if E.FAppend then Target := '>> ' + Target else Target := '> ' + Target;
-  Line := '(' + Line + ' ' + Target + ' 2>&1; ' + ShellQuote(SelfPath) + ' schedule:finish ' + ShellQuote(E.MutexName) +
+  if Task.FAppend then Target := '>> ' + Target else Target := '> ' + Target;
+  Line := '(' + Line + ' ' + Target + ' 2>&1; ' + ShellQuote(SelfPath) + ' schedule:finish ' + ShellQuote(Task.MutexName) +
     ' "$?" --owner=' + ShellQuote(Owner) + ') > /dev/null 2>&1 &';
-  P := TProcess.Create(nil);
+  Process := TProcess.Create(nil);
   try
-    P.Executable := '/bin/sh';
-    P.Parameters.Add('-c');
-    P.Parameters.Add(Line);
-    P.CurrentDirectory := BasePath;
-    P.Options := [poWaitOnExit, poNewProcessGroup];
-    P.Execute;
-    if P.ExitStatus <> 0 then raise ESchedule.Create('Could not start in the background: ' + E.Summary);
+    Process.Executable := '/bin/sh';
+    Process.Parameters.Add('-c');
+    Process.Parameters.Add(Line);
+    Process.CurrentDirectory := BasePath;
+    Process.Options := [poWaitOnExit, poNewProcessGroup];
+    Process.Execute;
+    if Process.ExitStatus <> 0 then raise ESchedule.Create('Could not start in the background: ' + Task.Summary);
   finally
-    P.Free;
+    Process.Free;
   end;
 end;
 
-procedure TSchedule.Start(E: TScheduledEvent);
+procedure TSchedule.Start(Task: TScheduledEvent);
 var
-  L: TCacheLock;
+  CacheLock: TCacheLock;
   Outer: TScope;
   Code: Integer;
   Output, Owner, Status: string;
-  T: QWord;
+  Started: QWord;
   Failed, Detached: Boolean;
 begin
   Outer := CurrentScope;
   BeginScope;
   try
-    L := nil;
+    CacheLock := nil;
     Owner := '';
-    if E.FNoOverlap then
+    if Task.FNoOverlap then
     begin
-      L := Cache.Store(StoreName).Lock(E.MutexName, E.FExpires * 60);
-      if not L.Get then
+      CacheLock := Cache.Store(StoreName).Lock(Task.MutexName, Task.FExpires * 60);
+      if not CacheLock.Get then
       begin
-        Say(E.Summary + ' skipped: the previous run is still in progress');
-        Fire(TScheduledTaskSkipped, E, 0, 0);
+        Say(Task.Summary + ' skipped: the previous run is still in progress');
+        Fire(TScheduledTaskSkipped, Task, 0, 0);
         Exit;
       end;
-      Owner := L.Owner;
+      Owner := CacheLock.Owner;
     end;
-    Fire(TScheduledTaskStarting, E, 0, 0);
-    T := GetTickCount64;
+    Fire(TScheduledTaskStarting, Task, 0, 0);
+    Started := GetTickCount64;
     Code := 0;
     Output := '';
     Detached := False;
     Failed := False;
     try
-      E.RunHooks([hmBefore], '');
-      if E.FBackground then
+      Task.RunHooks([hmBefore], '');
+      if Task.FBackground then
       begin
-        Launch(E, Owner);
+        Launch(Task, Owner);
         Detached := True;
         { the lock now belongs to the started process }
-        if L <> nil then L.Detach;
-        Say(E.Summary + ' in the background');
+        if CacheLock <> nil then CacheLock.Detach;
+        Say(Task.Summary + ' in the background');
         Exit;
       end;
       try
-        Code := Execute(E, Output);
+        Code := Execute(Task, Output);
         Failed := Code <> 0;
       except
-        on X: Exception do
+        on Failure: Exception do
         begin
           Failed := True;
           Code := 1;
-          Report(X);
+          Report(Failure);
         end;
       end;
-      WriteOutput(E, Output);
-      E.RunHooks([hmAfter], Output);
-      if Failed then E.RunHooks([hmFailure], Output) else E.RunHooks([hmSuccess], Output);
+      WriteOutput(Task, Output);
+      Task.RunHooks([hmAfter], Output);
+      if Failed then Task.RunHooks([hmFailure], Output) else Task.RunHooks([hmSuccess], Output);
     except
-      on X: Exception do
+      on Failure: Exception do
       begin
         Failed := True;
-        Report(X);
+        Report(Failure);
       end;
     end;
     if Detached then Exit;
-    T := GetTickCount64 - T;
+    Started := GetTickCount64 - Started;
     if Failed then Status := 'FAILURE' else Status := 'OK';
-    Say(E.Summary + ' ' + IntToStr(T) + 'ms ' + Status);
-    if Failed then Fire(TScheduledTaskFailed, E, Code, T) else Fire(TScheduledTaskFinished, E, Code, T);
+    Say(Task.Summary + ' ' + IntToStr(Started) + 'ms ' + Status);
+    if Failed then Fire(TScheduledTaskFailed, Task, Code, Started) else Fire(TScheduledTaskFinished, Task, Code, Started);
   finally
     { releases the lock, if it still belongs to this run }
     try
       UnwindScope(Outer);
     except
-      on X: Exception do Report(X);
+      on Failure: Exception do Report(Failure);
     end;
     CatchSignals;
   end;
@@ -1420,17 +1420,17 @@ end;
 
 procedure TSchedule.Finish(const Mutex, Owner: string; Code: Integer);
 var
-  E: TScheduledEvent;
+  Task: TScheduledEvent;
   Output: string;
 begin
-  for E in FEvents do
-    if E.MutexName = Mutex then
+  for Task in FEvents do
+    if Task.MutexName = Mutex then
     begin
       try
-        if E.FOutput <> '' then Output := ReadAll(E.FOutput) else Output := '';
-        E.RunHooks([hmAfter], Output);
-        if Code = 0 then E.RunHooks([hmSuccess], Output) else E.RunHooks([hmFailure], Output);
-        if Code = 0 then Fire(TScheduledTaskFinished, E, Code, 0) else Fire(TScheduledTaskFailed, E, Code, 0);
+        if Task.FOutput <> '' then Output := ReadAll(Task.FOutput) else Output := '';
+        Task.RunHooks([hmAfter], Output);
+        if Code = 0 then Task.RunHooks([hmSuccess], Output) else Task.RunHooks([hmFailure], Output);
+        if Code = 0 then Fire(TScheduledTaskFinished, Task, Code, 0) else Fire(TScheduledTaskFailed, Task, Code, 0);
       finally
         if Owner <> '' then Cache.Store(StoreName).RestoreLock(Mutex, Owner).Release;
       end;
@@ -1439,46 +1439,46 @@ begin
 end;
 
 { the first server to claim the minute gets the task }
-function TSchedule.Elected(E: TScheduledEvent; const Began: Carbon): Boolean;
+function TSchedule.Elected(Task: TScheduledEvent; const Began: Carbon): Boolean;
 begin
-  if E.FElected = 0 then
-    if Cache.Store(StoreName).Add(E.MutexName + ':' + Began.Utc.Format('YmdHi'), True, 3600) then E.FElected := 1
-    else E.FElected := 2;
-  Result := E.FElected = 1;
+  if Task.FElected = 0 then
+    if Cache.Store(StoreName).Add(Task.MutexName + ':' + Began.Utc.Format('YmdHi'), True, 3600) then Task.FElected := 1
+    else Task.FElected := 2;
+  Result := Task.FElected = 1;
 end;
 
-procedure TSchedule.Consider(E: TScheduledEvent; const Began: Carbon; IsPaused: Boolean);
+procedure TSchedule.Consider(Task: TScheduledEvent; const Began: Carbon; IsPaused: Boolean);
 var
   Ok: Boolean;
 begin
-  if IsPaused and not E.FWhenPaused then
+  if IsPaused and not Task.FWhenPaused then
   begin
-    Fire(TScheduledTaskSkipped, E, 0, 0);
+    Fire(TScheduledTaskSkipped, Task, 0, 0);
     Exit;
   end;
   try
-    Ok := E.FiltersPass;
+    Ok := Task.FiltersPass;
   except
-    on X: Exception do
+    on Failure: Exception do
     begin
-      Report(X);
+      Report(Failure);
       Ok := False;
     end;
   end;
   { lock unreachable (cache down): this task does not run, but the others do }
   try
-    if Ok and (E.FOneServer or (FAllOnOne and ((E.FKind <> tkCall) or (E.FName <> '')))) and not Elected(E, Began) then
+    if Ok and (Task.FOneServer or (FAllOnOne and ((Task.FKind <> tkCall) or (Task.FName <> '')))) and not Elected(Task, Began) then
     begin
-      Say(E.Summary + ' skipped: already ran on another server');
+      Say(Task.Summary + ' skipped: already ran on another server');
       Ok := False;
     end;
-    if Ok then Start(E) else Fire(TScheduledTaskSkipped, E, 0, 0);
+    if Ok then Start(Task) else Fire(TScheduledTaskSkipped, Task, 0, 0);
   except
-    on X: Exception do
+    on Failure: Exception do
     begin
-      Report(X);
-      Say(E.Summary + ' FAILED: ' + X.Message);
-      Fire(TScheduledTaskFailed, E, 1, 0);
+      Report(Failure);
+      Say(Task.Summary + ' FAILED: ' + Failure.Message);
+      Fire(TScheduledTaskFailed, Task, 1, 0);
     end;
   end;
 end;
@@ -1488,31 +1488,31 @@ var
   Began: Carbon;
   EndMs, StartMs, NowMs: Int64;
   Due, Repeating: array of TScheduledEvent;
-  E: TScheduledEvent;
-  I, Slot: Integer;
+  Task: TScheduledEvent;
+  Index, Slot: Integer;
   IsPaused: Boolean;
   Outer: TScope;
 
   { each pass frees what it allocated: the loop can last a minute }
   function Halted: Boolean;
   var
-    S: string;
+    Text: string;
   begin
     if GotStop <> 0 then Exit(True);
     Outer := CurrentScope;
     BeginScope;
-    S := '';
+    Text := '';
     try
       IsPaused := Paused;
       try
-        S := Cache.Get(InterruptKey, '').AsString;
+        Text := Cache.Get(InterruptKey, '').AsString;
       except
         on E: Exception do Report(E);
       end;
     finally
       UnwindScope(Outer);
     end;
-    Result := (S <> '') and (StrToInt64Def(S, 0) >= Began.TimestampMs);
+    Result := (Text <> '') and (StrToInt64Def(Text, 0) >= Began.TimestampMs);
   end;
 
 begin
@@ -1522,11 +1522,11 @@ begin
   Began := Carbon.Now;
   Check;
   Due := nil;
-  for E in FEvents do
-    if E.IsDue then
+  for Task in FEvents do
+    if Task.IsDue then
     begin
       SetLength(Due, Length(Due) + 1);
-      Due[High(Due)] := E;
+      Due[High(Due)] := Task;
     end;
   if Due = nil then
   begin
@@ -1537,45 +1537,45 @@ begin
   StartMs := Began.TimestampMs - Began.TimestampMs mod 60000;
   EndMs := StartMs + 60000;
   Repeating := nil;
-  for E in Due do
+  for Task in Due do
   begin
     if GotStop <> 0 then Exit;
-    E.FElected := 0;
-    if E.FRepeat > 0 then
+    Task.FElected := 0;
+    if Task.FRepeat > 0 then
     begin
-      E.FSlot := (ClockMs - StartMs) div (E.FRepeat * 1000);
+      Task.FSlot := (ClockMs - StartMs) div (Task.FRepeat * 1000);
       SetLength(Repeating, Length(Repeating) + 1);
-      Repeating[High(Repeating)] := E;
+      Repeating[High(Repeating)] := Task;
     end;
-    Consider(E, Began, IsPaused);
+    Consider(Task, Began, IsPaused);
   end;
   if Repeating = nil then Exit;
-  I := 0;
+  Index := 0;
   repeat
     if ScheduleSleepHook <> nil then ScheduleSleepHook(50) else Sleep(50);
     if GotStop <> 0 then Exit;
     { the signal comes through the cache: checking twice a second is enough }
-    if I mod 10 = 0 then
+    if Index mod 10 = 0 then
       if Halted then Exit;
-    Inc(I);
-    for E in Repeating do
+    Inc(Index);
+    for Task in Repeating do
     begin
       NowMs := ClockMs;
       if NowMs >= EndMs then Exit;
       { by position in the minute, not by elapsed time: delays do not add up }
-      Slot := (NowMs - StartMs) div (E.FRepeat * 1000);
-      if Slot <= E.FSlot then Continue;
-      E.FSlot := Slot;
-      if not E.FInMaintenance and FileExists(MaintenanceFile) then Continue;
-      Consider(E, Began, IsPaused);
+      Slot := (NowMs - StartMs) div (Task.FRepeat * 1000);
+      if Slot <= Task.FSlot then Continue;
+      Task.FSlot := Slot;
+      if not Task.FInMaintenance and FileExists(MaintenanceFile) then Continue;
+      Consider(Task, Began, IsPaused);
     end;
   until ClockMs >= EndMs;
 end;
 
-procedure TSchedule.RunNow(E: TScheduledEvent; Print: TScheduleOutputProc);
+procedure TSchedule.RunNow(Task: TScheduledEvent; Print: TScheduleOutputProc);
 begin
   FPrint := Print;
-  Start(E);
+  Start(Task);
 end;
 
 procedure TSchedule.Pause;
@@ -1609,20 +1609,20 @@ end;
 
 function TSchedule.ClearCache: Integer;
 var
-  E: TScheduledEvent;
-  L: TCacheLock;
+  Task: TScheduledEvent;
+  CacheLock: TCacheLock;
 begin
   Result := 0;
-  for E in FEvents do
+  for Task in FEvents do
   begin
-    if not E.FNoOverlap then Continue;
-    L := Cache.Store(StoreName).Lock(E.MutexName, 1);
-    if L.Get then L.Release
+    if not Task.FNoOverlap then Continue;
+    CacheLock := Cache.Store(StoreName).Lock(Task.MutexName, 1);
+    if CacheLock.Get then CacheLock.Release
     else
     begin
-      L.ForceRelease;
+      CacheLock.ForceRelease;
       Inc(Result);
-      Say('Lock released: ' + E.Summary);
+      Say('Lock released: ' + Task.Summary);
     end;
   end;
 end;
@@ -1633,9 +1633,9 @@ var
   { running command, for whoever receives the lines }
   Printer: TCommand;
 
-procedure PrintLine(const S: string);
+procedure PrintLine(const Text: string);
 begin
-  Printer.Line('  ' + Carbon.Now.ToDateTimeString + ' ' + S);
+  Printer.Line('  ' + Carbon.Now.ToDateTimeString + ' ' + Text);
 end;
 
 function TScheduleRunCommand.Signature: string;
@@ -1675,9 +1675,9 @@ end;
 function TScheduleWorkCommand.Handle: Integer;
 var
   List: array of TProcess;
-  I, N: Integer;
+  I, Count: Integer;
   Minute, Last: Int64;
-  P: TProcess;
+  Process: TProcess;
 begin
   Info('Scheduler running. Press Ctrl+C to stop');
   GotStop := 0;
@@ -1687,26 +1687,26 @@ begin
   Last := ClockMs div 60000;
   repeat
     Sleep(50);
-    N := 0;
+    Count := 0;
     for I := 0 to High(List) do
       if List[I].Running then
       begin
-        List[N] := List[I];
-        Inc(N);
+        List[Count] := List[I];
+        Inc(Count);
       end
       else List[I].Free;
-    SetLength(List, N);
+    SetLength(List, Count);
     Minute := ClockMs div 60000;
     if (GotStop = 0) and NewMinute(Last, Minute) then
     begin
-      P := TProcess.Create(nil);
+      Process := TProcess.Create(nil);
       SetLength(List, Length(List) + 1);
-      List[High(List)] := P;
-      P.Executable := SelfPath;
-      P.Parameters.Add('schedule:run');
-      if Output.Quiet then P.Parameters.Add('--quiet');
-      P.Options := [];
-      P.Execute;
+      List[High(List)] := Process;
+      Process.Executable := SelfPath;
+      Process.Parameters.Add('schedule:run');
+      if Output.Quiet then Process.Parameters.Add('--quiet');
+      Process.Options := [];
+      Process.Execute;
     end;
   until GotStop <> 0;
   { lets each one finish its current task, then exits }
@@ -1735,10 +1735,10 @@ var
   Cells: TStringArray;
   Keys: array of Int64;
   Order: array of Integer;
-  I, K, X: Integer;
-  T: Carbon;
-  E: TScheduledEvent;
-  S: string;
+  I, Index, First: Integer;
+  Timezone: Carbon;
+  Task: TScheduledEvent;
+  Expression: string;
 begin
   Result := 0;
   if Schedule.Count = 0 then
@@ -1755,32 +1755,32 @@ begin
   for I := 0 to High(Order) do
   begin
     Order[I] := I;
-    if Schedule.Item(I).NextRun(T) then Keys[I] := T.Timestamp else Keys[I] := High(Int64);
+    if Schedule.Item(I).NextRun(Timezone) then Keys[I] := Timezone.Timestamp else Keys[I] := High(Int64);
   end;
   if HasOption('next') then
     for I := 1 to High(Order) do
     begin
-      X := Order[I];
-      K := I - 1;
-      while (K >= 0) and (Keys[Order[K]] > Keys[X]) do
+      First := Order[I];
+      Index := I - 1;
+      while (Index >= 0) and (Keys[Order[Index]] > Keys[First]) do
       begin
-        Order[K + 1] := Order[K];
-        Dec(K);
+        Order[Index + 1] := Order[Index];
+        Dec(Index);
       end;
-      Order[K + 1] := X;
+      Order[Index + 1] := First;
     end;
   for I := 0 to High(Order) do
   begin
-    E := Schedule.Item(Order[I]);
-    S := E.Expression;
-    if E.RepeatSeconds > 0 then S := S + ' ' + IntToStr(E.RepeatSeconds) + 's';
-    Cells[I * 3] := S;
-    Cells[I * 3 + 1] := E.Summary;
-    if not E.NextRun(T) then Cells[I * 3 + 2] := 'never'
+    Task := Schedule.Item(Order[I]);
+    Expression := Task.Expression;
+    if Task.RepeatSeconds > 0 then Expression := Expression + ' ' + IntToStr(Task.RepeatSeconds) + 's';
+    Cells[I * 3] := Expression;
+    Cells[I * 3 + 1] := Task.Summary;
+    if not Task.NextRun(Timezone) then Cells[I * 3 + 2] := 'never'
     else
     begin
-      if Option('timezone') <> '' then T := T.Timezone(Option('timezone')) else T := T.Timezone(Carbon.Now.TimezoneName);
-      Cells[I * 3 + 2] := T.ToDateTimeString + ' ' + T.TimezoneName;
+      if Option('timezone') <> '' then Timezone := Timezone.Timezone(Option('timezone')) else Timezone := Timezone.Timezone(Carbon.Now.TimezoneName);
+      Cells[I * 3 + 2] := Timezone.ToDateTimeString + ' ' + Timezone.TimezoneName;
     end;
   end;
   Table(['When', 'Task', 'Next'], Cells);
@@ -1802,40 +1802,40 @@ var
   Hits: Integer;
   Names: TStringArray;
   I: Integer;
-  S: string;
+  Name: string;
 begin
   if Schedule.Count = 0 then Fail('No scheduled tasks');
-  S := Option('name');
-  if S = '' then
+  Name := Option('name');
+  if Name = '' then
   begin
     Names := nil;
     SetLength(Names, Schedule.Count);
     for I := 0 to High(Names) do Names[I] := Schedule.Item(I).Summary;
-    S := Choice('Which task?', Names);
+    Name := Choice('Which task?', Names);
   end;
   { the full text, or a part that only one task has: --name=emails:send }
   Found := nil;
   Hits := 0;
   for I := 0 to Schedule.Count - 1 do
   begin
-    if Schedule.Item(I).Summary = S then
+    if Schedule.Item(I).Summary = Name then
     begin
       Found := Schedule.Item(I);
       Hits := 1;
       Break;
     end;
-    if Pos(S, Schedule.Item(I).Summary) = 0 then Continue;
+    if Pos(Name, Schedule.Item(I).Summary) = 0 then Continue;
     Found := Schedule.Item(I);
     Inc(Hits);
   end;
-  if Hits > 1 then Fail('More than one task has "' + S + '" in its name; check schedule:list and type the full name');
+  if Hits > 1 then Fail('More than one task has "' + Name + '" in its name; check schedule:list and type the full name');
   if Hits = 1 then
   begin
     Printer := Self;
     Schedule.RunNow(Found, @PrintLine);
     Exit(0);
   end;
-  Fail('Task not found: ' + S + '. See schedule:list');
+  Fail('Task not found: ' + Name + '. See schedule:list');
   Result := 1;
 end;
 

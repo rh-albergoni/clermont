@@ -37,7 +37,7 @@ type
 
     { DatabaseSeeder }
     procedure Seed; overload;
-    procedure Seed(C: TSeederClass); overload;
+    procedure Seed(ASeeder: TSeederClass); overload;
     procedure Seed(const List: array of TSeederClass); overload;
 
     { there is a row with these values. Accepts null and column->key for JSON }
@@ -68,10 +68,10 @@ type
 procedure InstallDatabaseGuard;
 { each --parallel process uses its own: <database>_test_<Token>, created if missing }
 procedure UseParallelDatabases(const Token: string; Recreate: Boolean);
-procedure BeginDatabase(T: TDatabaseCase);
+procedure BeginDatabase(DatabaseCase: TDatabaseCase);
 { never raises; if anything goes wrong, the next test migrates again }
-procedure EndDatabase(T: TDatabaseCase);
-procedure VerifyQueryCount(T: TDatabaseCase);
+procedure EndDatabase(DatabaseCase: TDatabaseCase);
+procedure VerifyQueryCount(DatabaseCase: TDatabaseCase);
 { '' if the database can be used in tests; otherwise, the reason }
 function DatabaseProblem(const Env, Name, Host, DotEnvName, DotEnvHost, DotEnvEnv: string): string;
 
@@ -87,7 +87,7 @@ type
   { swallows the migration output; shown only if something fails }
   TSink = class
     Text: string;
-    procedure Write(const S: string);
+    procedure Write(const Content: string);
   end;
 
 var
@@ -103,9 +103,9 @@ var
   Missing: array of TDbConfig;
   Recreating: Boolean = False;
 
-procedure TSink.Write(const S: string);
+procedure TSink.Write(const Content: string);
 begin
-  Text := Text + S;
+  Text := Text + Content;
 end;
 
 { ---------- guard ---------- }
@@ -125,49 +125,49 @@ end;
 { value in the .env of the folder, without touching what is already loaded }
 function DotEnv(const Key, Default: string): string;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
-  S: string;
+  Text: string;
 begin
   Result := Default;
   if not FileExists(BasePath('.env')) then Exit;
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.LoadFromFile(BasePath('.env'));
-    for I := 0 to L.Count - 1 do
+    Lines.LoadFromFile(BasePath('.env'));
+    for I := 0 to Lines.Count - 1 do
     begin
-      S := Trim(L[I]);
-      if Copy(S, 1, 7) = 'export ' then S := Trim(Copy(S, 8, MaxInt));
-      if Copy(S, 1, Length(Key)) <> Key then Continue;
-      S := Trim(Copy(S, Length(Key) + 1, MaxInt));
-      if (S = '') or (S[1] <> '=') then Continue;
-      S := Trim(Copy(S, 2, MaxInt));
-      if Pos(' #', S) > 0 then S := Trim(Copy(S, 1, Pos(' #', S)));
-      if (Length(S) > 1) and (S[1] in ['"', '''']) and (S[Length(S)] = S[1]) then S := Copy(S, 2, Length(S) - 2);
-      if S <> '' then Result := S;
+      Text := Trim(Lines[I]);
+      if Copy(Text, 1, 7) = 'export ' then Text := Trim(Copy(Text, 8, MaxInt));
+      if Copy(Text, 1, Length(Key)) <> Key then Continue;
+      Text := Trim(Copy(Text, Length(Key) + 1, MaxInt));
+      if (Text = '') or (Text[1] <> '=') then Continue;
+      Text := Trim(Copy(Text, 2, MaxInt));
+      if Pos(' #', Text) > 0 then Text := Trim(Copy(Text, 1, Pos(' #', Text)));
+      if (Length(Text) > 1) and (Text[1] in ['"', '''']) and (Text[Length(Text)] = Text[1]) then Text := Copy(Text, 2, Length(Text) - 2);
+      if Text <> '' then Result := Text;
     end;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
-function ProblemOf(const C: TDbConfig): string;
+function ProblemOf(const Settings: TDbConfig): string;
 begin
-  Result := DatabaseProblem(App.Environment, C.Database, C.Host, DotEnv('DB_DATABASE', ''), DotEnv('DB_HOST', '127.0.0.1'),
+  Result := DatabaseProblem(App.Environment, Settings.Database, Settings.Host, DotEnv('DB_DATABASE', ''), DotEnv('DB_HOST', '127.0.0.1'),
     DotEnv('APP_ENV', 'production'));
 end;
 
-procedure CreateDatabase(C: TDbConfig);
+procedure CreateDatabase(Settings: TDbConfig);
 var
   Admin: TDatabase;
   Name: string;
 begin
-  Name := C.Database;
-  C.Database := '';
-  C.ReadHosts := '';
+  Name := Settings.Database;
+  Settings.Database := '';
+  Settings.ReadHosts := '';
   Admin := TDatabase.Create;
   try
-    Admin.Configure(C);
+    Admin.Configure(Settings);
     if Recreating then Admin.Unprepared('DROP DATABASE IF EXISTS ' + Admin.Dialect.QuoteAny(Name));
     try
       Admin.Unprepared(Admin.Dialect.CreateDatabaseSql(Name));
@@ -181,21 +181,21 @@ begin
   end;
 end;
 
-procedure Guard(const C: TDbConfig);
+procedure Guard(const Settings: TDbConfig);
 var
   Why, Key: string;
   I: Integer;
   New_: TDbConfig;
 begin
   { no database selected: only to create one }
-  if C.Database = '' then Exit;
-  Key := C.Host + #0 + C.Database;
+  if Settings.Database = '' then Exit;
+  Key := Settings.Host + #0 + Settings.Database;
   if Key = Allowed then Exit;
-  Why := ProblemOf(C);
+  Why := ProblemOf(Settings);
   if Why <> '' then
-    raise ETestDatabase.Create('Database "' + C.Database + '" rejected by the tests: ' + Why + '.');
+    raise ETestDatabase.Create('Database "' + Settings.Database + '" rejected by the tests: ' + Why + '.');
   for I := High(Missing) downto 0 do
-    if (Missing[I].Database = C.Database) and (Missing[I].Host = C.Host) then
+    if (Missing[I].Database = Settings.Database) and (Missing[I].Host = Settings.Host) then
     begin
       New_ := Missing[I];
       Delete(Missing, I, 1);
@@ -215,7 +215,7 @@ end;
 procedure RunQuiet(const Command: string; const Args: array of string);
 var
   Sink: TSink;
-  Was: procedure(const S: string) of object;
+  Was: procedure(const Text: string) of object;
   WasColor: Boolean;
   Code: Integer;
 begin
@@ -236,16 +236,16 @@ begin
 end;
 
 { seeders write their progress to the terminal }
-procedure SeedQuiet(C: TSeederClass);
+procedure SeedQuiet(Seeder: TSeederClass);
 var
   Sink: TSink;
-  Was: procedure(const S: string) of object;
+  Was: procedure(const Text: string) of object;
 begin
   Sink := TSink.Create;
   Was := CliTarget;
   CliTarget := @Sink.Write;
   try
-    RunSeeder(C);
+    RunSeeder(Seeder);
   finally
     CliTarget := Was;
     Sink.Free;
@@ -263,36 +263,36 @@ begin
   SeededWith := Seeder;
 end;
 
-function Contains(const List: TStringArray; const S: string): Boolean;
+function Contains(const List: TStringArray; const Text: string): Boolean;
 var
   Item: string;
 begin
   for Item in List do
-    if SameText(Item, S) then Exit(True);
+    if SameText(Item, Text) then Exit(True);
   Result := False;
 end;
 
 procedure TruncateTables(const Keep: TStringArray);
 var
-  D: TDatabase;
+  Database: TDatabase;
   Pin: TTransaction;
-  Table, Q: string;
+  Table, Query: string;
 begin
-  D := Clermont.Db.Db;
+  Database := Clermont.Db.Db;
   { foreign key checks are turned off per connection }
-  Pin := D.Reserve;
+  Pin := Database.Reserve;
   try
-    D.Unprepared(D.Dialect.DisableForeignSql);
+    Database.Unprepared(Database.Dialect.DisableForeignSql);
     try
       for Table in Schema.GetTableListing do
       begin
         if SameText(Table, MigrationTable) or Contains(Keep, Table) then Continue;
-        Q := D.Dialect.QuoteAny(Table);
+        Query := Database.Dialect.QuoteAny(Table);
         { TRUNCATE is expensive: only where there are rows }
-        if not D.Scalar('SELECT 1 FROM ' + Q + ' LIMIT 1').IsNull then D.Unprepared(D.Dialect.TruncateSql(Q));
+        if not Database.Scalar('SELECT 1 FROM ' + Query + ' LIMIT 1').IsNull then Database.Unprepared(Database.Dialect.TruncateSql(Query));
       end;
     finally
-      D.Unprepared(D.Dialect.EnableForeignSql);
+      Database.Unprepared(Database.Dialect.EnableForeignSql);
     end;
   finally
     Pin.Rollback;
@@ -303,76 +303,76 @@ end;
 
 procedure UseParallelDatabases(const Token: string; Recreate: Boolean);
 var
-  D: TDatabase;
-  C: TDbConfig;
+  Database: TDatabase;
+  Settings: TDbConfig;
 begin
   Recreating := Recreate;
-  for D in Databases do
+  for Database in Databases do
   begin
-    C := D.Config;
-    if C.Database = '' then Continue;
+    Settings := Database.Config;
+    if Settings.Database = '' then Continue;
     { A rejected database stays as is, so the guard rejects it on use: the suffix must not turn it into a "test" one }
-    if ProblemOf(C) <> '' then Continue;
-    C.Database := C.Database + '_test_' + Token;
+    if ProblemOf(Settings) <> '' then Continue;
+    Settings.Database := Settings.Database + '_test_' + Token;
     { created on first use: if no test uses the database, it does not need to be up }
     SetLength(Missing, Length(Missing) + 1);
-    Missing[High(Missing)] := C;
-    D.Disconnect;
-    D.Configure(C);
+    Missing[High(Missing)] := Settings;
+    Database.Disconnect;
+    Database.Configure(Settings);
   end;
 end;
 
-procedure BeginDatabase(T: TDatabaseCase);
+procedure BeginDatabase(DatabaseCase: TDatabaseCase);
 var
   Wanted: TTestTraits;
   Name: string;
-  D: TDatabase;
+  Database: TDatabase;
 begin
   Queries := 0;
-  Wanted := T.Traits;
+  Wanted := DatabaseCase.Traits;
   if Wanted = [] then Exit;
   if (Wanted <> [RefreshDatabase]) and (Wanted <> [DatabaseMigrations]) and (Wanted <> [DatabaseTruncation]) then
-    raise ETestDatabase.Create(T.ClassName + '.Traits: choose only one of RefreshDatabase, DatabaseMigrations and DatabaseTruncation');
+    raise ETestDatabase.Create(DatabaseCase.ClassName + '.Traits: choose only one of RefreshDatabase, DatabaseMigrations and DatabaseTruncation');
   if DatabaseMigrations in Wanted then
   begin
-    Fresh(T.Seeder);
+    Fresh(DatabaseCase.Seeder);
     Exit;
   end;
   if DatabaseTruncation in Wanted then
   begin
     if not Migrated then Fresh(nil)
-    else if SeededWith <> nil then TruncateTables(T.ExceptTables);
-    if T.Seeder <> nil then SeedQuiet(T.Seeder);
+    else if SeededWith <> nil then TruncateTables(DatabaseCase.ExceptTables);
+    if DatabaseCase.Seeder <> nil then SeedQuiet(DatabaseCase.Seeder);
     { if this process dies halfway, the state is no longer that of a fresh migration }
     Emptied := True;
     Exit;
   end;
-  if not Migrated or Emptied or (SeededWith <> T.Seeder) then Fresh(T.Seeder);
-  for Name in T.ConnectionsToTransact do
+  if not Migrated or Emptied or (SeededWith <> DatabaseCase.Seeder) then Fresh(DatabaseCase.Seeder);
+  for Name in DatabaseCase.ConnectionsToTransact do
   begin
-    D := Clermont.Db.Db.Connection(Name);
+    Database := Clermont.Db.Db.Connection(Name);
     SetLength(Open, Length(Open) + 1);
-    Open[High(Open)] := D.BeginTestTransaction;
+    Open[High(Open)] := Database.BeginTestTransaction;
     { goes away if something commits the transaction silently (CREATE, ALTER, TRUNCATE...) }
-    D.Unprepared('SAVEPOINT ' + Marker);
+    Database.Unprepared('SAVEPOINT ' + Marker);
   end;
 end;
 
-procedure EndDatabase(T: TDatabaseCase);
+procedure EndDatabase(DatabaseCase: TDatabaseCase);
 var
   I: Integer;
-  D: TDatabase;
+  Database: TDatabase;
   Names: TStringArray;
 begin
   Names := nil;
-  if Open <> nil then Names := T.ConnectionsToTransact;
+  if Open <> nil then Names := DatabaseCase.ConnectionsToTransact;
   for I := High(Open) downto 0 do
   begin
     { nil: BeginTestTransaction failed }
     if Open[I] = nil then Continue;
     try
-      D := Clermont.Db.Db.Connection(Names[I]);
-      D.Unprepared('RELEASE SAVEPOINT ' + Marker);
+      Database := Clermont.Db.Db.Connection(Names[I]);
+      Database.Unprepared('RELEASE SAVEPOINT ' + Marker);
     except
       on E: Exception do Migrated := False;
     end;
@@ -380,8 +380,8 @@ begin
   end;
   Open := nil;
   try
-    if DatabaseMigrations in T.Traits then Migrated := False;
-    if (DatabaseTruncation in T.Traits) and Migrated then TruncateTables(T.ExceptTables);
+    if DatabaseMigrations in DatabaseCase.Traits then Migrated := False;
+    if (DatabaseTruncation in DatabaseCase.Traits) and Migrated then TruncateTables(DatabaseCase.ExceptTables);
   except
     on E: Exception do Migrated := False;
   end;
@@ -394,13 +394,13 @@ begin
   InterlockedIncrement(Queries);
 end;
 
-procedure VerifyQueryCount(T: TDatabaseCase);
+procedure VerifyQueryCount(DatabaseCase: TDatabaseCase);
 var
   Got: Integer;
 begin
-  if T.FExpected < 0 then Exit;
+  if DatabaseCase.FExpected < 0 then Exit;
   Got := Queries;
-  Check(Got = T.FExpected, 'Expected ' + IntToStr(T.FExpected) + ' database query(ies), ran ' + IntToStr(Got) + '.');
+  Check(Got = DatabaseCase.FExpected, 'Expected ' + IntToStr(DatabaseCase.FExpected) + ' database query(ies), ran ' + IntToStr(Got) + '.');
 end;
 
 { ---------- TDatabaseCase ---------- }
@@ -432,28 +432,28 @@ end;
 
 procedure TDatabaseCase.ExpectsDatabaseQueryCount(Count: Integer);
 var
-  D: TDatabase;
+  Database: TDatabase;
 begin
   if not Listening then
-    for D in Databases do D.Listen(@OnQuery);
+    for Database in Databases do Database.Listen(@OnQuery);
   Listening := True;
   Queries := 0;
   FExpected := Count;
 end;
 
-procedure TDatabaseCase.Seed(C: TSeederClass);
+procedure TDatabaseCase.Seed(ASeeder: TSeederClass);
 begin
-  if C = nil then raise ESeeder.Create('Seed(nil): no seeder given');
-  SeedQuiet(C);
+  if ASeeder = nil then raise ESeeder.Create('Seed(nil): no seeder given');
+  SeedQuiet(ASeeder);
 end;
 
 procedure TDatabaseCase.Seed;
 var
-  C: TSeederClass;
+  Filler: TSeederClass;
 begin
-  C := FindSeeder('DatabaseSeeder');
-  if C = nil then raise ESeeder.Create('DatabaseSeeder not found: create it with make:seeder DatabaseSeeder');
-  Seed(C);
+  Filler := FindSeeder('DatabaseSeeder');
+  if Filler = nil then raise ESeeder.Create('DatabaseSeeder not found: create it with make:seeder DatabaseSeeder');
+  Seed(Filler);
 end;
 
 procedure TDatabaseCase.Seed(const List: array of TSeederClass);
@@ -463,12 +463,12 @@ begin
   for I := 0 to High(List) do Seed(List[I]);
 end;
 
-function ShowValue(const V: TDbValue): string;
+function ShowValue(const Value: TDbValue): string;
 begin
-  if V.IsNull then Result := 'null'
-  else if V.Kind in [dkText, dkJson, dkDate, dkDateTime, dkTime] then Result := '''' + V.AsText + ''''
-  else if V.Kind = dkBool then Result := IntToStr(V.AsInt)
-  else Result := V.AsText;
+  if Value.IsNull then Result := 'null'
+  else if Value.Kind in [dkText, dkJson, dkDate, dkDateTime, dkTime] then Result := '''' + Value.AsText + ''''
+  else if Value.Kind = dkBool then Result := IntToStr(Value.AsInt)
+  else Result := Value.AsText;
 end;
 
 function ShowPairs(const Pairs: array of TDbValue): string;
@@ -487,28 +487,28 @@ end;
 
 procedure TDatabaseCase.DoHas(const Table, Conn: string; const Pairs: array of TDbValue; Wanted: Boolean);
 var
-  Q: TBuilder;
+  Builder: TBuilder;
   Msg: string;
   Total: Int64;
 begin
   CountAssertion;
-  Q := NewQuery(Table, Conn);
-  Q.DoWherePairs('AND', Pairs);
-  if Q.Exists = Wanted then Exit;
+  Builder := NewQuery(Table, Conn);
+  Builder.DoWherePairs('AND', Pairs);
+  if Builder.Exists = Wanted then Exit;
   if not Wanted then
     AssertionFailed('The table ' + Table + ' should not have a row with:' + ShowPairs(Pairs));
   Msg := 'The table ' + Table + ' does not have a row with:' + ShowPairs(Pairs);
   { rows that match on the first column help more than the first rows of the table }
   if Length(Pairs) > 2 then
   begin
-    Q := NewQuery(Table, Conn);
-    Q.DoWherePairs('AND', [Pairs[0], Pairs[1]]);
-    Total := Q.Count;
+    Builder := NewQuery(Table, Conn);
+    Builder.DoWherePairs('AND', [Pairs[0], Pairs[1]]);
+    Total := Builder.Count;
     if Total > 0 then
     begin
-      Q := NewQuery(Table, Conn);
-      Q.DoWherePairs('AND', [Pairs[0], Pairs[1]]);
-      AssertionFailed(Msg + #10'Similar (' + IntToStr(Total) + '):'#10 + Shorten(PrettyJson(Q.Limit(3).Get)));
+      Builder := NewQuery(Table, Conn);
+      Builder.DoWherePairs('AND', [Pairs[0], Pairs[1]]);
+      AssertionFailed(Msg + #10'Similar (' + IntToStr(Total) + '):'#10 + Shorten(PrettyJson(Builder.Limit(3).Get)));
     end;
   end;
   Total := NewQuery(Table, Conn).Count;
@@ -581,12 +581,12 @@ procedure TDatabaseCase.DoSoftDeleted(Model: TModelBase; Wanted: Boolean);
 const
   Words: array[Boolean] of string = ('should not be', 'should be');
 var
-  Q: TBuilder;
+  Builder: TBuilder;
 begin
   Check(RowOf(Model).Exists, TitleOf(Model) + ' is no longer in the table ' + Model.Info.TableName + '.');
-  Q := RowOf(Model);
-  Q.DoWhereNull('AND', Model.Info.DeletedAtColumn, True);
-  Check(Q.Exists = Wanted, TitleOf(Model) + ' ' + Words[Wanted] + ' deleted (soft delete).');
+  Builder := RowOf(Model);
+  Builder.DoWhereNull('AND', Model.Info.DeletedAtColumn, True);
+  Check(Builder.Exists = Wanted, TitleOf(Model) + ' ' + Words[Wanted] + ' deleted (soft delete).');
 end;
 
 procedure TDatabaseCase.AssertSoftDeleted(Model: TModelBase);
@@ -601,23 +601,23 @@ end;
 
 procedure TDatabaseCase.AssertSoftDeleted(const Table: string; const Pairs: array of TDbValue; const Connection, DeletedAt: string);
 var
-  Q: TBuilder;
+  Builder: TBuilder;
 begin
-  Q := NewQuery(Table, Connection);
-  Q.DoWherePairs('AND', Pairs);
-  Q.DoWhereNull('AND', DeletedAt, True);
-  Check(Q.Exists, 'The table ' + Table + ' does not have a soft deleted row with:' + ShowPairs(Pairs));
+  Builder := NewQuery(Table, Connection);
+  Builder.DoWherePairs('AND', Pairs);
+  Builder.DoWhereNull('AND', DeletedAt, True);
+  Check(Builder.Exists, 'The table ' + Table + ' does not have a soft deleted row with:' + ShowPairs(Pairs));
 end;
 
 procedure TDatabaseCase.AssertNotSoftDeleted(const Table: string; const Pairs: array of TDbValue;
   const Connection, DeletedAt: string);
 var
-  Q: TBuilder;
+  Builder: TBuilder;
 begin
-  Q := NewQuery(Table, Connection);
-  Q.DoWherePairs('AND', Pairs);
-  Q.DoWhereNull('AND', DeletedAt, False);
-  Check(Q.Exists, 'The table ' + Table + ' does not have an active row (not soft deleted) with:' + ShowPairs(Pairs));
+  Builder := NewQuery(Table, Connection);
+  Builder.DoWherePairs('AND', Pairs);
+  Builder.DoWhereNull('AND', DeletedAt, False);
+  Check(Builder.Exists, 'The table ' + Table + ' does not have an active row (not soft deleted) with:' + ShowPairs(Pairs));
 end;
 
 procedure TDatabaseCase.AssertModelExists(Model: TModelBase);

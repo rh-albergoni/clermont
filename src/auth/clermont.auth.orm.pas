@@ -38,17 +38,17 @@ var
 
 procedure AuthModel(const Provider: string; Model: TModelClass);
 var
-  I: Integer;
+  Last: Integer;
 begin
-  I := High(Models);
-  while (I >= 0) and (Models[I].Provider <> Provider) do Dec(I);
-  if I < 0 then
+  Last := High(Models);
+  while (Last >= 0) and (Models[Last].Provider <> Provider) do Dec(Last);
+  if Last < 0 then
   begin
-    I := Length(Models);
-    SetLength(Models, I + 1);
+    Last := Length(Models);
+    SetLength(Models, Last + 1);
   end;
-  Models[I].Provider := Provider;
-  Models[I].Cls := Model;
+  Models[Last].Provider := Provider;
+  Models[Last].Cls := Model;
   Config.Put('auth.providers.' + Provider + '.driver', 'orm');
   Config.Put('auth.providers.' + Provider + '.model', Model.ClassName);
 end;
@@ -72,13 +72,13 @@ end;
 
 function TOrmUserProvider.RetrieveByCredentials(const Credentials: TCredentials): TAuthenticatable;
 var
-  Q: TModelQuery;
+  ModelQuery: TModelQuery;
   I: Integer;
 begin
   if Credentials = nil then Exit(nil);
-  Q := TModelQuery.CreateFor(FModel);
-  for I := 0 to High(Credentials) do Q.DoWhere('AND', Credentials[I].Name, '=', Credentials[I].Value);
-  Result := Q.FetchFirst(False);
+  ModelQuery := TModelQuery.CreateFor(FModel);
+  for I := 0 to High(Credentials) do ModelQuery.DoWhere('AND', Credentials[I].Name, '=', Credentials[I].Value);
+  Result := ModelQuery.FetchFirst(False);
 end;
 
 function TOrmUserProvider.GetAuthIdentifier(User: TAuthenticatable): string;
@@ -110,24 +110,24 @@ end;
 
 function TOrmUserProvider.UpdateAttributes(User: TAuthenticatable; const Pairs: array of TDbValue; const OldPassword: string): Boolean;
 var
-  M: TModelBase;
-  Q: TModelQuery;
+  Instance: TModelBase;
+  ModelQuery: TModelQuery;
   I: Integer;
 begin
-  M := User as TModelBase;
+  Instance := User as TModelBase;
   if OldPassword <> '' then
   begin
     { the condition must go in the same UPDATE }
-    Q := TModelQuery.CreateFor(FModel);
-    Q.DoWhereKey(M.KeyValue);
-    Q.DoWhere('AND', FPassword, '=', OldPassword);
-    Result := Q.Update(Pairs) > 0;
-    if Result then M.Refresh;
+    ModelQuery := TModelQuery.CreateFor(FModel);
+    ModelQuery.DoWhereKey(Instance.KeyValue);
+    ModelQuery.DoWhere('AND', FPassword, '=', OldPassword);
+    Result := ModelQuery.Update(Pairs) > 0;
+    if Result then Instance.Refresh;
     Exit;
   end;
   for I := 0 to Length(Pairs) div 2 - 1 do
-    if Pairs[I * 2 + 1].IsNull then M.SetNull(Pairs[I * 2].S) else M.SetAttribute(Pairs[I * 2].S, Pairs[I * 2 + 1]);
-  Result := M.Save;
+    if Pairs[I * 2 + 1].IsNull then Instance.SetNull(Pairs[I * 2].Text) else Instance.SetAttribute(Pairs[I * 2].Text, Pairs[I * 2 + 1]);
+  Result := Instance.Save;
 end;
 
 function TOrmUserProvider.MorphType: string;

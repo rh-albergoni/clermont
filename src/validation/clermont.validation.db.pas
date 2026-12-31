@@ -9,34 +9,34 @@ uses
   SysUtils, Clermont.Db, Clermont.Db.Driver, Clermont.Validation.Compile, Clermont.Validation;
 
 { how many distinct values of Column exist among Values, given the conditions }
-function CountPresent(const Q: TPresenceQuery): Int64;
+function CountPresent(const PresenceQuery: TPresenceQuery): Int64;
 
 implementation
 
 { Names come from the rules, which the programmer writes; even so, only what looks like a name gets through }
-function Name(const S: string): string;
+function Name(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
-  if (S = '') or (Length(S) > 64) then
-    raise EValidationRule.Create('Invalid table or column name in validation: ' + S);
-  for C in S do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
-      raise EValidationRule.Create('Invalid table or column name in validation: ' + S);
-  Result := Db.Dialect.Quote(S);
+  if (Text = '') or (Length(Text) > 64) then
+    raise EValidationRule.Create('Invalid table or column name in validation: ' + Text);
+  for Character in Text do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+      raise EValidationRule.Create('Invalid table or column name in validation: ' + Text);
+  Result := Db.Dialect.Quote(Text);
 end;
 
-function CountPresent(const Q: TPresenceQuery): Int64;
+function CountPresent(const PresenceQuery: TPresenceQuery): Int64;
 var
   Sql, Column: string;
-  P: TDbValues;
-  N, I: Integer;
+  Params: TDbValues;
+  Count, I: Integer;
 
-  procedure Param(const S: string);
+  procedure Param(const Text: string);
   begin
-    if N = Length(P) then SetLength(P, N * 2 + 8);
-    P[N] := S;
-    Inc(N);
+    if Count = Length(Params) then SetLength(Params, Count * 2 + 8);
+    Params[Count] := Text;
+    Inc(Count);
   end;
 
   { (?, ?, ...). The count goes up to the next power of 2, repeating the last value:
@@ -58,46 +58,46 @@ var
   end;
 
 begin
-  P := nil;
-  N := 0;
-  if Length(Q.Values) = 0 then Exit(0);
-  Column := Name(Q.Column);
-  if Length(Q.Values) = 1 then
+  Params := nil;
+  Count := 0;
+  if Length(PresenceQuery.Values) = 0 then Exit(0);
+  Column := Name(PresenceQuery.Column);
+  if Length(PresenceQuery.Values) = 1 then
   begin
-    Sql := 'SELECT 1 FROM ' + Name(Q.Table) + ' WHERE ' + Column + ' = ?';
-    Param(Q.Values[0]);
+    Sql := 'SELECT 1 FROM ' + Name(PresenceQuery.Table) + ' WHERE ' + Column + ' = ?';
+    Param(PresenceQuery.Values[0]);
   end
   else
   begin
-    Sql := 'SELECT COUNT(DISTINCT ' + Column + ') FROM ' + Name(Q.Table) + ' WHERE ' + Column + ' IN';
-    List(Q.Values);
+    Sql := 'SELECT COUNT(DISTINCT ' + Column + ') FROM ' + Name(PresenceQuery.Table) + ' WHERE ' + Column + ' IN';
+    List(PresenceQuery.Values);
   end;
-  if Q.HasIgnore then
+  if PresenceQuery.HasIgnore then
   begin
-    Sql := Sql + ' AND ' + Name(Q.IgnoreColumn) + ' <> ?';
-    Param(Q.IgnoreId);
+    Sql := Sql + ' AND ' + Name(PresenceQuery.IgnoreColumn) + ' <> ?';
+    Param(PresenceQuery.IgnoreId);
   end;
-  for I := 0 to High(Q.Wheres) do
+  for I := 0 to High(PresenceQuery.Wheres) do
   begin
-    Sql := Sql + ' AND ' + Name(Q.Wheres[I].Column);
-    case Q.Wheres[I].Op of
+    Sql := Sql + ' AND ' + Name(PresenceQuery.Wheres[I].Column);
+    case PresenceQuery.Wheres[I].Op of
       whNull: Sql := Sql + ' IS NULL';
       whNotNull: Sql := Sql + ' IS NOT NULL';
       whEqual, whNot:
         begin
-          if Q.Wheres[I].Op = whEqual then Sql := Sql + ' = ?' else Sql := Sql + ' <> ?';
-          Param(Q.Wheres[I].Values[0]);
+          if PresenceQuery.Wheres[I].Op = whEqual then Sql := Sql + ' = ?' else Sql := Sql + ' <> ?';
+          Param(PresenceQuery.Wheres[I].Values[0]);
         end;
       whIn, whNotIn:
         begin
-          if Q.Wheres[I].Op = whIn then Sql := Sql + ' IN' else Sql := Sql + ' NOT IN';
-          List(Q.Wheres[I].Values);
+          if PresenceQuery.Wheres[I].Op = whIn then Sql := Sql + ' IN' else Sql := Sql + ' NOT IN';
+          List(PresenceQuery.Wheres[I].Values);
         end;
     end;
   end;
-  if Length(Q.Values) = 1 then Sql := Sql + ' LIMIT 1';
-  SetLength(P, N);
-  Result := Db.Scalar(Sql, P).AsInt;
+  if Length(PresenceQuery.Values) = 1 then Sql := Sql + ' LIMIT 1';
+  SetLength(Params, Count);
+  Result := Db.Scalar(Sql, Params).AsInt;
 end;
 
 initialization

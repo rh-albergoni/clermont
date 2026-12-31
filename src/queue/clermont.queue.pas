@@ -120,7 +120,7 @@ type
     class function HoldsData: Boolean; override;
     procedure AfterConstruction; override;
     { copies the ShouldBe* markers from another class (listener, notification) }
-    procedure CopyMarks(C: TClass);
+    procedure CopyMarks(ClassRef: TClass);
 
     procedure Handle; virtual; abstract;
     { called on a new object, when there are no attempts left }
@@ -241,10 +241,10 @@ type
     { empty queue: waits for something to arrive and returns True, or False to let the worker do its --sleep }
     function WaitForJob(const Queues: TStringArray): Boolean; virtual;
     { removes a reserved job. False = the reservation expired and it now belongs to another worker }
-    function Remove(J: TQueuedJob): Boolean; virtual;
+    function Remove(Job: TQueuedJob): Boolean; virtual;
     { is the reservation still valid? }
-    function Owns(J: TQueuedJob): Boolean; virtual;
-    function Release(J: TQueuedJob; const Payload: string; Delay: Int64): Boolean; virtual;
+    function Owns(Job: TQueuedJob): Boolean; virtual;
+    function Release(Job: TQueuedJob; const Payload: string; Delay: Int64): Boolean; virtual;
     { waiting + delayed + reserved }
     function Size(const AQueue: string = ''): Int64; virtual;
     function PendingSize(const AQueue: string = ''): Int64; virtual;
@@ -267,9 +267,9 @@ type
   TFailedStore = class
   public
     { saving the same Uuid again replaces it }
-    procedure Log(const F: TFailedJob); virtual; abstract;
+    procedure Log(const FailedJob: TFailedJob); virtual; abstract;
     function All: TFailedJobs; virtual; abstract;
-    function Find(const Uuid: string; out F: TFailedJob): Boolean; virtual; abstract;
+    function Find(const Uuid: string; out FailedJob: TFailedJob): Boolean; virtual; abstract;
     function Forget(const Uuid: string): Boolean; virtual; abstract;
     { Hours < 0 = all }
     function Flush(Hours: Integer = -1): Int64; virtual; abstract;
@@ -340,7 +340,7 @@ type
     function Prune(Hours, Unfinished, Cancelled: Integer): Int64; virtual; abstract;
   end;
 
-  { Bus.Chain([A, B, C]).OnQueue('x').Dispatch }
+  { Bus.Chain([First, Second, Third]).OnQueue('x').Dispatch }
   TPendingChain = class(TManaged)
   private
     FItems: TJobEnvelopes;
@@ -362,7 +362,7 @@ type
     function Dispatch: string; reintroduce;
   end;
 
-  { Bus.Batch([A, B, Bus.Chain([C, D])]).Name('Import').ThenDo(@Done).Dispatch
+  { Bus.Batch([First, Second, Bus.Chain([Third, Fourth])]).Name('Import').ThenDo(@Done).Dispatch
     The callbacks (then, catch, finally: reserved or unclear words) are jobs or functions registered with
     Bus.BatchCallback: they are run by whichever process finishes the batch. }
   TPendingBatch = class(TManaged)
@@ -376,9 +376,9 @@ type
     function HookJob(const Kind: string; Job: TJob): TPendingBatch;
     function OptionsText(const Next: string): string;
   public
-    function Name(const S: string): TPendingBatch;
-    function OnConnection(const S: string): TPendingBatch;
-    function OnQueue(const S: string): TPendingBatch;
+    function Name(const Text: string): TPendingBatch;
+    function OnConnection(const Connection: string): TPendingBatch;
+    function OnQueue(const Queue: string): TPendingBatch;
     { without this, the first failure cancels the batch }
     function AllowFailures(Allow: Boolean = True): TPendingBatch;
     { all finished successfully }
@@ -421,7 +421,7 @@ type
 
     { after Queue.Fake }
     procedure AssertChained(const Classes: array of TJobClass);
-    procedure AssertDispatchedWithoutChain(C: TJobClass);
+    procedure AssertDispatchedWithoutChain(Job: TJobClass);
     procedure AssertBatched(const Name: string; JobCount: Integer);
     procedure AssertBatchCount(Count: Integer);
     procedure AssertNothingBatched;
@@ -473,22 +473,22 @@ type
     procedure NeedReady;
     function GetFailed: TFailedStore;
     function GetBatches: TBatchRepository;
-    function Matching(C: TJobClass): Integer;
-    procedure RouteOf(C: TClass; var E: TJobEnvelope);
+    function Matching(Job: TJobClass): Integer;
+    procedure RouteOf(Parent: TClass; var Envelope: TJobEnvelope);
   public
     constructor Create;
     destructor Destroy; override;
     { reads the configuration. Automatic on first use }
     procedure Configure;
     { at boot; replaces it if it already exists. Takes ownership }
-    procedure AddConnection(C: TQueueConnection);
+    procedure AddConnection(AConnection: TQueueConnection);
     procedure SetDefault(const Name: string);
     function DefaultName: string;
     { '' = default }
     function Connection(const Name: string = ''): TQueueConnection;
     { takes ownership; nil = failed jobs are not stored }
-    procedure SetFailedStore(S: TFailedStore);
-    procedure SetBatchRepository(R: TBatchRepository);
+    procedure SetFailedStore(FailedStore: TFailedStore);
+    procedure SetBatchRepository(Repository: TBatchRepository);
     { nil if disabled }
     property FailedJobs: TFailedStore read GetFailed;
     property Batches: TBatchRepository read GetBatches;
@@ -504,7 +504,7 @@ type
     function FindHandler(const Name: string): TQueueHandler;
 
     { connection and queue for a class (and its descendants) that did not choose its own. At boot }
-    procedure Route(C: TJobClass; const QueueName: string; const ConnectionName: string = '');
+    procedure Route(Job: TJobClass; const QueueName: string; const ConnectionName: string = '');
     { callbacks. At boot; they run in the worker thread }
     procedure Before(Proc: TJobEventProc);
     procedure After(Proc: TJobEventProc);
@@ -519,16 +519,16 @@ type
     procedure Fake(const List: array of TJobClass); overload;
     { back to normal, forgetting what was recorded }
     procedure Restore;
-    function Faking(C: TClass): Boolean;
-    procedure Note(C: TClass; const E: TJobEnvelope);
+    function Faking(ClassRef: TClass): Boolean;
+    procedure Note(ClassRef: TClass; const Envelope: TJobEnvelope);
     procedure NoteBatch(const Name: string; Count: Integer);
     { rebuilds the recorded jobs of this class in the current scope }
-    function Pushed(C: TJobClass): TManagedList;
-    procedure AssertPushed(C: TJobClass; Times: Integer = -1); overload;
+    function Pushed(Job: TJobClass): TManagedList;
+    procedure AssertPushed(Job: TJobClass; Times: Integer = -1); overload;
     { at least one with these values: AssertPushed(TSendInvoice, ['InvoiceId', 5]) }
-    procedure AssertPushed(C: TJobClass; const Values: array of TJsonValue); overload;
-    procedure AssertPushedOn(const QueueName: string; C: TJobClass);
-    procedure AssertNotPushed(C: TJobClass);
+    procedure AssertPushed(Job: TJobClass; const Values: array of TJsonValue); overload;
+    procedure AssertPushedOn(const QueueName: string; Job: TJobClass);
+    procedure AssertNotPushed(Job: TJobClass);
     procedure AssertNothingPushed;
     procedure AssertCount(Count: Integer);
   end;
@@ -568,19 +568,19 @@ procedure RegisterQueueDriver(const Driver: string; Factory: TQueueFactory);
 
 { ---- for the worker, the backends and the other modules ---- }
 function MakeEnvelope(Job: TJob): TJobEnvelope;
-function EnvelopeToJson(const E: TJobEnvelope): string;
-function EnvelopeFromJson(J: TJson): TJobEnvelope;
+function EnvelopeToJson(const Envelope: TJobEnvelope): string;
+function EnvelopeFromJson(Json: TJson): TJobEnvelope;
 { dispatches a stored envelope (scheduler): new uuid, uniqueness lock, transaction }
-function PushEnvelope(E: TJobEnvelope): string;
+function PushEnvelope(Envelope: TJobEnvelope): string;
 { rebuilds the job with its data and dependencies }
-function RestoreJob(const E: TJobEnvelope): TJob;
+function RestoreJob(const Envelope: TJobEnvelope): TJob;
 { runs and finishes a reserved job. True = finished successfully or went back to the queue without error. Rethrow: sync connection }
-function RunQueuedJob(J: TQueuedJob; const O: TRunOptions; Rethrow: Boolean = False): Boolean;
-{ the monitor finishes a job that timed out; J was already taken with Claim }
-procedure SettleTimedOut(J: TQueuedJob; const O: TRunOptions);
+function RunQueuedJob(Job: TQueuedJob; const Options: TRunOptions; Rethrow: Boolean = False): Boolean;
+{ the monitor finishes a job that timed out; Job was already taken with Claim }
+procedure SettleTimedOut(Job: TQueuedJob; const Options: TRunOptions);
 { puts a failed job back on the queue, with attempts reset }
-procedure RetryFailed(const F: TFailedJob);
-function EffectiveTimeout(const E: TJobEnvelope; const O: TRunOptions): Integer;
+procedure RetryFailed(const FailedJob: TFailedJob);
+function EffectiveTimeout(const Envelope: TJobEnvelope; const Options: TRunOptions): Integer;
 { waits for running DispatchAfterResponse jobs and stops their thread }
 procedure DrainDeferred;
 { Tests (Clermont.Testing): with HoldDeferred, DispatchAfterResponse jobs are held instead of going to the thread, and
@@ -671,7 +671,7 @@ type
   { end of a job: everything that must be saved together with its removal from the queue }
   TSettlement = class(TManaged)
   public
-    J: TQueuedJob;
+    Job: TQueuedJob;
     Failed: Boolean;
     Error: Exception;
     Owned: Boolean;
@@ -752,29 +752,29 @@ begin
   Drivers[High(Drivers)].Factory := Factory;
 end;
 
-function JoinInts(const A: TIntegerArray): string;
+function JoinInts(const Integers: TIntegerArray): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 0 to High(A) do
+  for I := 0 to High(Integers) do
   begin
     if I > 0 then Result := Result + ',';
-    Result := Result + IntToStr(A[I]);
+    Result := Result + IntToStr(Integers[I]);
   end;
 end;
 
 { the last value applies to all later attempts }
 function BackoffFor(const List: string; Attempt: Integer): Int64;
 var
-  A: TStringArray;
+  Items: TStringArray;
 begin
   Result := 0;
-  A := SplitList(List);
-  if A = nil then Exit;
+  Items := SplitList(List);
+  if Items = nil then Exit;
   if Attempt < 1 then Attempt := 1;
-  if Attempt > Length(A) then Attempt := Length(A);
-  Result := StrToInt64Def(A[Attempt - 1], 0);
+  if Attempt > Length(Items) then Attempt := Length(Items);
+  Result := StrToInt64Def(Items[Attempt - 1], 0);
 end;
 
 {$i clermont.queue.job.inc}

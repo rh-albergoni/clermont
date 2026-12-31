@@ -2,10 +2,10 @@
 
 { ---------- chain ---------- }
 
-procedure PushItem(var List: TJobEnvelopes; const E: TJobEnvelope);
+procedure PushItem(var List: TJobEnvelopes; const Envelope: TJobEnvelope);
 begin
   SetLength(List, Length(List) + 1);
-  List[High(List)] := E;
+  List[High(List)] := Envelope;
 end;
 
 function EnvelopeList(const List: TJobEnvelopes; First: Integer): string;
@@ -25,8 +25,8 @@ end;
 function TBus.Chain(const Jobs: array of TManaged): TPendingChain;
 var
   I: Integer;
-  B: TPendingBatch;
-  J: TChainedBatch;
+  PendingBatch: TPendingBatch;
+  ChainedBatch: TChainedBatch;
 begin
   if Length(Jobs) = 0 then raise EQueue.Create('Chain without jobs');
   Result := TPendingChain.Create;
@@ -34,15 +34,15 @@ begin
     if Jobs[I] is TJob then PushItem(Result.FItems, MakeEnvelope(TJob(Jobs[I])))
     else if Jobs[I] is TPendingBatch then
     begin
-      B := TPendingBatch(Jobs[I]);
-      J := TChainedBatch.Create;
-      J.FName := B.FName;
-      J.FCount := B.FCount;
-      if B.FItems = nil then J.FJobs := TJson.New(jkArray) else J.FJobs := ParseJson(EnvelopeList(B.FItems, 0));
-      J.FOptions := ParseJson(B.OptionsText(''));
-      J.QueueName := B.FQueue;
-      J.ConnectionName := B.FConnection;
-      PushItem(Result.FItems, MakeEnvelope(J));
+      PendingBatch := TPendingBatch(Jobs[I]);
+      ChainedBatch := TChainedBatch.Create;
+      ChainedBatch.FName := PendingBatch.FName;
+      ChainedBatch.FCount := PendingBatch.FCount;
+      if PendingBatch.FItems = nil then ChainedBatch.FJobs := TJson.New(jkArray) else ChainedBatch.FJobs := ParseJson(EnvelopeList(PendingBatch.FItems, 0));
+      ChainedBatch.FOptions := ParseJson(PendingBatch.OptionsText(''));
+      ChainedBatch.QueueName := PendingBatch.FQueue;
+      ChainedBatch.ConnectionName := PendingBatch.FConnection;
+      PushItem(Result.FItems, MakeEnvelope(ChainedBatch));
     end
     else raise EQueue.Create('Bus.Chain accepts jobs and batches (Bus.Batch)');
 end;
@@ -178,15 +178,15 @@ end;
 
 procedure AddCallback(List: TJson; const Kind, Key, Value: string);
 var
-  L: TJson;
+  Json: TJson;
 begin
-  L := List.Find(Kind);
-  if L = nil then
+  Json := List.Find(Kind);
+  if Json = nil then
   begin
-    L := TJson.New(jkArray);
-    List.Add(Kind, L);
+    Json := TJson.New(jkArray);
+    List.Add(Kind, Json);
   end;
-  L.Add('', Obj([Key, Value]));
+  Json.Add('', Obj([Key, Value]));
 end;
 
 function TPendingBatch.Hook(const Kind, Name: string): TPendingBatch;
@@ -209,21 +209,21 @@ begin
   Result := Self;
 end;
 
-function TPendingBatch.Name(const S: string): TPendingBatch;
+function TPendingBatch.Name(const Text: string): TPendingBatch;
 begin
-  FName := S;
+  FName := Text;
   Result := Self;
 end;
 
-function TPendingBatch.OnConnection(const S: string): TPendingBatch;
+function TPendingBatch.OnConnection(const Connection: string): TPendingBatch;
 begin
-  FConnection := S;
+  FConnection := Connection;
   Result := Self;
 end;
 
-function TPendingBatch.OnQueue(const S: string): TPendingBatch;
+function TPendingBatch.OnQueue(const Queue: string): TPendingBatch;
 begin
-  FQueue := S;
+  FQueue := Queue;
   Result := Self;
 end;
 
@@ -290,12 +290,12 @@ end;
 
 function TPendingBatch.OptionsText(const Next: string): string;
 var
-  O: TJson;
+  Instance: TJson;
 begin
-  O := Obj(['connection', FConnection, 'queue', FQueue, 'allowFailures', FAllowFailures]);
-  O.Add('callbacks', FCallbacks.Clone);
-  if Next <> '' then O.Add('next', TJson.New(jkString, Next));
-  Result := ObjectToJson(O);
+  Instance := Obj(['connection', FConnection, 'queue', FQueue, 'allowFailures', FAllowFailures]);
+  Instance.Add('callbacks', FCallbacks.Clone);
+  if Next <> '' then Instance.Add('next', TJson.New(jkString, Next));
+  Result := ObjectToJson(Instance);
 end;
 
 { saves the batch and puts the jobs on the queue }
@@ -340,7 +340,7 @@ end;
 constructor TBatch.Load(const AId, AName: string; ATotal, APending, AFailed: Integer; const AFailedIds, AOptions: string;
   ACreatedAt, ACancelledAt, AFinishedAt: TDateTime);
 var
-  C: TJson;
+  Child: TJson;
 begin
   FId := AId;
   FName := AName;
@@ -350,12 +350,12 @@ begin
   FCreatedAt := ACreatedAt;
   FCancelledAt := ACancelledAt;
   FFinishedAt := AFinishedAt;
-  C := ParseJson(AFailedIds).First;
-  while C <> nil do
+  Child := ParseJson(AFailedIds).First;
+  while Child <> nil do
   begin
     SetLength(FailedJobIds, Length(FailedJobIds) + 1);
-    FailedJobIds[High(FailedJobIds)] := C.AsString;
-    C := C.Next;
+    FailedJobIds[High(FailedJobIds)] := Child.AsString;
+    Child := Child.Next;
   end;
   { a batch saved by another program may have options in a different format: show the batch, without the callbacks }
   if (AOptions <> '') and (AOptions[1] = '{') then Options := ParseJson(AOptions) else Options := TJson.New(jkObject);
@@ -389,18 +389,18 @@ end;
 
 function OptionText(Options: TJson; const Key: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Options.Find(Key);
-  if (J = nil) or (J.Kind <> jkString) then Result := '' else Result := J.AsString;
+  Json := Options.Find(Key);
+  if (Json = nil) or (Json.Kind <> jkString) then Result := '' else Result := Json.AsString;
 end;
 
 function TBatch.AllowsFailures: Boolean;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Options.Find('allowFailures');
-  Result := (J <> nil) and J.AsBool;
+  Json := Options.Find('allowFailures');
+  Result := (Json <> nil) and Json.AsBool;
 end;
 
 procedure TBatch.Cancel;
@@ -411,19 +411,19 @@ end;
 
 procedure TBatch.Add(const Jobs: array of TManaged);
 var
-  P: TPendingBatch;
+  PendingBatch: TPendingBatch;
 begin
-  P := TheBus.Batch(Jobs);
+  PendingBatch := TheBus.Batch(Jobs);
   if FFake then
   begin
-    Inc(AddedCount, P.FCount);
+    Inc(AddedCount, PendingBatch.FCount);
     Exit;
   end;
-  FEnvelopes := P.FItems;
-  FCount := P.FCount;
+  FEnvelopes := PendingBatch.FItems;
+  FCount := PendingBatch.FCount;
   PushAdded;
-  Inc(FTotal, P.FCount);
-  Inc(FPending, P.FCount);
+  Inc(FTotal, PendingBatch.FCount);
+  Inc(FPending, PendingBatch.FCount);
 end;
 
 type
@@ -445,43 +445,43 @@ end;
 
 procedure TBatch.PushAdded;
 var
-  B: TBatchPush;
+  Push: TBatchPush;
   I: Integer;
-  E: TJobEnvelope;
-  C, Q: string;
+  Envelope: TJobEnvelope;
+  Connection, ChainQueue: string;
 begin
   if Length(FEnvelopes) = 0 then
   begin
     if FTotal = 0 then Queue.Batches.MarkFinished(FId);
     Exit;
   end;
-  C := OptionText(Options, 'connection');
-  Q := OptionText(Options, 'queue');
-  B := TBatchPush.Create;
-  B.Batch := Self;
-  B.Count := FCount;
-  SetLength(B.List, Length(FEnvelopes));
+  Connection := OptionText(Options, 'connection');
+  ChainQueue := OptionText(Options, 'queue');
+  Push := TBatchPush.Create;
+  Push.Batch := Self;
+  Push.Count := FCount;
+  SetLength(Push.List, Length(FEnvelopes));
   for I := 0 to High(FEnvelopes) do
   begin
-    E := FEnvelopes[I];
+    Envelope := FEnvelopes[I];
     { connection and queue are the batch's }
-    E.Connection := C;
-    if Q <> '' then E.Queue := Q;
+    Envelope.Connection := Connection;
+    if ChainQueue <> '' then Envelope.Queue := ChainQueue;
     if I > 0 then
-      if Q = '' then E.Queue := B.List[0].Queue;
-    if E.Chain <> '' then
+      if ChainQueue = '' then Envelope.Queue := Push.List[0].Queue;
+    if Envelope.Chain <> '' then
     begin
-      E.ChainConnection := C;
-      if Q <> '' then E.ChainQueue := Q;
+      Envelope.ChainConnection := Connection;
+      if ChainQueue <> '' then Envelope.ChainQueue := ChainQueue;
     end;
-    AssignBatch(E, FId);
-    B.Connection := Resolve(E);
-    B.List[I] := E;
+    AssignBatch(Envelope, FId);
+    Push.Connection := Resolve(Envelope);
+    Push.List[I] := Envelope;
   end;
   FEnvelopes := nil;
-  Queue.Batches.Atomic(@B.Run);
+  Queue.Batches.Atomic(@Push.Run);
   { outside the database: only after the batch is visible to the workers }
-  if not B.Connection.Transactional then Send(B.Connection, B.List, cmAfter);
+  if not Push.Connection.Transactional then Send(Push.Connection, Push.List, cmAfter);
 end;
 
 function TBatch.Fresh: TBatch;
@@ -498,38 +498,38 @@ end;
 procedure TChainedBatch.Handle;
 var
   Items: TJobEnvelopes;
-  C, O: TJson;
+  Child, Json: TJson;
   Next, Rest: string;
-  E: TJobEnvelope;
+  Envelope: TJobEnvelope;
 begin
   Items := nil;
-  C := Jobs.First;
-  while C <> nil do
+  Child := Jobs.First;
+  while Child <> nil do
   begin
-    PushItem(Items, EnvelopeFromJson(C));
-    C := C.Next;
+    PushItem(Items, EnvelopeFromJson(Child));
+    Child := Child.Next;
   end;
-  O := Options.Clone;
+  Json := Options.Clone;
   { without its own connection or queue, it stays where the chain is }
-  if OptionText(O, 'connection') = '' then O.Put('connection', Current.Connection.Name);
-  if OptionText(O, 'queue') = '' then O.Put('queue', Current.Queue);
+  if OptionText(Json, 'connection') = '' then Json.Put('connection', Current.Connection.Name);
+  if OptionText(Json, 'queue') = '' then Json.Put('queue', Current.Queue);
   Rest := Current.Envelope.Chain;
   { an empty batch has no job to finish it: the chain continues right here }
   if (Rest <> '') and (Items <> nil) then
   begin
     { the rest of the chain now belongs to the batch: it continues when the batch finishes }
-    C := ParseJson(Rest);
-    E := EnvelopeFromJson(C.First);
-    C.Remove('0');
-    if C.Count > 0 then E.Chain := ObjectToJson(C);
-    E.ChainConnection := Current.Envelope.ChainConnection;
-    E.ChainQueue := Current.Envelope.ChainQueue;
-    E.ChainCatch := Current.Envelope.ChainCatch;
-    if E.Connection = '' then E.Connection := E.ChainConnection;
-    if E.Queue = '' then E.Queue := E.ChainQueue;
-    Next := EnvelopeToJson(E);
-    O.Add('next', TJson.New(jkString, Next));
+    Child := ParseJson(Rest);
+    Envelope := EnvelopeFromJson(Child.First);
+    Child.Remove('0');
+    if Child.Count > 0 then Envelope.Chain := ObjectToJson(Child);
+    Envelope.ChainConnection := Current.Envelope.ChainConnection;
+    Envelope.ChainQueue := Current.Envelope.ChainQueue;
+    Envelope.ChainCatch := Current.Envelope.ChainCatch;
+    if Envelope.Connection = '' then Envelope.Connection := Envelope.ChainConnection;
+    if Envelope.Queue = '' then Envelope.Queue := Envelope.ChainQueue;
+    Next := EnvelopeToJson(Envelope);
+    Json.Add('next', TJson.New(jkString, Next));
   end;
-  StoreBatch(FName, ObjectToJson(O), Items, FCount);
+  StoreBatch(FName, ObjectToJson(Json), Items, FCount);
   if Items <> nil then Current.Envelope.Chain := '';
 end;

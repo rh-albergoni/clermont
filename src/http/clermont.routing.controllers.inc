@@ -2,7 +2,7 @@
 
 { ---------- controllers ---------- }
 
-function TController.Invoke(R: TRequest): TObject;
+function TController.Invoke(ARequest: TRequest): TObject;
 begin
   raise ERouting.Create(ClassName + ' does not implement Invoke');
   Result := nil;
@@ -16,15 +16,15 @@ end;
 procedure TResourceController.AddAction(var List: TResourceActions; const Name: string; const Mine: TMethod;
   Base: CodePointer; const Args: array of TClass);
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
-  N := Length(List);
-  SetLength(List, N + 1);
-  List[N].Name := Name;
-  List[N].Code := Mine.Code;
-  List[N].Overridden := Mine.Code <> Base;
-  SetLength(List[N].Args, Length(Args));
-  for I := 0 to High(Args) do List[N].Args[I] := Args[I];
+  Size := Length(List);
+  SetLength(List, Size + 1);
+  List[Size].Name := Name;
+  List[Size].Code := Mine.Code;
+  List[Size].Overridden := Mine.Code <> Base;
+  SetLength(List[Size].Args, Length(Args));
+  for I := 0 to High(Args) do List[Size].Args[I] := Args[I];
 end;
 
 class function TResourceController.ParentCount: Integer;
@@ -39,73 +39,73 @@ end;
 
 { TApiController. The base methods are never called: if not overridden, there is no route }
 
-function TApiController.Index(R: TRequest): TObject;
+function TApiController.Index(ARequest: TRequest): TObject;
 begin
   Result := nil;
 end;
 
-function TApiController.Store(R: TStore): TObject;
+function TApiController.Store(AStore: TStore): TObject;
 begin
   Result := nil;
 end;
 
-function TApiController.Show(M: TModel): TObject;
+function TApiController.Show(Model: TModel): TObject;
 begin
   Result := nil;
 end;
 
-function TApiController.Update(R: TUpdate; M: TModel): TObject;
+function TApiController.Update(AUpdate: TUpdate; Model: TModel): TObject;
 begin
   Result := nil;
 end;
 
-function TApiController.Delete(M: TModel): TObject;
+function TApiController.Delete(Model: TModel): TObject;
 begin
   Result := nil;
 end;
 
 procedure TApiController.Describe(var List: TResourceActions);
 var
-  I: TAction;
-  S: specialize TAction1<TStore>;
-  M, D: specialize TAction1<TModel>;
-  U: specialize TAction2<TUpdate, TModel>;
+  Action: TAction;
+  StoreAction: specialize TAction1<TStore>;
+  ShowAction, DeleteAction: specialize TAction1<TModel>;
+  UpdateAction: specialize TAction2<TUpdate, TModel>;
 begin
-  I := @Self.Index;
-  S := @Self.Store;
-  M := @Self.Show;
-  U := @Self.Update;
-  D := @Self.Delete;
-  AddAction(List, 'index', TMethod(I), CodePointer(@TApiController.Index), [TRequest]);
-  AddAction(List, 'store', TMethod(S), CodePointer(@TApiController.Store), [TClass(TStore)]);
-  AddAction(List, 'show', TMethod(M), CodePointer(@TApiController.Show), [TClass(TModel)]);
-  AddAction(List, 'update', TMethod(U), CodePointer(@TApiController.Update), [TClass(TUpdate), TClass(TModel)]);
-  AddAction(List, 'destroy', TMethod(D), CodePointer(@TApiController.Delete), [TClass(TModel)]);
+  Action := @Self.Index;
+  StoreAction := @Self.Store;
+  ShowAction := @Self.Show;
+  UpdateAction := @Self.Update;
+  DeleteAction := @Self.Delete;
+  AddAction(List, 'index', TMethod(Action), CodePointer(@TApiController.Index), [TRequest]);
+  AddAction(List, 'store', TMethod(StoreAction), CodePointer(@TApiController.Store), [TClass(TStore)]);
+  AddAction(List, 'show', TMethod(ShowAction), CodePointer(@TApiController.Show), [TClass(TModel)]);
+  AddAction(List, 'update', TMethod(UpdateAction), CodePointer(@TApiController.Update), [TClass(TUpdate), TClass(TModel)]);
+  AddAction(List, 'destroy', TMethod(DeleteAction), CodePointer(@TApiController.Delete), [TClass(TModel)]);
 end;
 
 { TNestedApiController }
 
-function TNestedApiController.Index(R: TRequest; P: TParent): TObject;
+function TNestedApiController.Index(ARequest: TRequest; Parent: TParent): TObject;
 begin
   Result := nil;
 end;
 
-function TNestedApiController.Store(R: TStore; P: TParent): TObject;
+function TNestedApiController.Store(AStore: TStore; Parent: TParent): TObject;
 begin
   Result := nil;
 end;
 
-function TNestedApiController.Show(P: TParent; M: TModel): TObject;
+function TNestedApiController.Show(Parent: TParent; Model: TModel): TObject;
 begin
   Result := nil;
 end;
 
-function TNestedApiController.Update(R: TUpdate; P: TParent; M: TModel): TObject;
+function TNestedApiController.Update(AUpdate: TUpdate; Parent: TParent; Model: TModel): TObject;
 begin
   Result := nil;
 end;
 
-function TNestedApiController.Delete(P: TParent; M: TModel): TObject;
+function TNestedApiController.Delete(Parent: TParent; Model: TModel): TObject;
 begin
   Result := nil;
 end;
@@ -117,41 +117,41 @@ end;
 
 procedure TNestedApiController.Describe(var List: TResourceActions);
 var
-  I: specialize TAction2<TRequest, TParent>;
-  S: specialize TAction2<TStore, TParent>;
-  M, D: specialize TAction2<TParent, TModel>;
-  U: specialize TAction3<TUpdate, TParent, TModel>;
+  Action: specialize TAction2<TRequest, TParent>;
+  StoreAction: specialize TAction2<TStore, TParent>;
+  ShowAction, DeleteAction: specialize TAction2<TParent, TModel>;
+  UpdateAction: specialize TAction3<TUpdate, TParent, TModel>;
 begin
-  I := @Self.Index;
-  S := @Self.Store;
-  M := @Self.Show;
-  U := @Self.Update;
-  D := @Self.Delete;
-  AddAction(List, 'index', TMethod(I), CodePointer(@TNestedApiController.Index), [TRequest, TClass(TParent)]);
-  AddAction(List, 'store', TMethod(S), CodePointer(@TNestedApiController.Store), [TClass(TStore), TClass(TParent)]);
-  AddAction(List, 'show', TMethod(M), CodePointer(@TNestedApiController.Show), [TClass(TParent), TClass(TModel)]);
-  AddAction(List, 'update', TMethod(U), CodePointer(@TNestedApiController.Update), [TClass(TUpdate), TClass(TParent), TClass(TModel)]);
-  AddAction(List, 'destroy', TMethod(D), CodePointer(@TNestedApiController.Delete), [TClass(TParent), TClass(TModel)]);
+  Action := @Self.Index;
+  StoreAction := @Self.Store;
+  ShowAction := @Self.Show;
+  UpdateAction := @Self.Update;
+  DeleteAction := @Self.Delete;
+  AddAction(List, 'index', TMethod(Action), CodePointer(@TNestedApiController.Index), [TRequest, TClass(TParent)]);
+  AddAction(List, 'store', TMethod(StoreAction), CodePointer(@TNestedApiController.Store), [TClass(TStore), TClass(TParent)]);
+  AddAction(List, 'show', TMethod(ShowAction), CodePointer(@TNestedApiController.Show), [TClass(TParent), TClass(TModel)]);
+  AddAction(List, 'update', TMethod(UpdateAction), CodePointer(@TNestedApiController.Update), [TClass(TUpdate), TClass(TParent), TClass(TModel)]);
+  AddAction(List, 'destroy', TMethod(DeleteAction), CodePointer(@TNestedApiController.Delete), [TClass(TParent), TClass(TModel)]);
 end;
 
 { TApiSingletonController }
 
-function TApiSingletonController.Show(R: TRequest): TObject;
+function TApiSingletonController.Show(ARequest: TRequest): TObject;
 begin
   Result := nil;
 end;
 
-function TApiSingletonController.Store(R: TStore): TObject;
+function TApiSingletonController.Store(AStore: TStore): TObject;
 begin
   Result := nil;
 end;
 
-function TApiSingletonController.Update(R: TUpdate): TObject;
+function TApiSingletonController.Update(AUpdate: TUpdate): TObject;
 begin
   Result := nil;
 end;
 
-function TApiSingletonController.Delete(R: TRequest): TObject;
+function TApiSingletonController.Delete(ARequest: TRequest): TObject;
 begin
   Result := nil;
 end;
@@ -163,16 +163,16 @@ end;
 
 procedure TApiSingletonController.Describe(var List: TResourceActions);
 var
-  M, D: TAction;
-  S: specialize TAction1<TStore>;
-  U: specialize TAction1<TUpdate>;
+  Action, DeleteAction: TAction;
+  StoreAction: specialize TAction1<TStore>;
+  UpdateAction: specialize TAction1<TUpdate>;
 begin
-  M := @Self.Show;
-  S := @Self.Store;
-  U := @Self.Update;
-  D := @Self.Delete;
-  AddAction(List, 'show', TMethod(M), CodePointer(@TApiSingletonController.Show), [TRequest]);
-  AddAction(List, 'store', TMethod(S), CodePointer(@TApiSingletonController.Store), [TClass(TStore)]);
-  AddAction(List, 'update', TMethod(U), CodePointer(@TApiSingletonController.Update), [TClass(TUpdate)]);
-  AddAction(List, 'destroy', TMethod(D), CodePointer(@TApiSingletonController.Delete), [TRequest]);
+  Action := @Self.Show;
+  StoreAction := @Self.Store;
+  UpdateAction := @Self.Update;
+  DeleteAction := @Self.Delete;
+  AddAction(List, 'show', TMethod(Action), CodePointer(@TApiSingletonController.Show), [TRequest]);
+  AddAction(List, 'store', TMethod(StoreAction), CodePointer(@TApiSingletonController.Store), [TClass(TStore)]);
+  AddAction(List, 'update', TMethod(UpdateAction), CodePointer(@TApiSingletonController.Update), [TClass(TUpdate)]);
+  AddAction(List, 'destroy', TMethod(DeleteAction), CodePointer(@TApiSingletonController.Delete), [TRequest]);
 end;

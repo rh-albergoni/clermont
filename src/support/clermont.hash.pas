@@ -52,24 +52,24 @@ begin
   Result := Instance;
 end;
 
-function ValidRounds(R: Integer): Integer;
+function ValidRounds(Remainder: Integer): Integer;
 begin
-  if (R < 4) or (R > 31) then raise EHash.Create('The bcrypt cost ranges from 4 to 31');
-  Result := R;
+  if (Remainder < 4) or (Remainder > 31) then raise EHash.Create('The bcrypt cost ranges from 4 to 31');
+  Result := Remainder;
 end;
 
 { $2y$12$ + 22 of salt + 31 of result }
-function ParseBcrypt(const S: string; out Rounds: Integer): Boolean;
+function ParseBcrypt(const Text: string; out Rounds: Integer): Boolean;
 var
   I: Integer;
 begin
   Rounds := 0;
   Result := False;
-  if (Length(S) <> 60) or (S[1] <> '$') or (S[2] <> '2') or not (S[3] in ['a', 'b', 'y']) or (S[4] <> '$') or
-    not (S[5] in ['0'..'3']) or not (S[6] in ['0'..'9']) or (S[7] <> '$') then Exit;
+  if (Length(Text) <> 60) or (Text[1] <> '$') or (Text[2] <> '2') or not (Text[3] in ['a', 'b', 'y']) or (Text[4] <> '$') or
+    not (Text[5] in ['0'..'3']) or not (Text[6] in ['0'..'9']) or (Text[7] <> '$') then Exit;
   for I := 8 to 60 do
-    if not (S[I] in ['.', '/', '0'..'9', 'A'..'Z', 'a'..'z']) then Exit;
-  Rounds := (Ord(S[5]) - 48) * 10 + Ord(S[6]) - 48;
+    if not (Text[I] in ['.', '/', '0'..'9', 'A'..'Z', 'a'..'z']) then Exit;
+  Rounds := (Ord(Text[5]) - 48) * 10 + Ord(Text[6]) - 48;
   Result := (Rounds >= 4) and (Rounds <= 31);
 end;
 
@@ -99,18 +99,18 @@ end;
 
 function THasher.Check(const Value, Hashed: string): Boolean;
 var
-  R: Integer;
+  Remainder: Integer;
 begin
-  if not ParseBcrypt(Hashed, R) or (Pos(#0, Value) > 0) then Exit(False);
-  Result := HashEquals(Copy(Hashed, 30, 31), Copy(BCryptHash(Value, Copy(Hashed, 8, 22), R), 30, 31));
+  if not ParseBcrypt(Hashed, Remainder) or (Pos(#0, Value) > 0) then Exit(False);
+  Result := HashEquals(Copy(Hashed, 30, 31), Copy(BCryptHash(Value, Copy(Hashed, 8, 22), Remainder), 30, 31));
 end;
 
 function THasher.NeedsRehash(const Hashed: string; Rounds: Integer): Boolean;
 var
-  R: Integer;
+  Remainder: Integer;
 begin
   if Rounds = 0 then Rounds := FRounds;
-  Result := not ParseBcrypt(Hashed, R) or (R <> Rounds) or (Hashed[3] <> 'y');
+  Result := not ParseBcrypt(Hashed, Remainder) or (Remainder <> Rounds) or (Hashed[3] <> 'y');
 end;
 
 function THasher.Info(const Hashed: string): THashInfo;

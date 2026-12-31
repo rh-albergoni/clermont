@@ -74,8 +74,8 @@ function __(const Key: string; const Pairs: array of const): string;
 function ReplaceVars(const Line: string; const Pairs: array of string): string;
 function ChoosePlural(const Line: string; Number: Int64; const Locale: string): string;
 { converts an array of const to texts }
-function ConstToStrings(const A: array of const): TStringArray;
-function ConstToString(const V: TVarRec): string;
+function ConstToStrings(const Args: array of const): TStringArray;
+function ConstToString(const Item: TVarRec): string;
 { 'items.*.qty' works for 'items.3.qty'; the "*" does not go past the dot }
 function MatchesPattern(const Pattern, Name: string): Boolean;
 
@@ -111,27 +111,27 @@ end;
 
 { ---------- TCatalog ---------- }
 
-function HashOf(const S: string): Cardinal;
+function HashOf(const Text: string): Cardinal;
 var
   I: Integer;
 begin
   {$push}{$Q-}{$R-}
   Result := 2166136261;
-  for I := 1 to Length(S) do Result := (Result xor Ord(S[I])) * 16777619;
+  for I := 1 to Length(Text) do Result := (Result xor Ord(Text[I])) * 16777619;
   {$pop}
 end;
 
 function TCatalog.IndexOf(const Key: string): Integer;
 var
-  H: Cardinal;
+  Hash: Cardinal;
 begin
   if FSlots = nil then Exit(-1);
-  H := HashOf(Key) and Cardinal(High(FSlots));
-  while FSlots[H] <> 0 do
+  Hash := HashOf(Key) and Cardinal(High(FSlots));
+  while FSlots[Hash] <> 0 do
   begin
-    Result := FSlots[H] - 1;
+    Result := FSlots[Hash] - 1;
     if FKeys[Result] = Key then Exit;
-    H := (H + 1) and Cardinal(High(FSlots));
+    Hash := (Hash + 1) and Cardinal(High(FSlots));
   end;
   Result := -1;
 end;
@@ -139,7 +139,7 @@ end;
 procedure TCatalog.Rehash;
 var
   I, Size: Integer;
-  H: Cardinal;
+  Hash: Cardinal;
 begin
   Size := 64;
   while Size < FCount * 2 + 2 do Size := Size * 2;
@@ -147,21 +147,21 @@ begin
   SetLength(FSlots, Size);
   for I := 0 to FCount - 1 do
   begin
-    H := HashOf(FKeys[I]) and Cardinal(Size - 1);
-    while FSlots[H] <> 0 do H := (H + 1) and Cardinal(Size - 1);
-    FSlots[H] := I + 1;
+    Hash := HashOf(FKeys[I]) and Cardinal(Size - 1);
+    while FSlots[Hash] <> 0 do Hash := (Hash + 1) and Cardinal(Size - 1);
+    FSlots[Hash] := I + 1;
   end;
 end;
 
 procedure TCatalog.Put(const Key, Value: string);
 var
-  I: Integer;
-  H: Cardinal;
+  Position: Integer;
+  Hash: Cardinal;
 begin
-  I := IndexOf(Key);
-  if I >= 0 then
+  Position := IndexOf(Key);
+  if Position >= 0 then
   begin
-    FValues[I] := Value;
+    FValues[Position] := Value;
     Exit;
   end;
   if FCount = Length(FKeys) then
@@ -175,9 +175,9 @@ begin
   if FCount * 2 + 2 > Length(FSlots) then Rehash
   else
   begin
-    H := HashOf(Key) and Cardinal(High(FSlots));
-    while FSlots[H] <> 0 do H := (H + 1) and Cardinal(High(FSlots));
-    FSlots[H] := FCount;
+    Hash := HashOf(Key) and Cardinal(High(FSlots));
+    while FSlots[Hash] <> 0 do Hash := (Hash + 1) and Cardinal(High(FSlots));
+    FSlots[Hash] := FCount;
   end;
   if Pos('*', Key) > 0 then
   begin
@@ -188,35 +188,35 @@ end;
 
 function TCatalog.Find(const Key: string; out Value: string): Boolean;
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := IndexOf(Key);
-  Result := I >= 0;
-  if Result then Value := FValues[I];
+  Position := IndexOf(Key);
+  Result := Position >= 0;
+  if Result then Value := FValues[Position];
 end;
 
 function MatchesPattern(const Pattern, Name: string): Boolean;
 var
-  P, N: PChar;
+  Cursor, Scan: PChar;
 begin
-  P := PChar(Pattern);
-  N := PChar(Name);
-  while P^ <> #0 do
+  Cursor := PChar(Pattern);
+  Scan := PChar(Name);
+  while Cursor^ <> #0 do
   begin
-    if P^ = '*' then
+    if Cursor^ = '*' then
     begin
-      Inc(P);
+      Inc(Cursor);
       { the segment goes up to the next dot; "*" followed by text in the same segment is not used }
-      while not (N^ in [#0, '.']) do Inc(N);
+      while not (Scan^ in [#0, '.']) do Inc(Scan);
     end
     else
     begin
-      if P^ <> N^ then Exit(False);
-      Inc(P);
-      Inc(N);
+      if Cursor^ <> Scan^ then Exit(False);
+      Inc(Cursor);
+      Inc(Scan);
     end;
   end;
-  Result := N^ = #0;
+  Result := Scan^ = #0;
 end;
 
 function TCatalog.FindPattern(const Prefix, Name: string; out Value: string): Boolean;
@@ -234,134 +234,134 @@ end;
 { ---------- state ---------- }
 
 { pt-BR, pt_br -> as it is in the catalog }
-function SameLocale(const A, B: string): Boolean;
+function SameLocale(const Left, Right: string): Boolean;
 begin
-  Result := SameText(StringReplace(A, '-', '_', [rfReplaceAll]), B);
+  Result := SameText(StringReplace(Left, '-', '_', [rfReplaceAll]), Right);
 end;
 
-function CatalogOf(S: TState; const ALocale: string): TCatalog;
+function CatalogOf(State: TState; const ALocale: string): TCatalog;
 var
-  C: TCatalog;
-  P: Integer;
+  Catalog: TCatalog;
+  Position: Integer;
   Base: string;
 begin
-  for C in S.Catalogs do
-    if SameLocale(ALocale, C.FLocale) then Exit(C);
+  for Catalog in State.Catalogs do
+    if SameLocale(ALocale, Catalog.FLocale) then Exit(Catalog);
   { language only: pt matches pt_BR, en_US matches en. The default takes precedence }
-  P := 1;
-  while (P <= Length(ALocale)) and not (ALocale[P] in ['-', '_']) do Inc(P);
-  Base := Copy(ALocale, 1, P - 1);
+  Position := 1;
+  while (Position <= Length(ALocale)) and not (ALocale[Position] in ['-', '_']) do Inc(Position);
+  Base := Copy(ALocale, 1, Position - 1);
   if Base = '' then Exit(nil);
   Result := nil;
-  for C in S.Catalogs do
-    if SameText(Copy(C.FLocale, 1, Length(Base)), Base) and
-      ((Length(C.FLocale) = Length(Base)) or (C.FLocale[Length(Base) + 1] = '_')) and
-      ((Result = nil) or (C = S.Default)) then
-      Result := C;
+  for Catalog in State.Catalogs do
+    if SameText(Copy(Catalog.FLocale, 1, Length(Base)), Base) and
+      ((Length(Catalog.FLocale) = Length(Base)) or (Catalog.FLocale[Length(Base) + 1] = '_')) and
+      ((Result = nil) or (Catalog = State.Default)) then
+      Result := Catalog;
 end;
 
 { copies the state so it can be changed; publish it with Publish }
 function CloneState: TState;
 var
   I: Integer;
-  C, N: TCatalog;
+  Catalog, Fallback: TCatalog;
 begin
   Result := TState.Create;
   if State = nil then Exit;
   SetLength(Result.Catalogs, Length(State.Catalogs));
   for I := 0 to High(State.Catalogs) do
   begin
-    C := State.Catalogs[I];
-    N := TCatalog.Create;
-    N.FLocale := C.FLocale;
-    N.FKeys := Copy(C.FKeys);
-    N.FValues := Copy(C.FValues);
-    N.FSlots := Copy(C.FSlots);
-    N.FWild := Copy(C.FWild);
-    N.FCount := C.FCount;
-    Result.Catalogs[I] := N;
-    if C = State.Default then Result.Default := N;
-    if C = State.Fallback then Result.Fallback := N;
+    Catalog := State.Catalogs[I];
+    Fallback := TCatalog.Create;
+    Fallback.FLocale := Catalog.FLocale;
+    Fallback.FKeys := Copy(Catalog.FKeys);
+    Fallback.FValues := Copy(Catalog.FValues);
+    Fallback.FSlots := Copy(Catalog.FSlots);
+    Fallback.FWild := Copy(Catalog.FWild);
+    Fallback.FCount := Catalog.FCount;
+    Result.Catalogs[I] := Fallback;
+    if Catalog = State.Default then Result.Default := Fallback;
+    if Catalog = State.Fallback then Result.Fallback := Fallback;
   end;
 end;
 
-procedure FreeState(S: TState);
+procedure FreeState(State: TState);
 var
-  C: TCatalog;
+  Catalog: TCatalog;
 begin
-  if S = nil then Exit;
-  for C in S.Catalogs do C.Free;
-  S.Free;
+  if State = nil then Exit;
+  for Catalog in State.Catalogs do Catalog.Free;
+  State.Free;
 end;
 
-procedure PublishState(S: TState);
+procedure PublishState(AState: TState);
 begin
   if State <> nil then Retired.Add(State);
   WriteBarrier;
-  State := S;
+  State := AState;
 end;
 
-function NeedCatalog(S: TState; const ALocale: string): TCatalog;
+function NeedCatalog(State: TState; const ALocale: string): TCatalog;
 var
-  C: TCatalog;
+  Catalog: TCatalog;
   Ch: Char;
 begin
-  for C in S.Catalogs do
-    if SameLocale(ALocale, C.FLocale) then Exit(C);
+  for Catalog in State.Catalogs do
+    if SameLocale(ALocale, Catalog.FLocale) then Exit(Catalog);
   if ALocale = '' then raise ELang.Create('Locale without a name');
   for Ch in ALocale do
     if not (Ch in ['a'..'z', 'A'..'Z', '0'..'9', '_', '-']) then raise ELang.Create('Invalid locale name: ' + ALocale);
   Result := TCatalog.Create;
   Result.FLocale := StringReplace(ALocale, '-', '_', [rfReplaceAll]);
-  SetLength(S.Catalogs, Length(S.Catalogs) + 1);
-  S.Catalogs[High(S.Catalogs)] := Result;
+  SetLength(State.Catalogs, Length(State.Catalogs) + 1);
+  State.Catalogs[High(State.Catalogs)] := Result;
 end;
 
-procedure PutPairs(C: TCatalog; const Pairs: array of string);
+procedure PutPairs(Catalog: TCatalog; const Pairs: array of string);
 var
   I: Integer;
 begin
   if Odd(Length(Pairs)) then raise ELang.Create('Lang: expected key, text pairs');
-  for I := 0 to Length(Pairs) div 2 - 1 do C.Put(Pairs[I * 2], Pairs[I * 2 + 1]);
+  for I := 0 to Length(Pairs) div 2 - 1 do Catalog.Put(Pairs[I * 2], Pairs[I * 2 + 1]);
 end;
 
 { ---------- Lang ---------- }
 
-procedure Flatten(C: TCatalog; const Prefix: string; Node: TJson);
+procedure Flatten(Catalog: TCatalog; const Prefix: string; Node: TJson);
 var
   Item: TJson;
-  I: Integer;
+  Index: Integer;
   Key: string;
 begin
   Item := Node.First;
-  I := 0;
+  Index := 0;
   while Item <> nil do
   begin
-    if Node.Kind = jkObject then Key := Prefix + Item.Key else Key := Prefix + IntToStr(I);
+    if Node.Kind = jkObject then Key := Prefix + Item.Key else Key := Prefix + IntToStr(Index);
     case Item.Kind of
-      jkObject, jkArray: Flatten(C, Key + '.', Item);
+      jkObject, jkArray: Flatten(Catalog, Key + '.', Item);
       jkNull: ;
     else
-      C.Put(Key, Item.AsString);
+      Catalog.Put(Key, Item.AsString);
     end;
-    Inc(I);
+    Inc(Index);
     Item := Item.Next;
   end;
 end;
 
-procedure LoadFile(C: TCatalog; const FileName, Prefix: string);
+procedure LoadFile(Catalog: TCatalog; const FileName, Prefix: string);
 var
-  F: TFileStream;
+  Stream: TFileStream;
   Text: string;
   Root: TJson;
 begin
   Text := '';
-  F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+  Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
   try
-    SetLength(Text, F.Size);
-    if Text <> '' then F.ReadBuffer(Text[1], Length(Text));
+    SetLength(Text, Stream.Size);
+    if Text <> '' then Stream.ReadBuffer(Text[1], Length(Text));
   finally
-    F.Free;
+    Stream.Free;
   end;
   if Copy(Text, 1, 3) = #$EF#$BB#$BF then Delete(Text, 1, 3);
   BeginScope;
@@ -372,7 +372,7 @@ begin
       on EJson do raise ELang.Create('Invalid JSON in ' + FileName);
     end;
     if Root.Kind <> jkObject then raise ELang.Create('Expected a JSON object in ' + FileName);
-    Flatten(C, Prefix, Root);
+    Flatten(Catalog, Prefix, Root);
   finally
     EndScope;
   end;
@@ -380,24 +380,24 @@ end;
 
 class procedure Lang.Load(const Dir: string);
 var
-  S: TState;
+  State: TState;
   Root: string;
 
   procedure Scan(const Path: string; ALocale: string);
   var
-    R: TSearchRec;
+    Entry: TSearchRec;
     Names: TStringList;
     I: Integer;
   begin
     Names := TStringList.Create;
     try
       Names.Sorted := True;
-      if FindFirst(Path + '*', faAnyFile, R) = 0 then
+      if FindFirst(Path + '*', faAnyFile, Entry) = 0 then
       begin
         repeat
-          if (R.Name <> '.') and (R.Name <> '..') then Names.AddObject(R.Name, TObject(PtrUInt(R.Attr and faDirectory)));
-        until FindNext(R) <> 0;
-        FindClose(R);
+          if (Entry.Name <> '.') and (Entry.Name <> '..') then Names.AddObject(Entry.Name, TObject(PtrUInt(Entry.Attr and faDirectory)));
+        until FindNext(Entry) <> 0;
+        FindClose(Entry);
       end;
       for I := 0 to Names.Count - 1 do
         if Names.Objects[I] <> nil then
@@ -406,8 +406,8 @@ var
           if (ALocale = '') and (Names[I] <> 'vendor') then Scan(Path + Names[I] + PathDelim, Names[I]);
         end
         else if LowerCase(ExtractFileExt(Names[I])) = '.json' then
-          if ALocale = '' then LoadFile(NeedCatalog(S, ChangeFileExt(Names[I], '')), Path + Names[I], '')
-          else LoadFile(NeedCatalog(S, ALocale), Path + Names[I], ChangeFileExt(Names[I], '') + '.');
+          if ALocale = '' then LoadFile(NeedCatalog(State, ChangeFileExt(Names[I], '')), Path + Names[I], '')
+          else LoadFile(NeedCatalog(State, ALocale), Path + Names[I], ChangeFileExt(Names[I], '') + '.');
     finally
       Names.Free;
     end;
@@ -418,14 +418,14 @@ begin
   if not DirectoryExists(Root) then Exit;
   EnterCriticalSection(Lock);
   try
-    S := CloneState;
+    State := CloneState;
     try
       Scan(Root, '');
     except
-      FreeState(S);
+      FreeState(State);
       raise;
     end;
-    PublishState(S);
+    PublishState(State);
   finally
     LeaveCriticalSection(Lock);
   end;
@@ -433,18 +433,18 @@ end;
 
 class procedure Lang.AddLines(const ALocale: string; const Pairs: array of string);
 var
-  S: TState;
+  State: TState;
 begin
   EnterCriticalSection(Lock);
   try
-    S := CloneState;
+    State := CloneState;
     try
-      PutPairs(NeedCatalog(S, ALocale), Pairs);
+      PutPairs(NeedCatalog(State, ALocale), Pairs);
     except
-      FreeState(S);
+      FreeState(State);
       raise;
     end;
-    PublishState(S);
+    PublishState(State);
   finally
     LeaveCriticalSection(Lock);
   end;
@@ -452,19 +452,19 @@ end;
 
 class procedure Lang.SetDefault(const ALocale: string; const AFallback: string);
 var
-  S: TState;
+  State: TState;
 begin
   EnterCriticalSection(Lock);
   try
-    S := CloneState;
-    S.Default := CatalogOf(S, ALocale);
-    S.Fallback := CatalogOf(S, AFallback);
-    if (S.Default = nil) or ((S.Fallback = nil) and (AFallback <> '')) then
+    State := CloneState;
+    State.Default := CatalogOf(State, ALocale);
+    State.Fallback := CatalogOf(State, AFallback);
+    if (State.Default = nil) or ((State.Fallback = nil) and (AFallback <> '')) then
     begin
-      FreeState(S);
+      FreeState(State);
       raise ELang.Create('Locale without translations: ' + ALocale + ', ' + AFallback);
     end;
-    PublishState(S);
+    PublishState(State);
   finally
     LeaveCriticalSection(Lock);
   end;
@@ -478,18 +478,18 @@ end;
 
 class function Lang.SetLocale(const ALocale: string): Boolean;
 var
-  C: TCatalog;
-  G: TLocaleGuard;
+  Catalog: TCatalog;
+  LocaleGuard: TLocaleGuard;
 begin
-  C := CatalogOf(State, ALocale);
-  Result := C <> nil;
-  if not Result or (C = Active) then Exit;
+  Catalog := CatalogOf(State, ALocale);
+  Result := Catalog <> nil;
+  if not Result or (Catalog = Active) then Exit;
   if CurrentScope <> nil then
   begin
-    G := TLocaleGuard.Create;
-    G.Before := Current;
+    LocaleGuard := TLocaleGuard.Create;
+    LocaleGuard.Before := Current;
   end;
-  Current := C;
+  Current := Catalog;
 end;
 
 class function Lang.Locale: string;
@@ -505,92 +505,92 @@ end;
 class function Lang.Available: TStringArray;
 var
   I: Integer;
-  S: TState;
+  Shared: TState;
 begin
-  S := State;
+  Shared := State;
   Result := nil;
-  SetLength(Result, Length(S.Catalogs));
-  for I := 0 to High(S.Catalogs) do Result[I] := S.Catalogs[I].FLocale;
+  SetLength(Result, Length(Shared.Catalogs));
+  for I := 0 to High(Shared.Catalogs) do Result[I] := Shared.Catalogs[I].FLocale;
 end;
 
 class function Lang.Preferred(const AcceptLanguage: string): string;
 var
-  P, Start: PChar;
+  Cursor, Start: PChar;
   Tag: string;
-  Q, Best, Scale: Integer;
+  Value, Best, Scale: Integer;
   Count: Integer;
-  C: TCatalog;
-  S: TState;
+  Catalog: TCatalog;
+  Shared: TState;
 begin
   Result := '';
   Best := 0;
   Count := 0;
-  S := State;
-  P := PChar(AcceptLanguage);
-  while (P^ <> #0) and (Count < 20) do
+  Shared := State;
+  Cursor := PChar(AcceptLanguage);
+  while (Cursor^ <> #0) and (Count < 20) do
   begin
     Inc(Count);
-    while P^ in [' ', #9, ','] do Inc(P);
-    Start := P;
-    while P^ in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '*'] do Inc(P);
-    SetString(Tag, Start, P - Start);
-    Q := 1000;
-    while not (P^ in [#0, ',']) do
+    while Cursor^ in [' ', #9, ','] do Inc(Cursor);
+    Start := Cursor;
+    while Cursor^ in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '*'] do Inc(Cursor);
+    SetString(Tag, Start, Cursor - Start);
+    Value := 1000;
+    while not (Cursor^ in [#0, ',']) do
     begin
-      if (P^ = 'q') and (P[1] = '=') then
+      if (Cursor^ = 'q') and (Cursor[1] = '=') then
       begin
-        Inc(P, 2);
-        Q := 0;
+        Inc(Cursor, 2);
+        Value := 0;
         Scale := 1000;
-        while P^ in ['0'..'9', '.'] do
+        while Cursor^ in ['0'..'9', '.'] do
         begin
-          if P^ <> '.' then
+          if Cursor^ <> '.' then
           begin
-            Inc(Q, (Ord(P^) - 48) * Scale);
+            Inc(Value, (Ord(Cursor^) - 48) * Scale);
             Scale := Scale div 10;
           end;
-          Inc(P);
+          Inc(Cursor);
         end;
         Continue;
       end;
-      Inc(P);
+      Inc(Cursor);
     end;
-    if Q <= Best then Continue;
-    if Tag = '*' then C := S.Default else C := CatalogOf(S, Tag);
-    if C <> nil then
+    if Value <= Best then Continue;
+    if Tag = '*' then Catalog := Shared.Default else Catalog := CatalogOf(Shared, Tag);
+    if Catalog <> nil then
     begin
-      Best := Q;
-      Result := C.FLocale;
+      Best := Value;
+      Result := Catalog.FLocale;
     end;
   end;
 end;
 
 class function Lang.Find(const Key: string; out Value: string): Boolean;
 var
-  S: TState;
-  C: TCatalog;
+  Shared: TState;
+  Catalog: TCatalog;
 begin
-  S := State;
-  C := Active;
-  Result := C.Find(Key, Value) or ((S.Fallback <> nil) and (S.Fallback.FLocale <> C.FLocale) and S.Fallback.Find(Key, Value));
+  Shared := State;
+  Catalog := Active;
+  Result := Catalog.Find(Key, Value) or ((Shared.Fallback <> nil) and (Shared.Fallback.FLocale <> Catalog.FLocale) and Shared.Fallback.Find(Key, Value));
 end;
 
 class function Lang.FindPattern(const Prefix, Name: string; out Value: string): Boolean;
 var
-  S: TState;
-  C: TCatalog;
+  Shared: TState;
+  Catalog: TCatalog;
 begin
-  S := State;
-  C := Active;
-  Result := C.FindPattern(Prefix, Name, Value) or
-    ((S.Fallback <> nil) and (S.Fallback.FLocale <> C.FLocale) and S.Fallback.FindPattern(Prefix, Name, Value));
+  Shared := State;
+  Catalog := Active;
+  Result := Catalog.FindPattern(Prefix, Name, Value) or
+    ((Shared.Fallback <> nil) and (Shared.Fallback.FLocale <> Catalog.FLocale) and Shared.Fallback.FindPattern(Prefix, Name, Value));
 end;
 
 class function Lang.Has(const Key: string): Boolean;
 var
-  V: string;
+  Value: string;
 begin
-  Result := Find(Key, V);
+  Result := Find(Key, Value);
 end;
 
 class function Lang.Publish(const Dir: string): Integer;
@@ -599,35 +599,35 @@ var
 
   procedure Save(const FileName, Prefix: string; const Pairs: array of string);
   var
-    W: TJsonWriter;
+    Writer: TJsonWriter;
     I: Integer;
     First: Boolean;
-    F: TFileStream;
+    Stream: TFileStream;
   begin
     if FileExists(FileName) then Exit;
     if not ForceDirectories(ExtractFilePath(FileName)) then raise ELang.Create('Could not create ' + ExtractFilePath(FileName));
-    W.Buf := '';
-    W.Len := 0;
-    W.Add('{');
+    Writer.Buf := '';
+    Writer.Len := 0;
+    Writer.Add('{');
     First := True;
     for I := 0 to Length(Pairs) div 2 - 1 do
     begin
       if Copy(Pairs[I * 2], 1, Length(Prefix)) <> Prefix then Continue;
-      if not First then W.Ch(',');
+      if not First then Writer.Ch(',');
       First := False;
-      W.Add(#10'    ');
-      W.Text(Copy(Pairs[I * 2], Length(Prefix) + 1, MaxInt));
-      W.Add(': ');
-      W.Text(Pairs[I * 2 + 1]);
+      Writer.Add(#10'    ');
+      Writer.Text(Copy(Pairs[I * 2], Length(Prefix) + 1, MaxInt));
+      Writer.Add(': ');
+      Writer.Text(Pairs[I * 2 + 1]);
     end;
     if Prefix = 'validation.' then
-      W.Add(','#10#10'    "custom": {},'#10'    "attributes": {},'#10'    "values": {}');
-    W.Add(#10'}'#10);
-    F := TFileStream.Create(FileName, fmCreate);
+      Writer.Add(','#10#10'    "custom": {},'#10'    "attributes": {},'#10'    "values": {}');
+    Writer.Add(#10'}'#10);
+    Stream := TFileStream.Create(FileName, fmCreate);
     try
-      F.WriteBuffer(W.Buf[1], W.Len);
+      Stream.WriteBuffer(Writer.Buf[1], Writer.Len);
     finally
-      F.Free;
+      Stream.Free;
     end;
     Inc(Written);
   end;
@@ -651,70 +651,70 @@ end;
 
 { ---------- text ---------- }
 
-function ConstToString(const V: TVarRec): string;
+function ConstToString(const Item: TVarRec): string;
 var
-  F: TFormatSettings;
+  Settings: TFormatSettings;
 begin
   Result := '';
-  case V.VType of
-    vtInteger: Result := IntToStr(V.VInteger);
-    vtInt64: Result := IntToStr(V.VInt64^);
-    vtQWord: Result := UIntToStr(V.VQWord^);
-    vtBoolean: if V.VBoolean then Result := '1' else Result := '0';
-    vtChar: Result := V.VChar;
-    vtWideChar: Result := UTF8Encode(UnicodeString(V.VWideChar));
-    vtString: Result := V.VString^;
-    vtAnsiString: Result := AnsiString(V.VAnsiString);
-    vtPChar: Result := V.VPChar;
-    vtUnicodeString: Result := UTF8Encode(UnicodeString(V.VUnicodeString));
-    vtWideString: Result := UTF8Encode(WideString(V.VWideString));
+  case Item.VType of
+    vtInteger: Result := IntToStr(Item.VInteger);
+    vtInt64: Result := IntToStr(Item.VInt64^);
+    vtQWord: Result := UIntToStr(Item.VQWord^);
+    vtBoolean: if Item.VBoolean then Result := '1' else Result := '0';
+    vtChar: Result := Item.VChar;
+    vtWideChar: Result := UTF8Encode(UnicodeString(Item.VWideChar));
+    vtString: Result := Item.VString^;
+    vtAnsiString: Result := AnsiString(Item.VAnsiString);
+    vtPChar: Result := Item.VPChar;
+    vtUnicodeString: Result := UTF8Encode(UnicodeString(Item.VUnicodeString));
+    vtWideString: Result := UTF8Encode(WideString(Item.VWideString));
     vtExtended, vtCurrency:
       begin
-        F := DefaultFormatSettings;
-        F.DecimalSeparator := '.';
-        if V.VType = vtCurrency then Result := CurrToStr(V.VCurrency^, F)
-        else Result := FloatToStrF(V.VExtended^, ffGeneral, 15, 0, F);
+        Settings := DefaultFormatSettings;
+        Settings.DecimalSeparator := '.';
+        if Item.VType = vtCurrency then Result := CurrToStr(Item.VCurrency^, Settings)
+        else Result := FloatToStrF(Item.VExtended^, ffGeneral, 15, 0, Settings);
       end;
   else
     raise EConvertError.Create('Value type not accepted in this list');
   end;
 end;
 
-function ConstToStrings(const A: array of const): TStringArray;
+function ConstToStrings(const Args: array of const): TStringArray;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := ConstToString(A[I]);
+  SetLength(Result, Length(Args));
+  for I := 0 to High(Args) do Result[I] := ConstToString(Args[I]);
 end;
 
 function ReplaceVars(const Line: string; const Pairs: array of string): string;
 var
-  P, Start: PChar;
+  Cursor, Start: PChar;
   I, Best, BestLen, Form, BestForm: Integer;
-  N: string;
+  Name: string;
 
   procedure Copy_;
   var
-    L: SizeInt;
+    Size: SizeInt;
   begin
-    if P = Start then Exit;
-    L := Length(Result);
-    SetLength(Result, L + (P - Start));
-    Move(Start^, Result[L + 1], P - Start);
+    if Cursor = Start then Exit;
+    Size := Length(Result);
+    SetLength(Result, Size + (Cursor - Start));
+    Move(Start^, Result[Size + 1], Cursor - Start);
   end;
 
 begin
   if (Length(Pairs) = 0) or (Pos(':', Line) = 0) then Exit(Line);
   Result := '';
-  P := PChar(Line);
-  Start := P;
-  while P^ <> #0 do
+  Cursor := PChar(Line);
+  Start := Cursor;
+  while Cursor^ <> #0 do
   begin
-    if P^ <> ':' then
+    if Cursor^ <> ':' then
     begin
-      Inc(P);
+      Inc(Cursor);
       Continue;
     end;
     { the longest name wins: :values before :value }
@@ -723,19 +723,19 @@ begin
     BestForm := 0;
     for I := 0 to Length(Pairs) div 2 - 1 do
     begin
-      N := Pairs[I * 2];
-      if (Length(N) <= BestLen) or (StrLIComp(P + 1, PChar(N), Length(N)) <> 0) then Continue;
-      if StrLComp(P + 1, PChar(N), Length(N)) = 0 then Form := 0
-      else if StrLComp(P + 1, PChar(UpperCase(N)), Length(N)) = 0 then Form := 2
-      else if (P[1] = UpCase(N[1])) and (StrLComp(P + 2, PChar(N) + 1, Length(N) - 1) = 0) then Form := 1
+      Name := Pairs[I * 2];
+      if (Length(Name) <= BestLen) or (StrLIComp(Cursor + 1, PChar(Name), Length(Name)) <> 0) then Continue;
+      if StrLComp(Cursor + 1, PChar(Name), Length(Name)) = 0 then Form := 0
+      else if StrLComp(Cursor + 1, PChar(UpperCase(Name)), Length(Name)) = 0 then Form := 2
+      else if (Cursor[1] = UpCase(Name[1])) and (StrLComp(Cursor + 2, PChar(Name) + 1, Length(Name) - 1) = 0) then Form := 1
       else Continue;
       Best := I;
-      BestLen := Length(N);
+      BestLen := Length(Name);
       BestForm := Form;
     end;
     if Best < 0 then
     begin
-      Inc(P);
+      Inc(Cursor);
       Continue;
     end;
     Copy_;
@@ -745,33 +745,33 @@ begin
     else
       Result := Result + Upper(Pairs[Best * 2 + 1]);
     end;
-    Inc(P, BestLen + 1);
-    Start := P;
+    Inc(Cursor, BestLen + 1);
+    Start := Cursor;
   end;
   Copy_;
 end;
 
-function PluralIndex(const Locale: string; N: Int64): Integer;
+function PluralIndex(const Locale: string; Count: Int64): Integer;
 var
   Base: string;
-  P: Integer;
+  Position: Integer;
   M10, M100: Int64;
 begin
-  N := Abs(N);
-  P := 1;
-  while (P <= Length(Locale)) and not (Locale[P] in ['-', '_']) do Inc(P);
-  Base := LowerCase(Copy(Locale, 1, P - 1));
-  M10 := N mod 10;
-  M100 := N mod 100;
+  Count := Abs(Count);
+  Position := 1;
+  while (Position <= Length(Locale)) and not (Locale[Position] in ['-', '_']) do Inc(Position);
+  Base := LowerCase(Copy(Locale, 1, Position - 1));
+  M10 := Count mod 10;
+  M100 := Count mod 100;
   case Base of
     'az', 'bo', 'dz', 'id', 'ja', 'jv', 'ka', 'km', 'kn', 'ko', 'ms', 'th', 'tr', 'vi', 'zh': Result := 0;
-    'am', 'bh', 'fil', 'fr', 'gun', 'hi', 'hy', 'ln', 'mg', 'nso', 'ti', 'wa', 'xbr': Result := Ord(N > 1);
+    'am', 'bh', 'fil', 'fr', 'gun', 'hi', 'hy', 'ln', 'mg', 'nso', 'ti', 'wa', 'xbr': Result := Ord(Count > 1);
     'be', 'bs', 'hr', 'ru', 'sr', 'uk':
       if (M10 = 1) and (M100 <> 11) then Result := 0
       else if (M10 in [2..4]) and ((M100 < 10) or (M100 >= 20)) then Result := 1
       else Result := 2;
-    'cs', 'sk': if N = 1 then Result := 0 else if N in [2..4] then Result := 1 else Result := 2;
-    'ga': if N = 1 then Result := 0 else if N = 2 then Result := 1 else Result := 2;
+    'cs', 'sk': if Count = 1 then Result := 0 else if Count in [2..4] then Result := 1 else Result := 2;
+    'ga': if Count = 1 then Result := 0 else if Count = 2 then Result := 1 else Result := 2;
     'lt':
       if (M10 = 1) and (M100 <> 11) then Result := 0
       else if (M10 >= 2) and ((M100 < 10) or (M100 >= 20)) then Result := 1
@@ -779,66 +779,66 @@ begin
     'sl': if M100 = 1 then Result := 0 else if M100 = 2 then Result := 1 else if M100 in [3, 4] then Result := 2 else Result := 3;
     'mk': Result := Ord(M10 <> 1);
     'mt':
-      if N = 1 then Result := 0
-      else if (N = 0) or (M100 in [2..10]) then Result := 1
+      if Count = 1 then Result := 0
+      else if (Count = 0) or (M100 in [2..10]) then Result := 1
       else if M100 in [11..19] then Result := 2
       else Result := 3;
-    'lv': if N = 0 then Result := 0 else if (M10 = 1) and (M100 <> 11) then Result := 1 else Result := 2;
+    'lv': if Count = 0 then Result := 0 else if (M10 = 1) and (M100 <> 11) then Result := 1 else Result := 2;
     'pl':
-      if N = 1 then Result := 0
+      if Count = 1 then Result := 0
       else if (M10 in [2..4]) and ((M100 < 12) or (M100 > 14)) then Result := 1
       else Result := 2;
-    'cy': if N = 1 then Result := 0 else if N = 2 then Result := 1 else if (N = 8) or (N = 11) then Result := 2 else Result := 3;
-    'ro': if N = 1 then Result := 0 else if (N = 0) or (M100 in [1..19]) then Result := 1 else Result := 2;
+    'cy': if Count = 1 then Result := 0 else if Count = 2 then Result := 1 else if (Count = 8) or (Count = 11) then Result := 2 else Result := 3;
+    'ro': if Count = 1 then Result := 0 else if (Count = 0) or (M100 in [1..19]) then Result := 1 else Result := 2;
     'ar':
-      if N <= 2 then Result := N
+      if Count <= 2 then Result := Count
       else if M100 in [3..10] then Result := 3
       else if M100 >= 11 then Result := 4
       else Result := 5;
   else
-    Result := Ord(N <> 1);
+    Result := Ord(Count <> 1);
   end;
 end;
 
 function ChoosePlural(const Line: string; Number: Int64; const Locale: string): string;
 var
   Parts: TStringArray;
-  I, N: Integer;
+  I, Count: Integer;
   Text: string;
 
   { condition at the start: removes it from Text and tells whether it matches Number }
   function Condition(var Text: string): Boolean;
   var
-    P, Stop, C: Integer;
-    Cond, A, B: string;
+    Position, Stop, Code: Integer;
+    Cond, Left, Right: string;
     Lo, Hi: Int64;
     Close: Char;
   begin
     Result := False;
-    P := 1;
-    while (P <= Length(Text)) and (Text[P] in [#9, ' ']) do Inc(P);
-    if (P > Length(Text)) or not (Text[P] in ['[', #123]) then Exit;
-    if Text[P] = '[' then Close := ']' else Close := #125;
-    Stop := P + 1;
+    Position := 1;
+    while (Position <= Length(Text)) and (Text[Position] in [#9, ' ']) do Inc(Position);
+    if (Position > Length(Text)) or not (Text[Position] in ['[', #123]) then Exit;
+    if Text[Position] = '[' then Close := ']' else Close := #125;
+    Stop := Position + 1;
     while (Stop <= Length(Text)) and (Text[Stop] in ['0'..'9', '-', ',', '*', ' ']) do Inc(Stop);
     if (Stop > Length(Text)) or (Text[Stop] <> Close) then Exit;
-    Cond := Copy(Text, P + 1, Stop - P - 1);
+    Cond := Copy(Text, Position + 1, Stop - Position - 1);
     Delete(Text, 1, Stop);
-    C := Pos(',', Cond);
-    if C = 0 then
+    Code := Pos(',', Cond);
+    if Code = 0 then
     begin
-      A := Cond;
-      B := Cond;
+      Left := Cond;
+      Right := Cond;
     end
     else
     begin
-      A := Copy(Cond, 1, C - 1);
-      B := Copy(Cond, C + 1, MaxInt);
+      Left := Copy(Cond, 1, Code - 1);
+      Right := Copy(Cond, Code + 1, MaxInt);
     end;
-    if Trim(A) = '*' then Lo := Low(Int64)
-    else if not TryStrToInt64(Trim(A), Lo) then Exit;
-    if Trim(B) = '*' then Hi := High(Int64)
-    else if not TryStrToInt64(Trim(B), Hi) then Exit;
+    if Trim(Left) = '*' then Lo := Low(Int64)
+    else if not TryStrToInt64(Trim(Left), Lo) then Exit;
+    if Trim(Right) = '*' then Hi := High(Int64)
+    else if not TryStrToInt64(Trim(Right), Hi) then Exit;
     Result := (Number >= Lo) and (Number <= Hi);
   end;
 
@@ -852,27 +852,27 @@ begin
   Parts := TStringArray(Line.Split(['|']));
   for I := 0 to High(Parts) do
     if Condition(Parts[I]) then Exit(Trim(Parts[I]));
-  N := PluralIndex(Locale, Number);
-  if N > High(Parts) then N := 0;
-  Result := Parts[N];
+  Count := PluralIndex(Locale, Number);
+  if Count > High(Parts) then Count := 0;
+  Result := Parts[Count];
 end;
 
 function Line(const Key, ALocale: string; out Used: string): string;
 var
-  S: TState;
-  C: TCatalog;
+  Shared: TState;
+  Catalog: TCatalog;
 begin
-  S := State;
-  if ALocale = '' then C := Active else C := CatalogOf(S, ALocale);
-  if C <> nil then
+  Shared := State;
+  if ALocale = '' then Catalog := Active else Catalog := CatalogOf(Shared, ALocale);
+  if Catalog <> nil then
   begin
-    Used := C.FLocale;
-    if C.Find(Key, Result) then Exit;
+    Used := Catalog.FLocale;
+    if Catalog.Find(Key, Result) then Exit;
   end;
-  if S.Fallback <> nil then
+  if Shared.Fallback <> nil then
   begin
-    Used := S.Fallback.FLocale;
-    if S.Fallback.Find(Key, Result) then Exit;
+    Used := Shared.Fallback.FLocale;
+    if Shared.Fallback.Find(Key, Result) then Exit;
   end;
   { the key itself: in xx.json files it is the English text }
   Result := Key;
@@ -936,19 +936,19 @@ end;
 
 procedure Setup;
 var
-  S: TState;
+  NewState: TState;
   PtBr: TCatalog;
   I: Integer;
 begin
-  S := TState.Create;
-  S.Default := NeedCatalog(S, 'en');
-  S.Fallback := S.Default;
-  PtBr := NeedCatalog(S, 'pt_BR');
+  NewState := TState.Create;
+  NewState.Default := NeedCatalog(NewState, 'en');
+  NewState.Fallback := NewState.Default;
+  PtBr := NeedCatalog(NewState, 'pt_BR');
   PutPairs(PtBr, LangPtBr);
   PutPairs(PtBr, LangPtBrJson);
-  PutPairs(S.Default, LangEn);
-  for I := 0 to Length(LangPtBrJson) div 2 - 1 do S.Default.Put(LangPtBrJson[I * 2], LangPtBrJson[I * 2]);
-  State := S;
+  PutPairs(NewState.Default, LangEn);
+  for I := 0 to Length(LangPtBrJson) div 2 - 1 do NewState.Default.Put(LangPtBrJson[I * 2], LangPtBrJson[I * 2]);
+  State := NewState;
 end;
 
 procedure Cleanup;

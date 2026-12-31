@@ -57,31 +57,31 @@ type
 
     { ---- for use in Obj([...]). The value is always computed: if it depends on the condition
       (e.g. Model.Orders.Count), use the ...Do version with a method without parameters ---- }
-    function When(Condition: Boolean; const V: TJsonValue): TJsonValue;
-    function When(Condition: Boolean; const V, Default: TJsonValue): TJsonValue;
-    function WhenDo(Condition: Boolean; V: TJsonValueMethod): TJsonValue;
-    function Unless(Condition: Boolean; const V: TJsonValue): TJsonValue;
-    function WhenNotNull(const V: TJsonValue): TJsonValue;
+    function When(Condition: Boolean; const Value: TJsonValue): TJsonValue;
+    function When(Condition: Boolean; const Value, Default: TJsonValue): TJsonValue;
+    function WhenDo(Condition: Boolean; ValueMethod: TJsonValueMethod): TJsonValue;
+    function Unless(Condition: Boolean; const Value: TJsonValue): TJsonValue;
+    function WhenNotNull(const Value: TJsonValue): TJsonValue;
     { the column as it is in the database, with null: for a plain field, Model.Phone has already read NULL as '' }
     function Attr(const Attribute: string): TJsonValue;
     { attribute that came with the query }
     function WhenHas(const Attribute: string): TJsonValue;
     function WhenLoaded(const Relation: string): TJsonValue;
-    function WhenLoaded(const Relation: string; const V: TJsonValue): TJsonValue;
-    function WhenLoadedDo(const Relation: string; V: TJsonValueMethod): TJsonValue;
+    function WhenLoaded(const Relation: string; const Value: TJsonValue): TJsonValue;
+    function WhenLoadedDo(const Relation: string; ValueMethod: TJsonValueMethod): TJsonValue;
     { WithCount('orders') -> WhenCounted('orders') }
     function WhenCounted(const Relation: string): TJsonValue;
     function WhenAggregated(const Relation, Col, Fn: string): TJsonValue;
     function WhenExistsLoaded(const Relation: string): TJsonValue;
     { column of the pivot table, if it is Table }
     function WhenPivotLoaded(const Table, Col: string): TJsonValue;
-    function WhenPivotLoadedDo(const Table: string; V: TJsonValueMethod): TJsonValue;
+    function WhenPivotLoadedDo(const Table: string; ValueMethod: TJsonValueMethod): TJsonValue;
     { takes up a single position: MergeWhen(Admin, ['a', 1, 'b', 2]) }
     function MergeWhen(Condition: Boolean; const Pairs: array of TJsonValue): TJsonValue;
     function Merge(const Pairs: array of TJsonValue): TJsonValue;
   public
     constructor CreateFor(AObject: TObject); virtual;
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; override;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; override;
     { what goes in the response body }
     function ToJson: string;
 
@@ -113,7 +113,7 @@ type
   public
     { Source: collection, paginator or list of objects }
     class function Make(Source_: TObject): TResourceCollection;
-    procedure SetCollects(C: TResourceClass);
+    procedure SetCollects(Resource: TResourceClass);
   end;
 
   generic TResource<T> = class(TResourceBase)
@@ -122,13 +122,13 @@ type
   public
     class function Make(AModel: T): TResourceBase;
     { with WhenLoaded('customer'): omitted if not loaded, null if there is none }
-    class function Make(const V: TJsonValue): TJsonValue;
+    class function Make(const Value: TJsonValue): TJsonValue;
     class function Collection(Source_: TObject): TResourceCollection;
-    class function Collection(const V: TJsonValue): TJsonValue;
+    class function Collection(const Value: TJsonValue): TJsonValue;
     property Model: T read GetModel;
   end;
 
-function DbToJson(const V: TDbValue): TJsonValue;
+function DbToJson(const Value: TDbValue): TJsonValue;
 { deep merge: moves the items from Extra to Target }
 procedure MergeJson(Target, Extra: TJson);
 
@@ -138,81 +138,81 @@ var
   WrapName: string = 'data';
 
 { 10.5000 -> 10.5 }
-function TrimDecimal(const S: string): string;
+function TrimDecimal(const Text: string): string;
 var
-  N: Integer;
+  Size: Integer;
 begin
-  N := Length(S);
-  if Pos('.', S) > 0 then
+  Size := Length(Text);
+  if Pos('.', Text) > 0 then
   begin
-    while S[N] = '0' do Dec(N);
-    if S[N] = '.' then Dec(N);
+    while Text[Size] = '0' do Dec(Size);
+    if Text[Size] = '.' then Dec(Size);
   end;
-  Result := Copy(S, 1, N);
+  Result := Copy(Text, 1, Size);
 end;
 
-function DbToJson(const V: TDbValue): TJsonValue;
+function DbToJson(const Value: TDbValue): TJsonValue;
 begin
-  case V.Kind of
+  case Value.Kind of
     dkNull: Result := JsonNull;
-    dkInt: Result := V.I;
-    dkUInt: Result := QWord(V.I);
-    dkBool: Result := V.I <> 0;
-    dkFloat: Result := V.D;
+    dkInt: Result := Value.Int;
+    dkUInt: Result := QWord(Value.Int);
+    dkBool: Result := Value.Int <> 0;
+    dkFloat: Result := Value.Float;
     { not every decimal column fits in Currency: the number is sent as the database returned it }
-    dkDecimal: Result := TJson.New(jkNumber, TrimDecimal(V.S));
-    dkDateTime: Result := TDateTime(V.D);
-    dkDate: Result := TDate(V.D);
-    dkJson: Result := ParseJson(V.S);
+    dkDecimal: Result := TJson.New(jkNumber, TrimDecimal(Value.Text));
+    dkDateTime: Result := TDateTime(Value.Float);
+    dkDate: Result := TDate(Value.Float);
+    dkJson: Result := ParseJson(Value.Text);
   else
-    Result := V.AsText;
+    Result := Value.AsText;
   end;
 end;
 
 procedure MergeJson(Target, Extra: TJson);
 var
-  C, N, Old, L, X: TJson;
+  Child, Node, Old, List, Json: TJson;
   Name: string;
 begin
   if Extra = nil then Exit;
-  C := Extra.First;
-  while C <> nil do
+  Child := Extra.First;
+  while Child <> nil do
   begin
-    N := C.Next;
-    Name := C.Key;
+    Node := Child.Next;
+    Name := Child.Key;
     Old := Target.Find(Name);
-    if Old = nil then Target.Add(Name, C.Detach)
-    else if (Old.Kind = jkObject) and (C.Kind = jkObject) then MergeJson(Old, C)
+    if Old = nil then Target.Add(Name, Child.Detach)
+    else if (Old.Kind = jkObject) and (Child.Kind = jkObject) then MergeJson(Old, Child)
     else
     begin
-      L := TJson.New(jkArray);
-      Target.Attach(Name, L);
+      List := TJson.New(jkArray);
+      Target.Attach(Name, List);
       if Old.Kind = jkArray then
       begin
-        X := Old.First;
-        while X <> nil do
+        Json := Old.First;
+        while Json <> nil do
         begin
-          Old := X.Next;
-          L.Add('', X.Detach);
-          X := Old;
+          Old := Json.Next;
+          List.Add('', Json.Detach);
+          Json := Old;
         end;
       end
       else
-        L.Add('', Old.Detach);
-      if C.Kind = jkArray then
+        List.Add('', Old.Detach);
+      if Child.Kind = jkArray then
       begin
-        X := C.First;
-        while X <> nil do
+        Json := Child.First;
+        while Json <> nil do
         begin
-          Old := X.Next;
-          L.Add('', X.Detach);
-          X := Old;
+          Old := Json.Next;
+          List.Add('', Json.Detach);
+          Json := Old;
         end;
       end
       else
-        L.Add('', C.Detach);
+        List.Add('', Child.Detach);
     end;
-    C := N;
+    Child := Node;
   end;
 end;
 
@@ -276,12 +276,12 @@ begin
   if Extra.Count > 0 then MergeJson(Result, Extra);
 end;
 
-function TResourceBase.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TResourceBase.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 begin
   Result := True;
-  if Depth = 0 then W.Obj(Envelope, 1)
-  else if FObject = nil then W.Null
-  else W.Obj(ToArray, Depth);
+  if Depth = 0 then Writer.Obj(Envelope, 1)
+  else if FObject = nil then Writer.Null
+  else Writer.Obj(ToArray, Depth);
 end;
 
 function TResourceBase.ToJson: string;
@@ -303,10 +303,10 @@ end;
 
 function TResourceBase.Header(const Name, Value: string): TResourceBase;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in Name + Value do
-    if C in [#0, #10, #13] then raise EResource.Create('Invalid header: ' + Name);
+  for Character in Name + Value do
+    if Character in [#0, #10, #13] then raise EResource.Create('Invalid header: ' + Name);
   if FHeaders <> '' then FHeaders := FHeaders + #13#10;
   FHeaders := FHeaders + Name + ': ' + Value;
   Result := Self;
@@ -340,29 +340,29 @@ begin
   Result := TModelBase(FObject);
 end;
 
-function TResourceBase.When(Condition: Boolean; const V: TJsonValue): TJsonValue;
+function TResourceBase.When(Condition: Boolean; const Value: TJsonValue): TJsonValue;
 begin
-  if Condition then Result := V else Result := JsonMissing;
+  if Condition then Result := Value else Result := JsonMissing;
 end;
 
-function TResourceBase.When(Condition: Boolean; const V, Default: TJsonValue): TJsonValue;
+function TResourceBase.When(Condition: Boolean; const Value, Default: TJsonValue): TJsonValue;
 begin
-  if Condition then Result := V else Result := Default;
+  if Condition then Result := Value else Result := Default;
 end;
 
-function TResourceBase.WhenDo(Condition: Boolean; V: TJsonValueMethod): TJsonValue;
+function TResourceBase.WhenDo(Condition: Boolean; ValueMethod: TJsonValueMethod): TJsonValue;
 begin
-  if Condition then Result := V() else Result := JsonMissing;
+  if Condition then Result := ValueMethod() else Result := JsonMissing;
 end;
 
-function TResourceBase.Unless(Condition: Boolean; const V: TJsonValue): TJsonValue;
+function TResourceBase.Unless(Condition: Boolean; const Value: TJsonValue): TJsonValue;
 begin
-  Result := When(not Condition, V);
+  Result := When(not Condition, Value);
 end;
 
-function TResourceBase.WhenNotNull(const V: TJsonValue): TJsonValue;
+function TResourceBase.WhenNotNull(const Value: TJsonValue): TJsonValue;
 begin
-  Result := When(not V.IsNull, V);
+  Result := When(not Value.IsNull, Value);
 end;
 
 function TResourceBase.Attr(const Attribute: string): TJsonValue;
@@ -380,16 +380,16 @@ begin
   if Source.RelationLoaded(Relation) then Result := Source.GetRelation(Relation) else Result := JsonMissing;
 end;
 
-function TResourceBase.WhenLoaded(const Relation: string; const V: TJsonValue): TJsonValue;
+function TResourceBase.WhenLoaded(const Relation: string; const Value: TJsonValue): TJsonValue;
 begin
   Result := WhenLoaded(Relation);
-  if not (Result.IsMissing or Result.IsNull) then Result := V;
+  if not (Result.IsMissing or Result.IsNull) then Result := Value;
 end;
 
-function TResourceBase.WhenLoadedDo(const Relation: string; V: TJsonValueMethod): TJsonValue;
+function TResourceBase.WhenLoadedDo(const Relation: string; ValueMethod: TJsonValueMethod): TJsonValue;
 begin
   Result := WhenLoaded(Relation);
-  if not (Result.IsMissing or Result.IsNull) then Result := V();
+  if not (Result.IsMissing or Result.IsNull) then Result := ValueMethod();
 end;
 
 function TResourceBase.WhenCounted(const Relation: string): TJsonValue;
@@ -418,9 +418,9 @@ begin
   if PivotIs(Table) then Result := DbToJson(Source.Pivot[Col]) else Result := JsonMissing;
 end;
 
-function TResourceBase.WhenPivotLoadedDo(const Table: string; V: TJsonValueMethod): TJsonValue;
+function TResourceBase.WhenPivotLoadedDo(const Table: string; ValueMethod: TJsonValueMethod): TJsonValue;
 begin
-  if PivotIs(Table) then Result := V() else Result := JsonMissing;
+  if PivotIs(Table) then Result := ValueMethod() else Result := JsonMissing;
 end;
 
 function TResourceBase.MergeWhen(Condition: Boolean; const Pairs: array of TJsonValue): TJsonValue;
@@ -441,9 +441,9 @@ begin
   Result.FCollects := Collects;
 end;
 
-procedure TResourceCollection.SetCollects(C: TResourceClass);
+procedure TResourceCollection.SetCollects(Resource: TResourceClass);
 begin
-  FCollects := C;
+  FCollects := Resource;
 end;
 
 class function TResourceCollection.Collects: TResourceClass;
@@ -458,16 +458,16 @@ end;
 
 function TResourceCollection.Items: TJson;
 var
-  L: TObject;
+  ItemList: TObject;
   I: Integer;
 begin
-  L := FObject;
-  if L is TAbstractPaginator then L := TAbstractPaginator(L).ItemList;
+  ItemList := FObject;
+  if ItemList is TAbstractPaginator then ItemList := TAbstractPaginator(ItemList).ItemList;
   { Db.Table rows or a list without its own resource: sent as they are }
-  if (FCollects = nil) or not (L is TManagedList) then Exit(TJson.Wrap(L));
+  if (FCollects = nil) or not (ItemList is TManagedList) then Exit(TJson.Wrap(ItemList));
   Result := TJson.New(jkArray);
-  for I := 0 to TManagedList(L).Count - 1 do
-    Result.Add('', TJson.Wrap(FCollects.CreateFor(TManagedList(L)[I])));
+  for I := 0 to TManagedList(ItemList).Count - 1 do
+    Result.Add('', TJson.Wrap(FCollects.CreateFor(TManagedList(ItemList)[I])));
 end;
 
 function TResourceCollection.ToArray: TJson;
@@ -487,10 +487,10 @@ begin
   Result := TResourceClass(Self).CreateFor(AModel);
 end;
 
-class function TResource.Make(const V: TJsonValue): TJsonValue;
+class function TResource.Make(const Value: TJsonValue): TJsonValue;
 begin
-  Result := V;
-  if V.AsObject <> nil then Result := TResourceClass(Self).CreateFor(V.AsObject);
+  Result := Value;
+  if Value.AsObject <> nil then Result := TResourceClass(Self).CreateFor(Value.AsObject);
 end;
 
 class function TResource.Collection(Source_: TObject): TResourceCollection;
@@ -499,10 +499,10 @@ begin
   Result.SetCollects(TResourceClass(Self));
 end;
 
-class function TResource.Collection(const V: TJsonValue): TJsonValue;
+class function TResource.Collection(const Value: TJsonValue): TJsonValue;
 begin
-  Result := V;
-  if V.AsObject <> nil then Result := Collection(V.AsObject);
+  Result := Value;
+  if Value.AsObject <> nil then Result := Collection(Value.AsObject);
 end;
 
 end.

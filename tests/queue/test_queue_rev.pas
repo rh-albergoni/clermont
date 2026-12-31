@@ -33,7 +33,7 @@ type
     procedure Handle; override;
   published
     property Key: string read FKey write FKey;
-    property N: Int64 read FN write FN;
+    property Number: Int64 read FN write FN;
     property Ms: Integer read FMs write FMs;
   end;
   TBad = class(TStep)
@@ -68,11 +68,11 @@ type
   published
     property Nums: TArray<Integer> read FNums write FNums;
     property Names: TArray<string> read FNames write FNames;
-    property D: TDateTime read FD write FD;
-    property M: Currency read FM write FM;
-    property B: Boolean read FB write FB;
-    property Q: QWord read FQ write FQ;
-    property F: Double read FF write FF;
+    property Moment: TDateTime read FD write FD;
+    property Amount: Currency read FM write FM;
+    property Flag: Boolean read FB write FB;
+    property Unsigned: QWord read FQ write FQ;
+    property Float: Double read FF write FF;
     property Obj: TJson read FObject write FObject;
     property Owner: TVanished read FOwner write FOwner;
     property List: TManagedList read FList write FList;
@@ -142,9 +142,9 @@ type
 var
   Conn: string;
 
-procedure Mark(const Key: string; N: Int64 = 0);
+procedure Mark(const Key: string; Count: Int64 = 0);
 begin
-  Db.Execute('INSERT INTO marks (label, n) VALUES (?, ?)', [Key, N]);
+  Db.Execute('INSERT INTO marks (label, n) VALUES (?, ?)', [Key, Count]);
 end;
 
 function Account(const Key: string): Int64;
@@ -189,7 +189,7 @@ end;
 procedure TStep.Handle;
 begin
   if Ms > 0 then Sleep(Ms);
-  Mark(Key, N);
+  Mark(Key, Number);
 end;
 
 procedure TBad.Handle;
@@ -235,13 +235,13 @@ end;
 
 procedure TGreedy.Handle;
 var
-  P: Pointer;
+  Address: Pointer;
 begin
-  Mark(Key, N);
-  if N = 1 then
+  Mark(Key, Number);
+  if Number = 1 then
   begin
-    GetMem(P, 200 * 1024 * 1024);
-    FillChar(P^, 200 * 1024 * 1024, 1);
+    GetMem(Address, 200 * 1024 * 1024);
+    FillChar(Address^, 200 * 1024 * 1024, 1);
   end;
 end;
 
@@ -263,7 +263,7 @@ end;
 
 procedure TContext.Handle;
 begin
-  if N = 1 then Context.Add('who', 'first') else Mark('context:' + Context.Get('who'));
+  if Number = 1 then Context.Add('who', 'first') else Mark('context:' + Context.Get('who'));
 end;
 
 function TNotice.Via(Notifiable: TObject): TStringArray;
@@ -320,17 +320,17 @@ end;
 
 procedure Prepare;
 var
-  C: TRedisConfig;
+  Settings: TRedisConfig;
 begin
   Db.ConfigureFromEnv;
-  C := DefaultRedisConfig;
-  C.Host := '127.0.0.1';
-  C.Port := 6391;
-  C.MaxConns := 40;
-  C.Prefix := 'tr:';
-  Redis.Configure(C);
-  C.Port := EnvInt('TEST_CACHE', 6391);
-  Redis.AddConnection('cache', C);
+  Settings := DefaultRedisConfig;
+  Settings.Host := '127.0.0.1';
+  Settings.Port := 6391;
+  Settings.MaxConns := 40;
+  Settings.Prefix := 'tr:';
+  Redis.Configure(Settings);
+  Settings.Port := EnvInt('TEST_CACHE', 6391);
+  Redis.AddConnection('cache', Settings);
   Cache.AddStore('redis', TRedisStore.Create(Redis.Connection('cache'), 'c:'));
   Cache.SetDefault('redis');
   Config.Put('queue.default', 'database');
@@ -344,43 +344,43 @@ end;
 
 procedure Tables;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Schema.DropIfExists('jobs');
   Schema.DropIfExists('job_batches');
   Schema.DropIfExists('failed_jobs');
   Schema.DropIfExists('marks');
-  T := Schema.Create('jobs');
-  T.Id;
-  T.Str('queue').Index;
-  T.LongText('payload');
-  T.UnsignedSmallInteger('attempts');
-  T.UnsignedInteger('reserved_at').Nullable;
-  T.UnsignedInteger('available_at');
-  T.UnsignedInteger('created_at');
-  T := Schema.Create('job_batches');
-  T.Str('id').Primary;
-  T.Str('name');
-  T.Integer('total_jobs');
-  T.Integer('pending_jobs');
-  T.Integer('failed_jobs');
-  T.LongText('failed_job_ids');
-  T.MediumText('options').Nullable;
-  T.Integer('cancelled_at').Nullable;
-  T.Integer('created_at');
-  T.Integer('finished_at').Nullable;
-  T := Schema.Create('failed_jobs');
-  T.Id;
-  T.Str('uuid').Unique;
-  T.Str('connection');
-  T.Str('queue');
-  T.LongText('payload');
-  T.LongText('exception');
-  T.Timestamp('failed_at').UseCurrent;
-  T := Schema.Create('marks');
-  T.Id;
-  T.Str('label').Index;
-  T.BigInteger('n');
+  Table := Schema.Create('jobs');
+  Table.Id;
+  Table.Str('queue').Index;
+  Table.LongText('payload');
+  Table.UnsignedSmallInteger('attempts');
+  Table.UnsignedInteger('reserved_at').Nullable;
+  Table.UnsignedInteger('available_at');
+  Table.UnsignedInteger('created_at');
+  Table := Schema.Create('job_batches');
+  Table.Str('id').Primary;
+  Table.Str('name');
+  Table.Integer('total_jobs');
+  Table.Integer('pending_jobs');
+  Table.Integer('failed_jobs');
+  Table.LongText('failed_job_ids');
+  Table.MediumText('options').Nullable;
+  Table.Integer('cancelled_at').Nullable;
+  Table.Integer('created_at');
+  Table.Integer('finished_at').Nullable;
+  Table := Schema.Create('failed_jobs');
+  Table.Id;
+  Table.Str('uuid').Unique;
+  Table.Str('connection');
+  Table.Str('queue');
+  Table.LongText('payload');
+  Table.LongText('exception');
+  Table.Timestamp('failed_at').UseCurrent;
+  Table := Schema.Create('marks');
+  Table.Id;
+  Table.Str('label').Index;
+  Table.BigInteger('n');
   Db.Execute('DELETE FROM marks');
 end;
 
@@ -395,24 +395,24 @@ end;
 
 function Work(Threads: Integer = 1; Tries: Integer = 1): Integer;
 var
-  O: TWorkerOptions;
+  WorkerOptions: TWorkerOptions;
 begin
-  O := DefaultWorkerOptions;
-  O.Connection := Conn;
-  O.Workers := Threads;
-  O.Run.Tries := Tries;
-  O.StopWhenEmpty := True;
-  O.Quiet := True;
-  Result := RunWorker(O);
+  WorkerOptions := DefaultWorkerOptions;
+  WorkerOptions.Connection := Conn;
+  WorkerOptions.Workers := Threads;
+  WorkerOptions.Run.Tries := Tries;
+  WorkerOptions.StopWhenEmpty := True;
+  WorkerOptions.Quiet := True;
+  Result := RunWorker(WorkerOptions);
 end;
 
-procedure EnvironmentOf(P: TProcess);
+procedure EnvironmentOf(Process: TProcess);
 var
   I: Integer;
 begin
   for I := 1 to GetEnvironmentVariableCount do
-    if Copy(GetEnvironmentString(I), 1, 7) <> 'HEAPTRC' then P.Environment.Add(GetEnvironmentString(I));
-  P.Environment.Add('HEAPTRC=disabled');
+    if Copy(GetEnvironmentString(I), 1, 7) <> 'HEAPTRC' then Process.Environment.Add(GetEnvironmentString(I));
+  Process.Environment.Add('HEAPTRC=disabled');
 end;
 
 function Worker(const Extra: array of string; const Retry: string = '90'): TProcess;
@@ -431,27 +431,27 @@ begin
   Result.Execute;
 end;
 
-procedure WrapUp(P: TProcess; Ms: Integer; const Name: string);
+procedure WrapUp(Process: TProcess; Ms: Integer; const Name: string);
 var
   Limit: QWord;
 begin
   Limit := GetTickCount64 + QWord(Ms);
-  while P.Running and (GetTickCount64 < Limit) do Sleep(20);
-  if P.Running then
+  while Process.Running and (GetTickCount64 < Limit) do Sleep(20);
+  if Process.Running then
   begin
     Ok(False, Name + ' did not finish in time');
-    P.Terminate(9);
+    Process.Terminate(9);
   end;
-  P.Free;
+  Process.Free;
 end;
 
-function Wait(const Key: string; N, Ms: Integer): Boolean;
+function Wait(const Key: string; Count, Ms: Integer): Boolean;
 var
   Limit: QWord;
 begin
   Limit := GetTickCount64 + QWord(Ms);
   repeat
-    if Account(Key) >= N then Exit(True);
+    if Account(Key) >= Count then Exit(True);
     Sleep(30);
   until GetTickCount64 > Limit;
   Result := False;
@@ -495,8 +495,8 @@ end;
 
 procedure TestChain;
 var
-  O: TOrphan;
-  S: TVanished;
+  Orphan: TOrphan;
+  Job: TVanished;
 begin
   CleanUp;
   Bus.Chain([TStep.Create('c', 1), Bus.Batch([]).Name('nothing'), TStep.Create('c', 2), TStep.Create('c', 3)]).OnConnection(Conn).Dispatch;
@@ -508,11 +508,11 @@ begin
   SameInt(Account('chain:EConvertError'), 1, Conn + ': a Failed that raises does not prevent the chain CatchDo');
   SameInt(Failures, 1, Conn + ': and the failure is recorded');
 
-  S := TVanished.Create;
-  S.Id := 5;
-  O := TOrphan.Create('o');
-  O.Owner := S;
-  Bus.Chain([O, TStep.Create('never')]).CatchDo('chain').OnConnection(Conn).Dispatch;
+  Job := TVanished.Create;
+  Job.Id := 5;
+  Orphan := TOrphan.Create('o');
+  Orphan.Owner := Job;
+  Bus.Chain([Orphan, TStep.Create('never')]).CatchDo('chain').OnConnection(Conn).Dispatch;
   Work;
   SameInt(Account('chain:EModelMissing'), 1, Conn + ': CatchDo also when the job model is gone');
   SameInt(Account('never'), 0, Conn + ': the rest does not run');
@@ -531,43 +531,43 @@ const
     '{"data":{"commandName":"TBad","command":"{}"},"fw":{"context":"{broken"}}',
     '{"data":{"commandName":"TSeveral","command":"{\"Nums\":\"abc\"}"}}',
     '{"data":{"commandName":"TSeveral","command":"{\"Nums\":[1,\"x\",{}]}"}}',
-    '{"data":{"commandName":"TSeveral","command":"{\"D\":\"yesterday\"}"}}',
+    '{"data":{"commandName":"TSeveral","command":"{\"Moment\":\"yesterday\"}"}}',
     '{"data":{"commandName":"TSeveral","command":"{\"Owner\":{\"$class\":\"TStep\",\"$key\":\"1\"}}"}}',
-    '{"data":{"commandName":"TSeveral","command":"{\"M\":[],\"Q\":-1}"}}',
+    '{"data":{"commandName":"TSeveral","command":"{\"Amount\":[],\"Unsigned\":-1}"}}',
     '{"data":{"commandName":"TSeveral","command":"{\"List\":[{\"$class\":5}]}"}}',
-    '{"data":{"commandName":"TSeveral","command":"{\"F\":\"1e999\"}"}}');
+    '{"data":{"commandName":"TSeveral","command":"{\"Float\":\"1e999\"}"}}');
 var
   I: Integer;
-  C: TQueueConnection;
+  Connection: TQueueConnection;
 begin
   CleanUp;
-  C := Queue.Connection(Conn);
-  for I := 0 to High(BadList) do C.Push(BadList[I], 'default', 0);
+  Connection := Queue.Connection(Conn);
+  for I := 0 to High(BadList) do Connection.Push(BadList[I], 'default', 0);
   { unreadable chain in a job that succeeds }
-  C.Push('{"data":{"commandName":"TStep","command":"{\"Key\":\"elo\"}"},"fw":{"chain":"[{\"x\":"}}', 'default', 0);
-  C.Push('{"data":{"commandName":"TStep","command":"{\"Key\":\"elo\"}"},"fw":{"chain":"[5]"}}', 'default', 0);
-  C.Push('{"data":{"commandName":"TStep","command":"{\"Key\":\"elo\"}"},"fw":{"chain":"[{}]","chainConnection":"none"}}', 'default', 0);
+  Connection.Push('{"data":{"commandName":"TStep","command":"{\"Key\":\"elo\"}"},"fw":{"chain":"[{\"x\":"}}', 'default', 0);
+  Connection.Push('{"data":{"commandName":"TStep","command":"{\"Key\":\"elo\"}"},"fw":{"chain":"[5]"}}', 'default', 0);
+  Connection.Push('{"data":{"commandName":"TStep","command":"{\"Key\":\"elo\"}"},"fw":{"chain":"[{}]","chainConnection":"none"}}', 'default', 0);
   TStep.Create('good').OnConnection(Conn).Dispatch;
   Work(2);
   SameInt(Account('good'), 1, Conn + ': after the garbage, the good job runs');
   { in redis, an empty list and an empty object become the same text when reserved together }
   Ok(Failures >= Length(BadList) - 1, Conn + ': each corrupted payload becomes a failure: ' + IntToStr(Failures) + ' of ' + IntToStr(Length(BadList)));
   { the job did its part, but the chain cannot move on: it stays reserved and becomes a failure once the reservation expires }
-  Carbon.Travel(C.RetryAfter + 1);
+  Carbon.Travel(Connection.RetryAfter + 1);
   Work(2);
-  SameInt(C.Size, 0, Conn + ': nothing gets stuck in the queue');
+  SameInt(Connection.Size, 0, Conn + ': nothing gets stuck in the queue');
   Cli.Call('queue:failed --quiet');
   Cli.Call('queue:retry all --quiet');
   Work(2);
-  Carbon.Travel(C.RetryAfter + 1);
+  Carbon.Travel(Connection.RetryAfter + 1);
   Work(2);
   Carbon.SetTestNow;
-  SameInt(C.Size, 0, Conn + ': queue:retry of corrupt content does not hang');
+  SameInt(Connection.Size, 0, Conn + ': queue:retry of corrupt content does not hang');
 end;
 
 procedure TestDelay;
 var
-  J: TStep;
+  Step: TStep;
 begin
   CleanUp;
   try
@@ -578,9 +578,9 @@ begin
   Work;
   SameInt(Account('far'), 0, Conn + ': huge delay does not run now');
   try
-    J := TStep.Create('neg');
-    J.DelaySeconds := -5000000000;
-    J.OnConnection(Conn).Dispatch;
+    Step := TStep.Create('neg');
+    Step.DelaySeconds := -5000000000;
+    Step.OnConnection(Conn).Dispatch;
   except
     on E: Exception do Ok(True, Conn + ': negative delay refused: ' + E.Message);
   end;
@@ -596,7 +596,7 @@ end;
 
 procedure TestNeighbors;
 var
-  S: TVanished;
+  Job: TVanished;
 begin
   CleanUp;
   Queue.SetDefault(Conn);
@@ -604,10 +604,10 @@ begin
   TContext.Create('x', 2).Dispatch;
   Work;
   SameInt(Account('context:'), 1, Conn + ': the context of one job does not carry over to the next');
-  S := TVanished.Create;
-  S.Id := 9;
-  Notify(S, TNotice.Create);
-  Notify(S, TNoticeSilent.Create);
+  Job := TVanished.Create;
+  Job.Id := 9;
+  Notify(Job, TNotice.Create);
+  Notify(Job, TNoticeSilent.Create);
   Work;
   Ok((Failures = 1) and (Account('notice:EModelMissing') = 1) and (Size = 0), Conn + ': deleted recipient: fails once, or disappears with DeleteWhenMissingModels');
   Raises(PTrio, EConvertError, Conn + ': a listener exception reaches whoever fired the event');
@@ -618,37 +618,37 @@ end;
 
 procedure TestAlone;
 var
-  O: TWorkerOptions;
-  T: Int64;
+  WorkerOptions: TWorkerOptions;
+  Ticks: Int64;
 begin
   CleanUp;
-  O := DefaultWorkerOptions;
-  O.Connection := Conn;
-  O.StopWhenEmpty := True;
-  O.Quiet := True;
-  O.Run.Timeout := 3600;
+  WorkerOptions := DefaultWorkerOptions;
+  WorkerOptions.Connection := Conn;
+  WorkerOptions.StopWhenEmpty := True;
+  WorkerOptions.Quiet := True;
+  WorkerOptions.Run.Timeout := 3600;
   Queue.Connection(Conn).RetryAfter := 4000;
   TAlone.Create('s').OnConnection(Conn).Dispatch;
-  RunWorker(O);
+  RunWorker(WorkerOptions);
   Queue.Connection(Conn).RetryAfter := 90;
-  T := Db.Scalar('SELECT n FROM marks WHERE label = ?', DbParams(['lock'])).AsInt;
-  Ok(T > 3600, Conn + ': the TWithoutOverlapping lock outlasts the worker --timeout: ' + IntToStr(T));
+  Ticks := Db.Scalar('SELECT n FROM marks WHERE label = ?', DbParams(['lock'])).AsInt;
+  Ok(Ticks > 3600, Conn + ': the TWithoutOverlapping lock outlasts the worker --timeout: ' + IntToStr(Ticks));
 end;
 
 { clock that goes back an hour with a job reserved }
 procedure TestClock;
 var
-  C: TQueueConnection;
-  A: TQueuedJob;
+  Connection: TQueueConnection;
+  Job: TQueuedJob;
 begin
   CleanUp;
-  C := Queue.Connection(Conn);
+  Connection := Queue.Connection(Conn);
   Carbon.SetTestNow(Carbon.Now);
   TStep.Create('rel').OnConnection(Conn).Dispatch;
-  A := C.Pop('default', 0);
+  Job := Connection.Pop('default', 0);
   Carbon.Travel(-3600);
-  Ok(C.Pop('default', 0) = nil, Conn + ': clock went back: the reservation still holds');
-  Ok(C.Release(A, A.RawBody, 0), Conn + ': and the owner releases it');
+  Ok(Connection.Pop('default', 0) = nil, Conn + ': clock went back: the reservation still holds');
+  Ok(Connection.Release(Job, Job.RawBody, 0), Conn + ': and the owner releases it');
   Work(1, 5);
   SameInt(Account('rel'), 1, Conn + ': and runs once');
   Carbon.SetTestNow;
@@ -669,56 +669,56 @@ end;
 { more threads than --max-jobs, queue empty at the start }
 procedure TestMaximum;
 var
-  P: TProcess;
+  Process: TProcess;
   I: Integer;
 begin
   CleanUp;
-  P := Worker(['--workers=4', '--max-jobs=2', '--sleep=0.1', '--no-supervisor']);
+  Process := Worker(['--workers=4', '--max-jobs=2', '--sleep=0.1', '--no-supervisor']);
   Sleep(1500);
-  Ok(P.Running, Conn + ': --max-jobs below --workers: waits for the jobs instead of exiting with nothing done');
+  Ok(Process.Running, Conn + ': --max-jobs below --workers: waits for the jobs instead of exiting with nothing done');
   for I := 1 to 6 do TStep.Create('max', I).OnConnection(Conn).Dispatch;
-  WrapUp(P, 8000, Conn + ': --max-jobs');
+  WrapUp(Process, 8000, Conn + ': --max-jobs');
   SameInt(Account('max'), 2, Conn + ': and does exactly 2');
 end;
 
 { cache redis down when the worker starts: once it is back, an old queue:restart must not stop the worker }
 procedure TestCacheDown;
 var
-  P, R: TProcess;
+  Process, NewProcess: TProcess;
 begin
   if Conn <> 'database' then Exit;
   CleanUp;
-  R := nil;
-  P := TProcess.Create(nil);
-  P.Executable := SelfPath;
-  P.Parameters.AddStrings(['queue:work', Conn, '--quiet', '--no-supervisor', '--sleep=0.1']);
-  EnvironmentOf(P);
-  P.Environment.Add('TEST_CACHE=19098');
-  P.Execute;
+  NewProcess := nil;
+  Process := TProcess.Create(nil);
+  Process.Executable := SelfPath;
+  Process.Parameters.AddStrings(['queue:work', Conn, '--quiet', '--no-supervisor', '--sleep=0.1']);
+  EnvironmentOf(Process);
+  Process.Environment.Add('TEST_CACHE=19098');
+  Process.Execute;
   Sleep(1500);
   try
-    R := Spawn('/usr/bin/redis-server', ['--port', '19098', '--save', '""', '--appendonly', 'no', '--daemonize', 'no', '--loglevel', 'warning']);
+    NewProcess := Spawn('/usr/bin/redis-server', ['--port', '19098', '--save', '""', '--appendonly', 'no', '--daemonize', 'no', '--loglevel', 'warning']);
     WaitPort(19098);
     Capture('/usr/bin/redis-cli', ['-p', '19098', 'set', 'tr:c:fw:queue:restart', 's:old']);
     Sleep(2500);
-    Ok(P.Running, Conn + ': a cache that comes back does not stop the worker');
+    Ok(Process.Running, Conn + ': a cache that comes back does not stop the worker');
     TStep.Create('keep').OnConnection(Conn).Dispatch;
     Ok(Wait('keep', 1, 5000), Conn + ': and it keeps working');
   finally
-    fpKill(P.ProcessID, SIGTERM);
-    WrapUp(P, 8000, 'cache down');
-    Stop(R);
+    fpKill(Process.ProcessID, SIGTERM);
+    WrapUp(Process, 8000, 'cache down');
+    Stop(NewProcess);
   end;
 end;
 
 procedure TestDeath;
 var
-  P: TProcess;
+  Process: TProcess;
 begin
   CleanUp;
   TDie.Create('handle').OnConnection(Conn).Dispatch;
   TStep.Create('after').OnConnection(Conn).Dispatch;
-  P := Worker(['--sleep=0.1', '--tries=3'], '2');
+  Process := Worker(['--sleep=0.1', '--tries=3'], '2');
   Ok(Wait('die:handle', 2, 12000), Conn + ': killed in Handle, runs again');
   Ok(Wait('after', 1, 5000), Conn + ': and the queue moves on');
   TDie.Create('failed').OnConnection(Conn).Dispatch;
@@ -732,17 +732,17 @@ begin
   Sleep(1500);
   TGreedy.Create('greedy', 2).OnConnection(Conn).Dispatch;
   Ok(Wait('greedy', 2, 8000), Conn + ': went over the memory limit and the supervisor replaced it');
-  fpKill(P.ProcessID, SIGTERM);
-  WrapUp(P, 8000, Conn + ': SIGTERM');
+  fpKill(Process.ProcessID, SIGTERM);
+  WrapUp(Process, 8000, Conn + ': SIGTERM');
   SameInt(Size, 0, Conn + ': nothing left over');
 end;
 
 { killing the process nonstop, with chains and batches under way }
 procedure TestKilling;
 var
-  P: TProcess;
+  Process: TProcess;
   I: Integer;
-  L: TJson;
+  List: TJson;
 begin
   CleanUp;
   for I := 1 to 15 do
@@ -752,24 +752,24 @@ begin
   end;
   for I := 1 to 12 do
   begin
-    P := Worker(['--workers=3', '--tries=50', '--no-supervisor', '--sleep=0.05'], '1');
+    Process := Worker(['--workers=3', '--tries=50', '--no-supervisor', '--sleep=0.05'], '1');
     Sleep(150 + Random(250));
-    fpKill(P.ProcessID, SIGKILL);
-    P.WaitOnExit;
-    P.Free;
+    fpKill(Process.ProcessID, SIGKILL);
+    Process.WaitOnExit;
+    Process.Free;
   end;
   for I := 1 to 6 do
   begin
-    P := Worker(['--workers=3', '--tries=50', '--stop-when-empty', '--sleep=0.1'], '1');
-    WrapUp(P, 30000, 'killing');
+    Process := Worker(['--workers=3', '--tries=50', '--stop-when-empty', '--sleep=0.1'], '1');
+    WrapUp(Process, 30000, 'killing');
     if Size = 0 then Break;
     Sleep(1100);
   end;
   SameInt(Distinct('a') + Distinct('b') + Distinct('d'), 45, Conn + ': chains complete after 12 kill -9; repeated ' +
     IntToStr(Account('a') + Account('b') + Account('d') - 45));
   SameInt(Distinct('l'), 30, Conn + ': every job in the batches');
-  L := Db.Select('SELECT pending_jobs, finished_at FROM job_batches WHERE pending_jobs > 0 OR finished_at IS NULL');
-  SameInt(L.Count, 0, Conn + ': every batch finishes ' + ObjectToJson(L));
+  List := Db.Select('SELECT pending_jobs, finished_at FROM job_batches WHERE pending_jobs > 0 OR finished_at IS NULL');
+  SameInt(List.Count, 0, Conn + ': every batch finishes ' + ObjectToJson(List));
   if Conn = 'database' then
     SameInt(Db.Scalar('SELECT COUNT(*) FROM job_batches WHERE pending_jobs <> 0', nil).AsInt, 0, Conn + ': and the count ends at zero');
   SameInt(Size + Failures, 0, Conn + ': nothing left over');
@@ -781,7 +781,7 @@ var
 { cuts only the connections to the database of this test, or to its redis }
 procedure Cut(Index: Integer);
 var
-  J: TJson;
+  Json: TJson;
   I, K: Integer;
 begin
   if Index = 0 then
@@ -800,10 +800,10 @@ begin
       end
     else
     begin
-      J := Db.Select('SELECT id FROM information_schema.processlist WHERE db = database() AND id <> connection_id()');
-      for I := 0 to J.Count - 1 do
+      Json := Db.Select('SELECT id FROM information_schema.processlist WHERE db = database() AND id <> connection_id()');
+      for I := 0 to Json.Count - 1 do
         try
-          Db.Execute('KILL ' + J[I].Get('id').AsString);
+          Db.Execute('KILL ' + Json[I].Get('id').AsString);
           InterlockedIncrement(CutCount);
         except
           on Exception do ;
@@ -856,18 +856,18 @@ end;
 procedure TestEvent;
 var
   Tx: TTransaction;
-  A: TPostponed;
+  NewEvent: TPostponed;
 begin
   CleanUp;
   BeginScope;
-  A := TPostponed.Create;
+  NewEvent := TPostponed.Create;
   Tx := Db.BeginTransaction;
-  Event.Defer(A.Run);
+  Event.Defer(NewEvent.Run);
   SameInt(Account('paid:1'), 0, 'Defer respects ShouldDispatchAfterCommit');
   Tx.Commit;
   SameInt(Account('paid:0'), 1, 'and the event goes out after the commit');
   Tx := Db.BeginTransaction;
-  Event.Defer(A.Run);
+  Event.Defer(NewEvent.Run);
   Tx.Rollback;
   EndScope;
   SameInt(Account('paid:0'), 1, 'on rollback, it does not go out');
@@ -875,10 +875,10 @@ end;
 
 function Want(const Name: string): Boolean;
 var
-  S: string;
+  Content: string;
 begin
-  S := GetEnvironmentVariable('ONLY');
-  Result := (S = '') or (Pos(',' + Name + ',', ',' + S + ',') > 0);
+  Content := GetEnvironmentVariable('ONLY');
+  Result := (Content = '') or (Pos(',' + Name + ',', ',' + Content + ',') > 0);
 end;
 
 procedure Silence(const Level, Msg: string);
@@ -887,12 +887,12 @@ end;
 
 procedure TestEverything;
 var
-  R: TProcess;
+  Process: TProcess;
 begin
-  R := nil;
+  Process := nil;
   if not WaitPort(6391, 100) then
   begin
-    R := Spawn('/usr/bin/redis-server', ['--port', '6391', '--save', '""', '--appendonly', 'no', '--daemonize', 'no', '--loglevel', 'warning']);
+    Process := Spawn('/usr/bin/redis-server', ['--port', '6391', '--save', '""', '--appendonly', 'no', '--daemonize', 'no', '--loglevel', 'warning']);
     WaitPort(6391);
   end;
   App.Boot;
@@ -923,7 +923,7 @@ begin
     until False;
   finally
     UnwindScope(nil);
-    Stop(R);
+    Stop(Process);
   end;
   App.Shutdown;
   Finish;

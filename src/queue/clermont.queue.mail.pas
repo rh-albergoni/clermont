@@ -49,14 +49,14 @@ end;
 
 procedure Enqueue(const Payload, QueueName: string; DelaySeconds: Int64);
 var
-  J: TSendQueuedMail;
+  QueuedMail: TSendQueuedMail;
 begin
-  J := TSendQueuedMail.Create;
-  J.FPayload := Payload;
+  QueuedMail := TSendQueuedMail.Create;
+  QueuedMail.FPayload := Payload;
   { 'default' is the default of Mail.Queue: let the connection and the routes choose }
-  if QueueName <> 'default' then J.QueueName := QueueName;
-  J.DelaySeconds := DelaySeconds;
-  J.Dispatch;
+  if QueueName <> 'default' then QueuedMail.QueueName := QueueName;
+  QueuedMail.DelaySeconds := DelaySeconds;
+  QueuedMail.Dispatch;
 end;
 
 initialization

@@ -1,19 +1,19 @@
 { Implementation of the fluent builders (Rule, Password). Included by Clermont.Validation }
 
-function NumText(V: Double): string;
+function NumText(Number: Double): string;
 begin
-  Result := ConstToStrings([V])[0];
+  Result := ConstToStrings([Number])[0];
 end;
 
-function QuoteList(const V: array of string): string;
+function QuoteList(const Items: array of string): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 0 to High(V) do
+  for I := 0 to High(Items) do
   begin
     if I > 0 then Result := Result + ',';
-    Result := Result + QuoteParam(V[I]);
+    Result := Result + QuoteParam(Items[I]);
   end;
 end;
 
@@ -77,14 +77,14 @@ end;
 
 function JoinValues(const Values: array of const): string;
 var
-  L: TStringArray;
-  S: string;
+  Items: TStringArray;
+  Item: string;
 begin
   if Length(Values) = 0 then Bad('WhereIn with an empty list');
-  L := ConstToStrings(Values);
-  for S in L do
-    if Pos(ListMark, S) > 0 then Bad('WhereIn: value has a control character');
-  Result := string.Join(ListMark, L);
+  Items := ConstToStrings(Values);
+  for Item in Items do
+    if Pos(ListMark, Item) > 0 then Bad('WhereIn: value has a control character');
+  Result := string.Join(ListMark, Items);
 end;
 
 function TDatabaseRule.WhereIn(const Column: string; const Values: array of const): TDatabaseRule;
@@ -107,32 +107,32 @@ begin
   Result := WhereNotNull(Column);
 end;
 
-class operator TDatabaseRule.:= (const R: TDatabaseRule): string;
+class operator TDatabaseRule.:= (const DatabaseRule: TDatabaseRule): string;
 begin
-  Result := R.FKind + ':' + QuoteParam(R.FTable) + ',';
-  if R.FColumn = '' then Result := Result + 'NULL' else Result := Result + QuoteParam(R.FColumn);
-  if R.FKind = 'unique' then
+  Result := DatabaseRule.FKind + ':' + QuoteParam(DatabaseRule.FTable) + ',';
+  if DatabaseRule.FColumn = '' then Result := Result + 'NULL' else Result := Result + QuoteParam(DatabaseRule.FColumn);
+  if DatabaseRule.FKind = 'unique' then
   begin
-    if R.FIgnore = '' then Result := Result + ',NULL,"id"'
-    else Result := Result + ',' + QuoteParam(R.FIgnore) + ',' + QuoteParam(R.FIdColumn);
+    if DatabaseRule.FIgnore = '' then Result := Result + ',NULL,"id"'
+    else Result := Result + ',' + QuoteParam(DatabaseRule.FIgnore) + ',' + QuoteParam(DatabaseRule.FIdColumn);
   end;
-  Result := Result + R.FWheres;
+  Result := Result + DatabaseRule.FWheres;
 end;
 
-class operator TDatabaseRule.+ (const A: string; const R: TDatabaseRule): string;
+class operator TDatabaseRule.+ (const Text: string; const DatabaseRule: TDatabaseRule): string;
 var
-  S: string;
+  Content: string;
 begin
-  S := R;
-  Result := A + S;
+  Content := DatabaseRule;
+  Result := Text + Content;
 end;
 
-class operator TDatabaseRule.+ (const R: TDatabaseRule; const A: string): string;
+class operator TDatabaseRule.+ (const DatabaseRule: TDatabaseRule; const Text: string): string;
 var
-  S: string;
+  Content: string;
 begin
-  S := R;
-  Result := S + A;
+  Content := DatabaseRule;
+  Result := Content + Text;
 end;
 
 { TFluentRule }
@@ -142,34 +142,34 @@ begin
   if FText = '' then Result.FText := Name else Result.FText := FText + '|' + Name;
 end;
 
-function TFluentRule.AddNumber(const Name: string; V: Double): TFluentRule;
+function TFluentRule.AddNumber(const Name: string; Number: Double): TFluentRule;
 begin
-  Result := Add(Name + ':' + NumText(V));
+  Result := Add(Name + ':' + NumText(Number));
 end;
 
-function TFluentRule.AddList(const Name: string; const V: array of string): TFluentRule;
+function TFluentRule.AddList(const Name: string; const Items: array of string): TFluentRule;
 begin
-  Result := Add(Name + ':' + QuoteList(V));
+  Result := Add(Name + ':' + QuoteList(Items));
 end;
 
-function TFluentRule.Min(V: Double): TFluentRule;
+function TFluentRule.Min(Number: Double): TFluentRule;
 begin
-  Result := AddNumber('min', V);
+  Result := AddNumber('min', Number);
 end;
 
-function TFluentRule.Max(V: Double): TFluentRule;
+function TFluentRule.Max(Number: Double): TFluentRule;
 begin
-  Result := AddNumber('max', V);
+  Result := AddNumber('max', Number);
 end;
 
-function TFluentRule.Between(A, B: Double): TFluentRule;
+function TFluentRule.Between(Lowest, Highest: Double): TFluentRule;
 begin
-  Result := Add('between:' + NumText(A) + ',' + NumText(B));
+  Result := Add('between:' + NumText(Lowest) + ',' + NumText(Highest));
 end;
 
-function TFluentRule.Exactly(V: Double): TFluentRule;
+function TFluentRule.Exactly(Number: Double): TFluentRule;
 begin
-  Result := AddNumber('size', V);
+  Result := AddNumber('size', Number);
 end;
 
 function AsciiArg(const Name: string; Ascii: Boolean): string;
@@ -207,24 +207,24 @@ begin
   Result := Add('uppercase');
 end;
 
-function TFluentRule.StartsWith(const V: array of string): TFluentRule;
+function TFluentRule.StartsWith(const Items: array of string): TFluentRule;
 begin
-  Result := AddList('starts_with', V);
+  Result := AddList('starts_with', Items);
 end;
 
-function TFluentRule.EndsWith(const V: array of string): TFluentRule;
+function TFluentRule.EndsWith(const Items: array of string): TFluentRule;
 begin
-  Result := AddList('ends_with', V);
+  Result := AddList('ends_with', Items);
 end;
 
-function TFluentRule.DoesntStartWith(const V: array of string): TFluentRule;
+function TFluentRule.DoesntStartWith(const Items: array of string): TFluentRule;
 begin
-  Result := AddList('doesnt_start_with', V);
+  Result := AddList('doesnt_start_with', Items);
 end;
 
-function TFluentRule.DoesntEndWith(const V: array of string): TFluentRule;
+function TFluentRule.DoesntEndWith(const Items: array of string): TFluentRule;
 begin
-  Result := AddList('doesnt_end_with', V);
+  Result := AddList('doesnt_end_with', Items);
 end;
 
 function TFluentRule.Decimal(AMin: Integer; AMax: Integer): TFluentRule;
@@ -233,19 +233,19 @@ begin
   else Result := Add('decimal:' + IntToStr(AMin) + ',' + IntToStr(AMax));
 end;
 
-function TFluentRule.Digits(V: Integer): TFluentRule;
+function TFluentRule.Digits(Value: Integer): TFluentRule;
 begin
-  Result := Add('digits:' + IntToStr(V));
+  Result := Add('digits:' + IntToStr(Value));
 end;
 
-function TFluentRule.DigitsBetween(A, B: Integer): TFluentRule;
+function TFluentRule.DigitsBetween(Lowest, Highest: Integer): TFluentRule;
 begin
-  Result := Add('digits_between:' + IntToStr(A) + ',' + IntToStr(B));
+  Result := Add('digits_between:' + IntToStr(Lowest) + ',' + IntToStr(Highest));
 end;
 
-function TFluentRule.MultipleOf(V: Double): TFluentRule;
+function TFluentRule.MultipleOf(Number: Double): TFluentRule;
 begin
-  Result := AddNumber('multiple_of', V);
+  Result := AddNumber('multiple_of', Number);
 end;
 
 function TFluentRule.GreaterThan(const Field: string): TFluentRule;
@@ -278,49 +278,49 @@ begin
   Result := Add('different:' + QuoteParam(Field));
 end;
 
-function DateText(D: TDateTime): string;
+function DateText(Moment: TDateTime): string;
 begin
-  Result := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', D);
+  Result := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Moment);
 end;
 
-function TFluentRule.After(const D: string): TFluentRule;
+function TFluentRule.After(const Text: string): TFluentRule;
 begin
-  Result := Add('after:' + QuoteParam(D));
+  Result := Add('after:' + QuoteParam(Text));
 end;
 
-function TFluentRule.After(D: TDateTime): TFluentRule;
+function TFluentRule.After(Moment: TDateTime): TFluentRule;
 begin
-  Result := After(DateText(D));
+  Result := After(DateText(Moment));
 end;
 
-function TFluentRule.AfterOrEqual(const D: string): TFluentRule;
+function TFluentRule.AfterOrEqual(const Text: string): TFluentRule;
 begin
-  Result := Add('after_or_equal:' + QuoteParam(D));
+  Result := Add('after_or_equal:' + QuoteParam(Text));
 end;
 
-function TFluentRule.AfterOrEqual(D: TDateTime): TFluentRule;
+function TFluentRule.AfterOrEqual(Moment: TDateTime): TFluentRule;
 begin
-  Result := AfterOrEqual(DateText(D));
+  Result := AfterOrEqual(DateText(Moment));
 end;
 
-function TFluentRule.Before(const D: string): TFluentRule;
+function TFluentRule.Before(const Text: string): TFluentRule;
 begin
-  Result := Add('before:' + QuoteParam(D));
+  Result := Add('before:' + QuoteParam(Text));
 end;
 
-function TFluentRule.Before(D: TDateTime): TFluentRule;
+function TFluentRule.Before(Moment: TDateTime): TFluentRule;
 begin
-  Result := Before(DateText(D));
+  Result := Before(DateText(Moment));
 end;
 
-function TFluentRule.BeforeOrEqual(const D: string): TFluentRule;
+function TFluentRule.BeforeOrEqual(const Text: string): TFluentRule;
 begin
-  Result := Add('before_or_equal:' + QuoteParam(D));
+  Result := Add('before_or_equal:' + QuoteParam(Text));
 end;
 
-function TFluentRule.BeforeOrEqual(D: TDateTime): TFluentRule;
+function TFluentRule.BeforeOrEqual(Moment: TDateTime): TFluentRule;
 begin
-  Result := BeforeOrEqual(DateText(D));
+  Result := BeforeOrEqual(DateText(Moment));
 end;
 
 function TFluentRule.AfterToday: TFluentRule;
@@ -353,92 +353,92 @@ begin
   Result := Add('after:now');
 end;
 
-class operator TFluentRule.:= (const R: TFluentRule): string;
+class operator TFluentRule.:= (const FluentRule: TFluentRule): string;
 begin
-  Result := R.FText;
+  Result := FluentRule.FText;
 end;
 
-class operator TFluentRule.+ (const A: string; const R: TFluentRule): string;
+class operator TFluentRule.+ (const Text: string; const FluentRule: TFluentRule): string;
 begin
-  Result := A + R.FText;
+  Result := Text + FluentRule.FText;
 end;
 
-class operator TFluentRule.+ (const R: TFluentRule; const A: string): string;
+class operator TFluentRule.+ (const FluentRule: TFluentRule; const Text: string): string;
 begin
-  Result := R.FText + A;
+  Result := FluentRule.FText + Text;
 end;
 
 { TDimensionsRule }
 
-function TDimensionsRule.Add(const Name: string; V: Double): TDimensionsRule;
+function TDimensionsRule.Add(const Name: string; Number: Double): TDimensionsRule;
 begin
-  if FText = '' then Result.FText := 'dimensions:' + Name + '=' + NumText(V)
-  else Result.FText := FText + ',' + Name + '=' + NumText(V);
+  if FText = '' then Result.FText := 'dimensions:' + Name + '=' + NumText(Number)
+  else Result.FText := FText + ',' + Name + '=' + NumText(Number);
 end;
 
-function TDimensionsRule.Width(V: Integer): TDimensionsRule;
+function TDimensionsRule.Width(Value: Integer): TDimensionsRule;
 begin
-  Result := Add('width', V);
+  Result := Add('width', Value);
 end;
 
-function TDimensionsRule.Height(V: Integer): TDimensionsRule;
+function TDimensionsRule.Height(Value: Integer): TDimensionsRule;
 begin
-  Result := Add('height', V);
+  Result := Add('height', Value);
 end;
 
-function TDimensionsRule.MinWidth(V: Integer): TDimensionsRule;
+function TDimensionsRule.MinWidth(Value: Integer): TDimensionsRule;
 begin
-  Result := Add('min_width', V);
+  Result := Add('min_width', Value);
 end;
 
-function TDimensionsRule.MinHeight(V: Integer): TDimensionsRule;
+function TDimensionsRule.MinHeight(Value: Integer): TDimensionsRule;
 begin
-  Result := Add('min_height', V);
+  Result := Add('min_height', Value);
 end;
 
-function TDimensionsRule.MaxWidth(V: Integer): TDimensionsRule;
+function TDimensionsRule.MaxWidth(Value: Integer): TDimensionsRule;
 begin
-  Result := Add('max_width', V);
+  Result := Add('max_width', Value);
 end;
 
-function TDimensionsRule.MaxHeight(V: Integer): TDimensionsRule;
+function TDimensionsRule.MaxHeight(Value: Integer): TDimensionsRule;
 begin
-  Result := Add('max_height', V);
+  Result := Add('max_height', Value);
 end;
 
-function TDimensionsRule.Ratio(V: Double): TDimensionsRule;
+function TDimensionsRule.Ratio(Number: Double): TDimensionsRule;
 begin
-  Result := Add('ratio', V);
+  Result := Add('ratio', Number);
 end;
 
-function TDimensionsRule.MinRatio(V: Double): TDimensionsRule;
+function TDimensionsRule.MinRatio(Number: Double): TDimensionsRule;
 begin
-  Result := Add('min_ratio', V);
+  Result := Add('min_ratio', Number);
 end;
 
-function TDimensionsRule.MaxRatio(V: Double): TDimensionsRule;
+function TDimensionsRule.MaxRatio(Number: Double): TDimensionsRule;
 begin
-  Result := Add('max_ratio', V);
+  Result := Add('max_ratio', Number);
 end;
 
-function TDimensionsRule.RatioBetween(A, B: Double): TDimensionsRule;
+function TDimensionsRule.RatioBetween(Lowest, Highest: Double): TDimensionsRule;
 begin
-  Result := MinRatio(A).MaxRatio(B);
+  Result := MinRatio(Lowest).MaxRatio(Highest);
 end;
 
-class operator TDimensionsRule.:= (const R: TDimensionsRule): string;
+class operator TDimensionsRule.:= (const Rule: TDimensionsRule): string;
 begin
-  Result := R.FText;
+  Result := Rule.FText;
 end;
 
-class operator TDimensionsRule.+ (const A: string; const R: TDimensionsRule): string;
+class operator TDimensionsRule.+ (const Text: string; const Rule: TDimensionsRule): string;
 begin
-  Result := A + R.FText;
+  Result := Text + Rule.FText;
 end;
 
-class operator TDimensionsRule.+ (const R: TDimensionsRule; const A: string): string;
+class operator TDimensionsRule.+ (const Rule: TDimensionsRule; const Text: string): string;
 begin
-  Result := R.FText + A;
+  Result := Rule.FText + Text;
 end;
 
 { TEnumRule }
@@ -465,22 +465,22 @@ end;
 
 function TEnumRule.Text: string;
 var
-  D: PTypeData;
+  Data: PTypeData;
   I: Integer;
 
-  function Listed(const L: array of Integer): Boolean;
+  function Listed(const Numbers: array of Integer): Boolean;
   var
     K: Integer;
   begin
-    for K := 0 to High(L) do
-      if L[K] = I then Exit(True);
+    for K := 0 to High(Numbers) do
+      if Numbers[K] = I then Exit(True);
     Result := False;
   end;
 
 begin
-  D := GetTypeData(FInfo);
+  Data := GetTypeData(FInfo);
   Result := '';
-  for I := D^.MinValue to D^.MaxValue do
+  for I := Data^.MinValue to Data^.MaxValue do
   begin
     if ((FOnly <> nil) and not Listed(FOnly)) or Listed(FExcept) then Continue;
     if Result <> '' then Result := Result + ',';
@@ -490,19 +490,19 @@ begin
   Result := 'enum:' + Result;
 end;
 
-class operator TEnumRule.:= (const R: TEnumRule): string;
+class operator TEnumRule.:= (const EnumRule: TEnumRule): string;
 begin
-  Result := R.Text;
+  Result := EnumRule.Text;
 end;
 
-class operator TEnumRule.+ (const A: string; const R: TEnumRule): string;
+class operator TEnumRule.+ (const Value: string; const EnumRule: TEnumRule): string;
 begin
-  Result := A + R.Text;
+  Result := Value + EnumRule.Text;
 end;
 
-class operator TEnumRule.+ (const R: TEnumRule; const A: string): string;
+class operator TEnumRule.+ (const EnumRule: TEnumRule; const Value: string): string;
 begin
-  Result := R.Text + A;
+  Result := EnumRule.Text + Value;
 end;
 
 { TPasswordRule }
@@ -513,10 +513,10 @@ begin
   if FOptions = '' then Result.FOptions := Option else Result.FOptions := FOptions + ',' + Option;
 end;
 
-function TPasswordRule.Max(V: Integer): TPasswordRule;
+function TPasswordRule.Max(Value: Integer): TPasswordRule;
 begin
   Result := Self;
-  Result.FMax := V;
+  Result.FMax := Value;
 end;
 
 function TPasswordRule.Letters: TPasswordRule;
@@ -551,32 +551,32 @@ begin
   if FOptions <> '' then Result := Result + '|password:' + FOptions;
 end;
 
-class operator TPasswordRule.:= (const R: TPasswordRule): string;
+class operator TPasswordRule.:= (const PasswordRule: TPasswordRule): string;
 begin
-  Result := R.Text;
+  Result := PasswordRule.Text;
 end;
 
-class operator TPasswordRule.+ (const A: string; const R: TPasswordRule): string;
+class operator TPasswordRule.+ (const Value: string; const PasswordRule: TPasswordRule): string;
 begin
-  Result := A + R.Text;
+  Result := Value + PasswordRule.Text;
 end;
 
-class operator TPasswordRule.+ (const R: TPasswordRule; const A: string): string;
+class operator TPasswordRule.+ (const PasswordRule: TPasswordRule; const Value: string): string;
 begin
-  Result := R.Text + A;
+  Result := PasswordRule.Text + Value;
 end;
 
 { TFileRule }
 
 function Kilobytes(const Size: string): string;
 var
-  S: string;
-  V: Extended;
+  Text: string;
+  Number: Extended;
   Code: Integer;
   Scale: Double;
 begin
-  S := LowerCase(Trim(Size));
-  case Copy(S, Length(S) - 1, 2) of
+  Text := LowerCase(Trim(Size));
+  case Copy(Text, Length(Text) - 1, 2) of
     'kb': Scale := 1;
     'mb': Scale := 1000;
     'gb': Scale := 1000000;
@@ -584,15 +584,15 @@ begin
   else
     Bad('File size without a unit (kb, mb, gb, tb): ' + Size);
   end;
-  Val(Trim(Copy(S, 1, Length(S) - 2)), V, Code);
+  Val(Trim(Copy(Text, 1, Length(Text) - 2)), Number, Code);
   if Code <> 0 then Bad('Invalid file size: ' + Size);
-  Result := IntToStr(Round(V * Scale));
+  Result := IntToStr(Round(Number * Scale));
 end;
 
-function TFileRule.Add(const S: string): TFileRule;
+function TFileRule.Add(const Content: string): TFileRule;
 begin
   Result := Self;
-  Result.FText := FText + '|' + S;
+  Result.FText := FText + '|' + Content;
 end;
 
 function TFileRule.Min(Kb: Integer): TFileRule;
@@ -629,9 +629,9 @@ begin
   Result := Add('encoding:' + QuoteParam(Name));
 end;
 
-function TFileRule.Dimensions(const D: TDimensionsRule): TFileRule;
+function TFileRule.Dimensions(const Rule: TDimensionsRule): TFileRule;
 begin
-  Result := Add(D.FText);
+  Result := Add(Rule.FText);
 end;
 
 function TFileRule.Text: string;
@@ -643,19 +643,19 @@ begin
   else if FMax <> '' then Result := Result + '|max:' + FMax;
 end;
 
-class operator TFileRule.:= (const R: TFileRule): string;
+class operator TFileRule.:= (const FileRule: TFileRule): string;
 begin
-  Result := R.Text;
+  Result := FileRule.Text;
 end;
 
-class operator TFileRule.+ (const A: string; const R: TFileRule): string;
+class operator TFileRule.+ (const Value: string; const FileRule: TFileRule): string;
 begin
-  Result := A + R.Text;
+  Result := Value + FileRule.Text;
 end;
 
-class operator TFileRule.+ (const R: TFileRule; const A: string): string;
+class operator TFileRule.+ (const FileRule: TFileRule; const Value: string): string;
 begin
-  Result := R.Text + A;
+  Result := FileRule.Text + Value;
 end;
 
 { TEmailRule }
@@ -685,19 +685,19 @@ begin
   Result := Add('filter');
 end;
 
-class operator TEmailRule.:= (const R: TEmailRule): string;
+class operator TEmailRule.:= (const EmailRule: TEmailRule): string;
 begin
-  Result := 'email' + R.FModes;
+  Result := 'email' + EmailRule.FModes;
 end;
 
-class operator TEmailRule.+ (const A: string; const R: TEmailRule): string;
+class operator TEmailRule.+ (const Text: string; const EmailRule: TEmailRule): string;
 begin
-  Result := A + 'email' + R.FModes;
+  Result := Text + 'email' + EmailRule.FModes;
 end;
 
-class operator TEmailRule.+ (const R: TEmailRule; const A: string): string;
+class operator TEmailRule.+ (const EmailRule: TEmailRule; const Text: string): string;
 begin
-  Result := 'email' + R.FModes + A;
+  Result := 'email' + EmailRule.FModes + Text;
 end;
 
 { Rule }
@@ -909,9 +909,9 @@ begin
   Result.FMin := Size;
 end;
 
-class procedure Password.SetDefaults(const R: TPasswordRule);
+class procedure Password.SetDefaults(const PasswordRule: TPasswordRule);
 begin
-  DefaultPassword := R.Text;
+  DefaultPassword := PasswordRule.Text;
 end;
 
 class function Password.Defaults: string;

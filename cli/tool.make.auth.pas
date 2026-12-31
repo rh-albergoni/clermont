@@ -43,27 +43,27 @@ function TMakePolicy.ExtraSignature: string; begin Result := '{--m|model= : Mode
 
 procedure TMakePolicy.Prepare;
 var
-  M: string;
+  Text: string;
 begin
-  M := StudlyCase(Option('model'));
-  if M = '' then
+  Text := StudlyCase(Option('model'));
+  if Text = '' then
   begin
     { OrderPolicy -> Order }
-    M := UnitName;
-    if (Length(M) > 6) and (Copy(M, Length(M) - 5, 6) = 'Policy') then SetLength(M, Length(M) - 6);
+    Text := UnitName;
+    if (Length(Text) > 6) and (Copy(Text, Length(Text) - 5, 6) = 'Policy') then SetLength(Text, Length(Text) - 6);
   end;
-  if not ValidName(M) or (M = UnitName) then Fail('Provide the model: --model=Order');
-  if FindUnit(M) = '' then Warn('The unit ' + M + ' does not exist in app/Models yet; create it before you compile.');
+  if not ValidName(Text) or (Text = UnitName) then Fail('Provide the model: --model=Order');
+  if FindUnit(Text) = '' then Warn('The unit ' + Text + ' does not exist in app/Models yet; create it before you compile.');
   if FindUnit('User') = '' then Warn('The User model is missing: run clermont install:api.');
   { policy for User itself: the unit cannot appear twice in uses }
-  if M = 'User' then
+  if Text = 'User' then
   begin
     Replace('model', 'Clermont.Orm');
     Replace('modelClass', 'TUser');
     Exit;
   end;
-  Replace('model', M);
-  Replace('modelClass', 'T' + M);
+  Replace('model', Text);
+  Replace('modelClass', 'T' + Text);
 end;
 
 { ---------- install:api ---------- }
@@ -91,11 +91,11 @@ end;
 
 procedure TInstallApi.Migration(const Name: string);
 var
-  R: TSearchRec;
+  Entry: TSearchRec;
   Found: Boolean;
 begin
-  Found := FindFirst(BasePath('database/migrations/m*_create_' + Name + '_table.pas'), faAnyFile, R) = 0;
-  FindClose(R);
+  Found := FindFirst(BasePath('database/migrations/m*_create_' + Name + '_table.pas'), faAnyFile, Entry) = 0;
+  FindClose(Entry);
   if Found then Comment('Migration for ' + Name + ' already exists; kept.')
   else Info('Created: ' + ExtractRelativePath(BasePath, MakeStockMigration(Name)));
 end;
@@ -104,19 +104,19 @@ end;
 procedure TInstallApi.LinkRoutes;
 var
   FileName, Text, Head: string;
-  Impl, U, Semi, Proc, Start: Integer;
+  Impl, Position, Semi, Proc, Start: Integer;
 begin
   FileName := BasePath('routes/api.pas');
   Text := '';
   if FileExists(FileName) then Text := ReadFile(FileName);
   if Pos('RegisterAuthRoutes', Text) > 0 then Exit;
   Impl := Pos(#10'implementation'#10, Text);
-  U := 0;
+  Position := 0;
   Semi := 0;
   Proc := 0;
   Start := 0;
-  if Impl > 0 then U := Pos(#10'uses'#10, Text, Impl);
-  if U > 0 then Semi := Pos(';', Text, U);
+  if Impl > 0 then Position := Pos(#10'uses'#10, Text, Impl);
+  if Position > 0 then Semi := Pos(';', Text, Position);
   if Semi > 0 then Proc := Pos(#10'procedure ApiRoutes;'#10, Text, Semi);
   if Proc > 0 then Start := Pos(#10'begin'#10, Text, Proc);
   if Start = 0 then
@@ -131,11 +131,11 @@ end;
 
 procedure TInstallApi.AddEnv(const Name, Value: string);
 var
-  F: string;
+  Item: string;
 begin
-  for F in TStringArray.Create('.env', '.env.example') do
-    if FileExists(BasePath(F)) and (Pos(#10 + Name + '=', #10 + ReadFile(BasePath(F))) = 0) then
-      if F = '.env' then SetEnvValue(BasePath(F), Name, Value) else SetEnvValue(BasePath(F), Name, '');
+  for Item in TStringArray.Create('.env', '.env.example') do
+    if FileExists(BasePath(Item)) and (Pos(#10 + Name + '=', #10 + ReadFile(BasePath(Item))) = 0) then
+      if Item = '.env' then SetEnvValue(BasePath(Item), Name, Value) else SetEnvValue(BasePath(Item), Name, '');
 end;
 
 function TInstallApi.Handle: Integer;

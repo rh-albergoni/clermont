@@ -111,37 +111,37 @@ type
     FLock: TRTLCriticalSection;
     FSeen: array of record Cls: TEventClass; Data: string; end;
     FSeenCount: Integer;
-    procedure Add(const E: TListenerEntry);
-    function IsFaking(C: TClass): Boolean;
-    procedure Note(E: TEvent);
-    procedure Run(E: TEvent);
-    procedure Enqueue(const L: TListenerEntry; E: TEvent);
-    function Matching(C: TEventClass): Integer;
+    procedure Add(const ListenerEntry: TListenerEntry);
+    function IsFaking(ClassRef: TClass): Boolean;
+    procedure Note(Event: TEvent);
+    procedure Run(Event: TEvent);
+    procedure Enqueue(const ListenerEntry: TListenerEntry; Event: TEvent);
+    function Matching(Event: TEventClass): Integer;
   public
     constructor Create;
     destructor Destroy; override;
 
     { ---- registration, at boot. A listener for a class also hears its descendants ---- }
-    procedure Listen(L: TListenerClass); overload;
-    procedure Listen(E: TEventClass; L: TListenerClass); overload;
-    procedure Listen(E: TEventClass; Proc: TEventProc); overload;
+    procedure Listen(Listener: TListenerClass); overload;
+    procedure Listen(Event: TEventClass; Listener: TListenerClass); overload;
+    procedure Listen(Event: TEventClass; Proc: TEventProc); overload;
     { 'TOrder*' }
     procedure Listen(const Pattern: string; Proc: TEventProc); overload;
     { Event.Listen<TOrderCreated, TSendEmail> }
     generic procedure Listen<TE, TL>; overload;
     { method of a TSubscriber }
     generic procedure Listen<TE>(Method: specialize TEventMethod<TE>); overload;
-    procedure ListenMethod(E: TEventClass; const M: TMethod);
-    procedure Subscribe(S: TSubscriberClass);
+    procedure ListenMethod(Event: TEventClass; const Method: TMethod);
+    procedure Subscribe(Subscriber: TSubscriberClass);
     { removes all listeners of the event }
-    procedure Forget(E: TEventClass);
-    function HasListeners(E: TEventClass): Boolean;
+    procedure Forget(Event: TEventClass);
+    function HasListeners(Event: TEventClass): Boolean;
     { current registrations, and restoring them: used by Clermont.Testing between tests }
     function Snapshot: TListenerEntries;
     procedure RestoreListeners(const List: TListenerEntries);
 
     { ---- dispatch ---- }
-    procedure Dispatch(E: TEvent); reintroduce;
+    procedure Dispatch(Event: TEvent); reintroduce;
     { Everything dispatched inside Proc waits for Proc to finish; an exception discards it }
     procedure Defer(Proc: TQueueMethod);
 
@@ -149,13 +149,13 @@ type
     procedure Fake; overload;
     procedure Fake(const List: array of TEventClass); overload;
     procedure Restore;
-    procedure AssertDispatched(C: TEventClass; Times: Integer = -1); overload;
+    procedure AssertDispatched(Event: TEventClass; Times: Integer = -1); overload;
     { AssertDispatched(TOrderCreated, ['Number', 5]) }
-    procedure AssertDispatched(C: TEventClass; const Values: array of TJsonValue); overload;
-    procedure AssertDispatchedTimes(C: TEventClass; Times: Integer);
-    procedure AssertNotDispatched(C: TEventClass);
+    procedure AssertDispatched(Event: TEventClass; const Values: array of TJsonValue); overload;
+    procedure AssertDispatchedTimes(Event: TEventClass; Times: Integer);
+    procedure AssertNotDispatched(Event: TEventClass);
     procedure AssertNothingDispatched;
-    procedure AssertListening(E: TEventClass; L: TListenerClass);
+    procedure AssertListening(Event: TEventClass; Listener: TListenerClass);
 
     { "event", "listener" rows for event:list }
     function Describe: TStringArray;
@@ -306,15 +306,15 @@ end;
 { The event scope ended before the commit: keeps the data, and an identical event is rebuilt when the listeners are called }
 procedure TEvent.BeforeDestruction;
 var
-  H: THeldEvent;
+  HeldEvent: THeldEvent;
 begin
-  H := THeldEvent(FHolder);
-  if H <> nil then
+  HeldEvent := THeldEvent(FHolder);
+  if HeldEvent <> nil then
   begin
     FHolder := nil;
-    H.Target := nil;
+    HeldEvent.Target := nil;
     try
-      H.Data := SerializeObject(Self);
+      HeldEvent.Data := SerializeObject(Self);
     except
       on E: Exception do Report(E);
     end;
@@ -397,59 +397,59 @@ begin
 end;
 
 { the same pair registered twice (initialization and provider) counts once }
-procedure TEventDispatcher.Add(const E: TListenerEntry);
+procedure TEventDispatcher.Add(const ListenerEntry: TListenerEntry);
 var
   I: Integer;
-  X: ^TListenerEntry;
+  Entries: ^TListenerEntry;
 begin
   for I := 0 to High(FEntries) do
   begin
-    X := @FEntries[I];
-    if (X^.Event = E.Event) and (X^.Pattern = E.Pattern) and (X^.Listener = E.Listener) and (X^.Proc = E.Proc) and
-      (X^.Subscriber = E.Subscriber) and (X^.Method = E.Method) then Exit;
+    Entries := @FEntries[I];
+    if (Entries^.Event = ListenerEntry.Event) and (Entries^.Pattern = ListenerEntry.Pattern) and (Entries^.Listener = ListenerEntry.Listener) and (Entries^.Proc = ListenerEntry.Proc) and
+      (Entries^.Subscriber = ListenerEntry.Subscriber) and (Entries^.Method = ListenerEntry.Method) then Exit;
   end;
   SetLength(FEntries, Length(FEntries) + 1);
-  FEntries[High(FEntries)] := E;
+  FEntries[High(FEntries)] := ListenerEntry;
 end;
 
-procedure TEventDispatcher.Listen(L: TListenerClass);
+procedure TEventDispatcher.Listen(Listener: TListenerClass);
 begin
-  Listen(L.EventClass, L);
+  Listen(Listener.EventClass, Listener);
 end;
 
-procedure TEventDispatcher.Listen(E: TEventClass; L: TListenerClass);
+procedure TEventDispatcher.Listen(Event: TEventClass; Listener: TListenerClass);
 var
-  X: TListenerEntry;
+  ListenerEntry: TListenerEntry;
 begin
-  if not E.InheritsFrom(L.EventClass) then
-    raise EEvent.CreateFmt('%s expects %s, not %s', [L.ClassName, L.EventClass.ClassName, E.ClassName]);
-  X := Default(TListenerEntry);
-  X.Event := E;
-  X.Listener := L;
-  X.AfterCommit := L.GetInterfaceEntry(ShouldQueueAfterCommit) <> nil;
-  X.Queued := X.AfterCommit or (L.GetInterfaceEntry(ShouldQueue) <> nil);
-  if X.Queued then RegisterTypes([E, L]);
-  Add(X);
+  if not Event.InheritsFrom(Listener.EventClass) then
+    raise EEvent.CreateFmt('%s expects %s, not %s', [Listener.ClassName, Listener.EventClass.ClassName, Event.ClassName]);
+  ListenerEntry := Default(TListenerEntry);
+  ListenerEntry.Event := Event;
+  ListenerEntry.Listener := Listener;
+  ListenerEntry.AfterCommit := Listener.GetInterfaceEntry(ShouldQueueAfterCommit) <> nil;
+  ListenerEntry.Queued := ListenerEntry.AfterCommit or (Listener.GetInterfaceEntry(ShouldQueue) <> nil);
+  if ListenerEntry.Queued then RegisterTypes([Event, Listener]);
+  Add(ListenerEntry);
 end;
 
-procedure TEventDispatcher.Listen(E: TEventClass; Proc: TEventProc);
+procedure TEventDispatcher.Listen(Event: TEventClass; Proc: TEventProc);
 var
-  X: TListenerEntry;
+  ListenerEntry: TListenerEntry;
 begin
-  X := Default(TListenerEntry);
-  X.Event := E;
-  X.Proc := Proc;
-  Add(X);
+  ListenerEntry := Default(TListenerEntry);
+  ListenerEntry.Event := Event;
+  ListenerEntry.Proc := Proc;
+  Add(ListenerEntry);
 end;
 
 procedure TEventDispatcher.Listen(const Pattern: string; Proc: TEventProc);
 var
-  X: TListenerEntry;
+  ListenerEntry: TListenerEntry;
 begin
-  X := Default(TListenerEntry);
-  X.Pattern := Pattern;
-  X.Proc := Proc;
-  Add(X);
+  ListenerEntry := Default(TListenerEntry);
+  ListenerEntry.Pattern := Pattern;
+  ListenerEntry.Proc := Proc;
+  Add(ListenerEntry);
 end;
 
 generic procedure TEventDispatcher.Listen<TE, TL>;
@@ -462,64 +462,64 @@ begin
   ListenMethod(TEventClass(TE), TMethod(Method));
 end;
 
-procedure TEventDispatcher.ListenMethod(E: TEventClass; const M: TMethod);
+procedure TEventDispatcher.ListenMethod(Event: TEventClass; const Method: TMethod);
 var
-  X: TListenerEntry;
+  ListenerEntry: TListenerEntry;
 begin
-  if (M.Data = nil) or not (TObject(M.Data) is TInjectable) then
+  if (Method.Data = nil) or not (TObject(Method.Data) is TInjectable) then
     raise EEvent.Create('A listener method must belong to a TSubscriber');
-  X := Default(TListenerEntry);
-  X.Event := E;
+  ListenerEntry := Default(TListenerEntry);
+  ListenerEntry.Event := Event;
   { stores the class, not the object: each event uses a new one }
-  X.Subscriber := TInjectableClass(TObject(M.Data).ClassType);
-  X.Method := M.Code;
-  Add(X);
+  ListenerEntry.Subscriber := TInjectableClass(TObject(Method.Data).ClassType);
+  ListenerEntry.Method := Method.Code;
+  Add(ListenerEntry);
 end;
 
-procedure TEventDispatcher.Subscribe(S: TSubscriberClass);
+procedure TEventDispatcher.Subscribe(Subscriber: TSubscriberClass);
 var
-  O: TSubscriber;
+  NewSubscriber: TSubscriber;
   Previous: TScope;
 begin
   Previous := SwitchScope(nil);
   try
-    O := TSubscriber(S.Create);
+    NewSubscriber := TSubscriber(Subscriber.Create);
     try
-      O.Subscribe(Self);
+      NewSubscriber.Subscribe(Self);
     finally
-      O.Free;
+      NewSubscriber.Free;
     end;
   finally
     SwitchScope(Previous);
   end;
 end;
 
-procedure TEventDispatcher.Forget(E: TEventClass);
+procedure TEventDispatcher.Forget(Event: TEventClass);
 var
-  I, N: Integer;
+  I, Count: Integer;
 begin
-  N := 0;
+  Count := 0;
   for I := 0 to High(FEntries) do
-    if FEntries[I].Event <> E then
+    if FEntries[I].Event <> Event then
     begin
-      FEntries[N] := FEntries[I];
-      Inc(N);
+      FEntries[Count] := FEntries[I];
+      Inc(Count);
     end;
-  SetLength(FEntries, N);
+  SetLength(FEntries, Count);
 end;
 
-function Matches(const L: TListenerEntry; C: TClass): Boolean;
+function Matches(const ListenerEntry: TListenerEntry; ClassRef: TClass): Boolean;
 begin
-  if L.Event <> nil then Result := C.InheritsFrom(L.Event)
-  else Result := Str.Matches(L.Pattern, C.ClassName);
+  if ListenerEntry.Event <> nil then Result := ClassRef.InheritsFrom(ListenerEntry.Event)
+  else Result := Str.Matches(ListenerEntry.Pattern, ClassRef.ClassName);
 end;
 
-function TEventDispatcher.HasListeners(E: TEventClass): Boolean;
+function TEventDispatcher.HasListeners(Event: TEventClass): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(FEntries) do
-    if Matches(FEntries[I], E) then Exit(True);
+    if Matches(FEntries[I], Event) then Exit(True);
   Result := False;
 end;
 
@@ -536,18 +536,18 @@ end;
 function TEventDispatcher.Describe: TStringArray;
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
   Result := nil;
   SetLength(Result, Length(FEntries) * 2);
   for I := 0 to High(FEntries) do
   begin
     if FEntries[I].Event <> nil then Result[I * 2] := FEntries[I].Event.ClassName else Result[I * 2] := FEntries[I].Pattern;
-    if FEntries[I].Listener <> nil then S := FEntries[I].Listener.ClassName
-    else if FEntries[I].Subscriber <> nil then S := FEntries[I].Subscriber.ClassName + ' (subscriber)'
-    else S := '(func)';
-    if FEntries[I].Queued then S := S + ' (queue)';
-    Result[I * 2 + 1] := S;
+    if FEntries[I].Listener <> nil then Text := FEntries[I].Listener.ClassName
+    else if FEntries[I].Subscriber <> nil then Text := FEntries[I].Subscriber.ClassName + ' (subscriber)'
+    else Text := '(func)';
+    if FEntries[I].Queued then Text := Text + ' (queue)';
+    Result[I * 2 + 1] := Text;
   end;
 end;
 
@@ -561,25 +561,25 @@ end;
 
 procedure THeldEvent.Run;
 var
-  E: TEvent;
+  Event: TEvent;
 begin
-  E := Target;
+  Event := Target;
   Target := nil;
-  if E <> nil then
+  if Event <> nil then
   begin
-    E.FHolder := nil;
-    Main.Run(E);
+    Event.FHolder := nil;
+    Main.Run(Event);
     Exit;
   end;
   if Data = '' then Exit;
-  E := TEvent(Cls.Create);
-  RestoreObject(E, Data);
+  Event := TEvent(Cls.Create);
+  RestoreObject(Event, Data);
   Data := '';
-  Main.Run(E);
+  Main.Run(Event);
 end;
 
 { in the outermost scope of the thread: outlives the transaction }
-function Hold(E: TEvent): THeldEvent;
+function Hold(Event: TEvent): THeldEvent;
 var
   Root, Previous: TScope;
 begin
@@ -591,125 +591,125 @@ begin
   finally
     SwitchScope(Previous);
   end;
-  Result.Cls := TEventClass(E.ClassType);
-  if E.FHolder <> nil then
+  Result.Cls := TEventClass(Event.ClassType);
+  if Event.FHolder <> nil then
   begin
     { the same object dispatched again before the commit: keeps a copy }
-    Result.Data := SerializeObject(E);
+    Result.Data := SerializeObject(Event);
     Exit;
   end;
-  Result.Target := E;
-  E.FHolder := Result;
+  Result.Target := Event;
+  Event.FHolder := Result;
 end;
 
 { event already stored: now, or after the commit if it asks for that }
-procedure Release(H: THeldEvent);
+procedure Release(HeldEvent: THeldEvent);
 begin
-  if (AfterCommitHook <> nil) and (H.Cls.GetInterfaceEntry(ShouldDispatchAfterCommit) <> nil) then AfterCommitHook(@H.Run)
-  else H.Run;
+  if (AfterCommitHook <> nil) and (HeldEvent.Cls.GetInterfaceEntry(ShouldDispatchAfterCommit) <> nil) then AfterCommitHook(@HeldEvent.Run)
+  else HeldEvent.Run;
 end;
 
-procedure TEventDispatcher.Dispatch(E: TEvent);
+procedure TEventDispatcher.Dispatch(Event: TEvent);
 var
-  D: PDeferred;
+  Deferred: PDeferred;
 begin
   Scope;
-  if IsFaking(E.ClassType) then
+  if IsFaking(Event.ClassType) then
   begin
-    Note(E);
+    Note(Event);
     Exit;
   end;
-  D := Deferring;
-  if D <> nil then
+  Deferred := Deferring;
+  if Deferred <> nil then
   begin
-    SetLength(D^.Items, Length(D^.Items) + 1);
-    D^.Items[High(D^.Items)] := Hold(E);
+    SetLength(Deferred^.Items, Length(Deferred^.Items) + 1);
+    Deferred^.Items[High(Deferred^.Items)] := Hold(Event);
     Exit;
   end;
-  if (AfterCommitHook <> nil) and (E.GetInterfaceEntry(ShouldDispatchAfterCommit) <> nil) then Release(Hold(E))
-  else Run(E);
+  if (AfterCommitHook <> nil) and (Event.GetInterfaceEntry(ShouldDispatchAfterCommit) <> nil) then Release(Hold(Event))
+  else Run(Event);
 end;
 
 procedure TEventDispatcher.Defer(Proc: TQueueMethod);
 var
-  D: TDeferred;
+  Deferred: TDeferred;
   I: Integer;
 begin
-  D.Items := nil;
-  D.Outer := Deferring;
-  Deferring := @D;
+  Deferred.Items := nil;
+  Deferred.Outer := Deferring;
+  Deferring := @Deferred;
   try
     Proc();
   finally
-    Deferring := D.Outer;
+    Deferring := Deferred.Outer;
   end;
-  for I := 0 to High(D.Items) do
-    if D.Outer <> nil then
+  for I := 0 to High(Deferred.Items) do
+    if Deferred.Outer <> nil then
     begin
-      SetLength(D.Outer^.Items, Length(D.Outer^.Items) + 1);
-      D.Outer^.Items[High(D.Outer^.Items)] := D.Items[I];
+      SetLength(Deferred.Outer^.Items, Length(Deferred.Outer^.Items) + 1);
+      Deferred.Outer^.Items[High(Deferred.Outer^.Items)] := Deferred.Items[I];
     end
-    else Release(D.Items[I]);
+    else Release(Deferred.Items[I]);
 end;
 
-procedure TEventDispatcher.Run(E: TEvent);
+procedure TEventDispatcher.Run(Event: TEvent);
 var
   I: Integer;
-  L: ^TListenerEntry;
-  M: TMethod;
+  Entries: ^TListenerEntry;
+  Method: TMethod;
 begin
-  E.FStopped := False;
+  Event.FStopped := False;
   for I := 0 to High(FEntries) do
   begin
-    L := @FEntries[I];
-    if not Matches(L^, E.ClassType) then Continue;
-    if L^.Queued then Enqueue(L^, E)
-    else if L^.Listener <> nil then TListenerBase(Container.MakeClass(L^.Listener)).DoHandle(E)
-    else if L^.Proc <> nil then L^.Proc(E)
+    Entries := @FEntries[I];
+    if not Matches(Entries^, Event.ClassType) then Continue;
+    if Entries^.Queued then Enqueue(Entries^, Event)
+    else if Entries^.Listener <> nil then TListenerBase(Container.MakeClass(Entries^.Listener)).DoHandle(Event)
+    else if Entries^.Proc <> nil then Entries^.Proc(Event)
     else
     begin
-      M.Code := L^.Method;
-      M.Data := Container.MakeClass(L^.Subscriber);
-      TPlainMethod(M)(E);
+      Method.Code := Entries^.Method;
+      Method.Data := Container.MakeClass(Entries^.Subscriber);
+      TPlainMethod(Method)(Event);
     end;
-    if E.FStopped then Exit;
+    if Event.FStopped then Exit;
   end;
 end;
 
-procedure TEventDispatcher.Enqueue(const L: TListenerEntry; E: TEvent);
+procedure TEventDispatcher.Enqueue(const ListenerEntry: TListenerEntry; Event: TEvent);
 var
-  X: TListenerBase;
-  J: TCallQueuedListener;
+  Listener: TListenerBase;
+  QueuedListener: TCallQueuedListener;
 begin
-  X := TListenerBase(Container.MakeClass(L.Listener));
-  if not X.DoShouldQueue(E) then Exit;
-  if LookupType(E.ClassName) <> E.ClassType then
-    raise EEvent.CreateFmt('%s goes to the queue with %s: register it with RegisterEvent([%0:s])', [E.ClassName, L.Listener.ClassName]);
-  J := TCallQueuedListener.Create;
-  J.CopyOptions(X);
-  J.CopyMarks(L.Listener);
-  if L.AfterCommit then J.CommitMode := cmAfter;
-  J.DelaySeconds := X.DoDelay(E);
-  J.FListenerName := L.Listener.ClassName;
-  J.FEventName := E.ClassName;
-  J.FData := SerializeObject(E);
-  J.FUnique := X.DoUniqueId(E);
-  J.Dispatch;
+  Listener := TListenerBase(Container.MakeClass(ListenerEntry.Listener));
+  if not Listener.DoShouldQueue(Event) then Exit;
+  if LookupType(Event.ClassName) <> Event.ClassType then
+    raise EEvent.CreateFmt('%s goes to the queue with %s: register it with RegisterEvent([%0:s])', [Event.ClassName, ListenerEntry.Listener.ClassName]);
+  QueuedListener := TCallQueuedListener.Create;
+  QueuedListener.CopyOptions(Listener);
+  QueuedListener.CopyMarks(ListenerEntry.Listener);
+  if ListenerEntry.AfterCommit then QueuedListener.CommitMode := cmAfter;
+  QueuedListener.DelaySeconds := Listener.DoDelay(Event);
+  QueuedListener.FListenerName := ListenerEntry.Listener.ClassName;
+  QueuedListener.FEventName := Event.ClassName;
+  QueuedListener.FData := SerializeObject(Event);
+  QueuedListener.FUnique := Listener.DoUniqueId(Event);
+  QueuedListener.Dispatch;
 end;
 
 { ---------- on the queue ---------- }
 
 procedure TCallQueuedListener.Load;
 var
-  C: TClass;
+  ClassRef: TClass;
 begin
   if FListener <> nil then Exit;
-  C := FindType(FListenerName);
-  if not C.InheritsFrom(TListenerBase) then raise EEvent.Create(FListenerName + ' is not a listener');
-  FListener := TListenerBase(Container.MakeClass(C));
-  C := FindType(FEventName);
-  if not C.InheritsFrom(TEvent) then raise EEvent.Create(FEventName + ' is not an event');
-  FEvent := TEvent(TEventClass(C).Create);
+  ClassRef := FindType(FListenerName);
+  if not ClassRef.InheritsFrom(TListenerBase) then raise EEvent.Create(FListenerName + ' is not a listener');
+  FListener := TListenerBase(Container.MakeClass(ClassRef));
+  ClassRef := FindType(FEventName);
+  if not ClassRef.InheritsFrom(TEvent) then raise EEvent.Create(FEventName + ' is not an event');
+  FEvent := TEvent(TEventClass(ClassRef).Create);
   RestoreObject(FEvent, FData);
   { Release, Fail, Attempts and Interrupted of the listener refer to this job }
   FListener.AttachTo(QueuedJob);
@@ -773,72 +773,72 @@ begin
   FSeenCount := 0;
 end;
 
-function TEventDispatcher.IsFaking(C: TClass): Boolean;
+function TEventDispatcher.IsFaking(ClassRef: TClass): Boolean;
 var
   I: Integer;
 begin
   Result := FFaking;
   if not Result or (FFakeOnly = nil) then Exit;
   for I := 0 to High(FFakeOnly) do
-    if C = TClass(FFakeOnly[I]) then Exit;
+    if ClassRef = TClass(FFakeOnly[I]) then Exit;
   Result := False;
 end;
 
-procedure TEventDispatcher.Note(E: TEvent);
+procedure TEventDispatcher.Note(Event: TEvent);
 var
-  S: string;
+  Data: string;
 begin
   { an event that only exists in memory does not need to be serializable }
   try
-    S := SerializeObject(E);
+    Data := SerializeObject(Event);
   except
-    on ESerializer do S := '{}';
+    on ESerializer do Data := '{}';
   end;
   EnterCriticalSection(FLock);
   if FSeenCount = Length(FSeen) then SetLength(FSeen, FSeenCount * 2 + 8);
-  FSeen[FSeenCount].Cls := TEventClass(E.ClassType);
-  FSeen[FSeenCount].Data := S;
+  FSeen[FSeenCount].Cls := TEventClass(Event.ClassType);
+  FSeen[FSeenCount].Data := Data;
   Inc(FSeenCount);
   LeaveCriticalSection(FLock);
 end;
 
-function TEventDispatcher.Matching(C: TEventClass): Integer;
+function TEventDispatcher.Matching(Event: TEventClass): Integer;
 var
   I: Integer;
 begin
   Expect(FFaking, 'Call Event.Fake first');
   Result := 0;
   for I := 0 to FSeenCount - 1 do
-    if FSeen[I].Cls = C then Inc(Result);
+    if FSeen[I].Cls = Event then Inc(Result);
 end;
 
-procedure TEventDispatcher.AssertDispatched(C: TEventClass; Times: Integer);
+procedure TEventDispatcher.AssertDispatched(Event: TEventClass; Times: Integer);
 begin
-  if Times >= 0 then AssertDispatchedTimes(C, Times)
-  else Expect(Matching(C) > 0, C.ClassName + ' was not dispatched');
+  if Times >= 0 then AssertDispatchedTimes(Event, Times)
+  else Expect(Matching(Event) > 0, Event.ClassName + ' was not dispatched');
 end;
 
-procedure TEventDispatcher.AssertDispatched(C: TEventClass; const Values: array of TJsonValue);
+procedure TEventDispatcher.AssertDispatched(Event: TEventClass; const Values: array of TJsonValue);
 var
   I: Integer;
 begin
-  AssertDispatched(C);
+  AssertDispatched(Event);
   for I := 0 to FSeenCount - 1 do
-    if (FSeen[I].Cls = C) and DataMatches(FSeen[I].Data, Values) then Exit;
-  Expect(False, C.ClassName + ' was dispatched, but not with these values');
+    if (FSeen[I].Cls = Event) and DataMatches(FSeen[I].Data, Values) then Exit;
+  Expect(False, Event.ClassName + ' was dispatched, but not with these values');
 end;
 
-procedure TEventDispatcher.AssertDispatchedTimes(C: TEventClass; Times: Integer);
+procedure TEventDispatcher.AssertDispatchedTimes(Event: TEventClass; Times: Integer);
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Matching(C);
-  Expect(N = Times, Format('%s was dispatched %d time(s), not %d', [C.ClassName, N, Times]));
+  Count := Matching(Event);
+  Expect(Count = Times, Format('%s was dispatched %d time(s), not %d', [Event.ClassName, Count, Times]));
 end;
 
-procedure TEventDispatcher.AssertNotDispatched(C: TEventClass);
+procedure TEventDispatcher.AssertNotDispatched(Event: TEventClass);
 begin
-  AssertDispatchedTimes(C, 0);
+  AssertDispatchedTimes(Event, 0);
 end;
 
 procedure TEventDispatcher.AssertNothingDispatched;
@@ -847,13 +847,13 @@ begin
   Expect(FSeenCount = 0, Format('%d event(s) dispatched', [FSeenCount]));
 end;
 
-procedure TEventDispatcher.AssertListening(E: TEventClass; L: TListenerClass);
+procedure TEventDispatcher.AssertListening(Event: TEventClass; Listener: TListenerClass);
 var
   I: Integer;
 begin
   for I := 0 to High(FEntries) do
-    if (FEntries[I].Listener = L) and (FEntries[I].Event = E) then Exit;
-  Expect(False, L.ClassName + ' does not listen to ' + E.ClassName);
+    if (FEntries[I].Listener = Listener) and (FEntries[I].Event = Event) then Exit;
+  Expect(False, Listener.ClassName + ' does not listen to ' + Event.ClassName);
 end;
 
 { ---------- queue events ---------- }
@@ -864,24 +864,24 @@ const
 
 procedure OnQueue(Kind: TQueueEvent; Job: TQueuedJob; E: Exception);
 var
-  X: TJobEvent;
+  JobEvent: TJobEvent;
 begin
   if not Main.HasListeners(JobEvents[Kind]) then Exit;
-  X := TJobEvent(JobEvents[Kind].Create);
-  X.Job := Job;
-  X.Error := E;
-  Main.Dispatch(X);
+  JobEvent := TJobEvent(JobEvents[Kind].Create);
+  JobEvent.Job := Job;
+  JobEvent.Error := E;
+  Main.Dispatch(JobEvent);
 end;
 
 procedure OnQueueBusy(const ConnectionName, QueueName: string; Size: Int64);
 var
-  X: TQueueBusy;
+  Busy: TQueueBusy;
 begin
-  X := TQueueBusy.Create;
-  X.FConnection := ConnectionName;
-  X.FQueue := QueueName;
-  X.FSize := Size;
-  Main.Dispatch(X);
+  Busy := TQueueBusy.Create;
+  Busy.FConnection := ConnectionName;
+  Busy.FQueue := QueueName;
+  Busy.FSize := Size;
+  Main.Dispatch(Busy);
 end;
 
 function TEventListCommand.Signature: string;
@@ -896,17 +896,17 @@ end;
 
 function TEventListCommand.Handle: Integer;
 var
-  L, Cells: TStringArray;
+  Items, Cells: TStringArray;
   I: Integer;
 begin
-  L := Main.Describe;
+  Items := Main.Describe;
   Cells := nil;
-  for I := 0 to High(L) div 2 do
-    if (Option('event') = '') or (Pos(LowerCase(Option('event')), LowerCase(L[I * 2])) > 0) then
+  for I := 0 to High(Items) div 2 do
+    if (Option('event') = '') or (Pos(LowerCase(Option('event')), LowerCase(Items[I * 2])) > 0) then
     begin
       SetLength(Cells, Length(Cells) + 2);
-      Cells[High(Cells) - 1] := L[I * 2];
-      Cells[High(Cells)] := L[I * 2 + 1];
+      Cells[High(Cells) - 1] := Items[I * 2];
+      Cells[High(Cells)] := Items[I * 2 + 1];
     end;
   if Cells = nil then Info('No events registered') else Table(['Event', 'Listener'], Cells);
   Result := 0;

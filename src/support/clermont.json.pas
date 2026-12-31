@@ -28,23 +28,23 @@ type
     FObj: TObject;
     procedure Start(AKind: TValueKind);
   public
-    class operator := (V: Int64): TJsonValue;
-    class operator := (const V: string): TJsonValue;
-    class operator := (V: Double): TJsonValue;
-    class operator := (V: TDateTime): TJsonValue;
-    class operator := (V: Currency): TJsonValue;
-    class operator := (V: Boolean): TJsonValue;
-    class operator := (V: TObject): TJsonValue;
-    class operator := (V: TDate): TJsonValue;
-    class operator := (V: QWord): TJsonValue;
-    class operator := (const V: TNullInt): TJsonValue;
-    class operator := (const V: TNullInt32): TJsonValue;
-    class operator := (const V: TNullFloat): TJsonValue;
-    class operator := (const V: TNullMoney): TJsonValue;
-    class operator := (const V: TNullText): TJsonValue;
-    class operator := (const V: TNullBool): TJsonValue;
-    class operator := (const V: TNullDateTime): TJsonValue;
-    class operator := (const V: TNullDate): TJsonValue;
+    class operator := (Value: Int64): TJsonValue;
+    class operator := (const Value: string): TJsonValue;
+    class operator := (Float: Double): TJsonValue;
+    class operator := (Float: TDateTime): TJsonValue;
+    class operator := (Amount: Currency): TJsonValue;
+    class operator := (Flag: Boolean): TJsonValue;
+    class operator := (Instance: TObject): TJsonValue;
+    class operator := (Day: TDate): TJsonValue;
+    class operator := (Value: QWord): TJsonValue;
+    class operator := (const NullInt: TNullInt): TJsonValue;
+    class operator := (const NullInt: TNullInt32): TJsonValue;
+    class operator := (const NullFloat: TNullFloat): TJsonValue;
+    class operator := (const NullMoney: TNullMoney): TJsonValue;
+    class operator := (const NullText: TNullText): TJsonValue;
+    class operator := (const NullBool: TNullBool): TJsonValue;
+    class operator := (const DateTime: TNullDateTime): TJsonValue;
+    class operator := (const NullDate: TNullDate): TJsonValue;
     { anything that is not text becomes text: 5 -> '5', True -> 'true' }
     function AsText: string;
     function IsText: Boolean;
@@ -71,8 +71,8 @@ type
     FCount: Integer;
     FNumber: Double;
     FNumberState: (nsUnknown, nsOk, nsBad);
-    function GetItem(I: Integer): TJson;
-    function ReadFloat(out V: Double): Boolean;
+    function GetItem(Index: Integer): TJson;
+    function ReadFloat(out Number: Double): Boolean;
     procedure Expand;
     function Outlives(Item: TJson): Boolean;
     function CloneHere(Item: TJson): TJson;
@@ -80,7 +80,7 @@ type
     function GetCount: Integer;
     procedure Append(const Name: string; Item: TJson);
     function Locate(const Name: string; out Before: TJson): TJson;
-    procedure Collect(P: PChar; Into: TJson);
+    procedure Collect(ACursor: PChar; Into: TJson);
     function Matches(const Name: string; const Names: array of string): Boolean;
   public
     { nil if it does not exist }
@@ -92,17 +92,17 @@ type
     function AsInt: Int64;
     { empty or only spaces }
     function IsBlank: Boolean;
-    function TryInt(out V: Int64): Boolean;
-    function TryFloat(out V: Double): Boolean;
-    { building JSON: J := TJson.New(jkObject); J.Add('name', TJson.New(jkString, 'x')); }
+    function TryInt(out Value: Int64): Boolean;
+    function TryFloat(out Number: Double): Boolean;
+    { building JSON: Json := TJson.New(jkObject); Json.Add('name', TJson.New(jkString, 'x')); }
     constructor New(AKind: TJsonKind; const Text: string = '');
     procedure Add(const Name: string; Item: TJson);
     { copy of any value; an object goes in by reference }
-    constructor From(const V: TJsonValue);
+    constructor From(const Value: TJsonValue);
     { path with dots: 'items.0.name'; 'items.*.name' returns an array. nil if it does not exist }
     function Get(const Path: string): TJson;
     { writes a key, in the same place if it already exists. In a list, Name is the position; out of range, it goes to the end }
-    procedure Put(const Name: string; const V: TJsonValue);
+    procedure Put(const Name: string; const Value: TJsonValue);
     { like Put, but Item itself goes into the tree, without a copy }
     procedure Attach(const Name: string; Item: TJson);
     procedure Remove(const Name: string);
@@ -110,13 +110,13 @@ type
     { Detaches this node from its next sibling, so it can go into another tree. Save Next first; the source becomes invalid }
     function Detach: TJson;
     { reference to any object (model, list, resource); nil = null }
-    constructor Wrap(O: TObject);
+    constructor Wrap(Instance: TObject);
     { shallow copies with only the given keys, or without them }
     function Only(const Names: array of string): TJson;
     function Excluding(const Names: array of string): TJson;
     function Clone: TJson;
     { replaces the value of this node }
-    procedure SetText(const S: string);
+    procedure SetText(const Content: string);
     procedure SetNull;
     { takes over the type and children of Source, which is left empty }
     procedure Assign(Source: TJson);
@@ -125,9 +125,9 @@ type
     { raw text of the value, without a copy (AsString is for general use) }
     property Text: string read FText;
     property Count: Integer read GetCount;
-    { for Item in J do ...: items of the list, or values of the object (the name is in Item.Key). Nothing if J is nil }
+    { for Item in Json do ...: items of the list, or values of the object (the name is in Item.Key). Nothing if Json is nil }
     function GetEnumerator: TEnum;
-    { the same, by hand: C := J.First; while C <> nil do C := C.Next; }
+    { the same, by hand: Child := Json.First; while Child <> nil do Child := Child.Next; }
     property First: TJson read GetFirst;
     property Next: TJson read FNext;
     property Items[I: Integer]: TJson read GetItem; default;
@@ -139,22 +139,22 @@ type
     { last day written by Date: in lists it almost always repeats. 0 = none }
     Day: Integer;
     DayText: array[0..9] of Char;
-    class operator Initialize(var W: TJsonWriter);
+    class operator Initialize(var Writer: TJsonWriter);
     procedure Grow(Need: SizeInt);
-    procedure Raw(P: PChar; N: SizeInt); inline;
-    procedure Add(const S: string); inline;
-    procedure Ch(C: Char); inline;
-    procedure Text(const S: string);
-    procedure TextOf(P: PChar; N: SizeInt);
-    procedure Int(V: Int64);
-    procedure Float(V: Double);
+    procedure Raw(ACursor: PChar; Count: SizeInt); inline;
+    procedure Add(const Content: string); inline;
+    procedure Ch(Character: Char); inline;
+    procedure Text(const Content: string);
+    procedure TextOf(ACursor: PChar; Count: SizeInt);
+    procedure Int(Value: Int64);
+    procedure Float(Number: Double);
     { integer with 4 decimal places (Currency) }
-    procedure Money(V: Int64);
+    procedure Money(Value: Int64);
     { ISO 8601 in UTC: 2026-12-31T06:36:00.000000Z }
-    procedure Date(V: TDateTime);
-    procedure DateOnly(V: TDateTime);
+    procedure Date(Moment: TDateTime);
+    procedure DateOnly(Moment: TDateTime);
     procedure Null;
-    procedure Obj(O: TObject; Depth: Integer);
+    procedure Obj(Instance: TObject; Depth: Integer);
     function Done: string;
   end;
 
@@ -165,7 +165,7 @@ type
     { Index = position of the property in GetPropList }
     function JsonRule(Index: Integer): TJsonRule; virtual;
     { writes the whole object on its own and returns True; False = use the published properties }
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; virtual;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; virtual;
   end;
 
   { List of objects from the scope. It does not own the items: the scope does. }
@@ -173,11 +173,11 @@ type
   protected
     FItems: array of TObject;
     FCount: Integer;
-    function GetItem(I: Integer): TObject;
+    function GetItem(Index: Integer): TObject;
   public
     procedure Add(Obj: TObject);
-    { keeps the first N }
-    procedure Truncate(N: Integer);
+    { keeps the first Number }
+    procedure Truncate(Number: Integer);
     procedure Reverse;
     property Count: Integer read FCount;
     property Items[I: Integer]: TObject read GetItem; default;
@@ -190,7 +190,7 @@ var
   AppUtcOffset: function(Local: TDateTime): Integer;
 
 { Needs an open scope. Raises EJson if the text is invalid. }
-function ParseJson(const S: string): TJson;
+function ParseJson(const Text: string): TJson;
 function ObjectToJson(Obj: TObject): string;
 { Obj(['message', 'ok', 'id', 5]) = {"message":"ok","id":5} }
 function Obj(const Pairs: array of TJsonValue): TJson;
@@ -201,9 +201,9 @@ function JsonMissing: TJsonValue;
 { several fields in a single position of Obj([...]) }
 function JsonMerge(Fields: TJson): TJsonValue;
 { date by letters: d m Y y H i s j n (the rest is output as is) }
-function FormatDateChars(const Format: string; D: TDateTime): string;
-function JsonString(const S: string): string;
-function SnakeCase(const S: string): string;
+function FormatDateChars(const Format: string; Moment: TDateTime): string;
+function JsonString(const Text: string): string;
+function SnakeCase(const Text: string): string;
 
 implementation
 
@@ -214,13 +214,13 @@ const
 
 type
   TParser = record
-    P: PChar;
+    Cursor: PChar;
     procedure Fail;
     procedure Space;
     function Hex4: Cardinal;
     function Text: string;
     function Number: string;
-    procedure Word(const W: string);
+    procedure Word(const Term: string);
     function Value(Depth: Integer): TJson;
   end;
 
@@ -231,17 +231,17 @@ end;
 
 procedure TParser.Space;
 begin
-  while P^ in [' ', #9, #10, #13] do Inc(P);
+  while Cursor^ in [' ', #9, #10, #13] do Inc(Cursor);
 end;
 
-procedure TParser.Word(const W: string);
+procedure TParser.Word(const Term: string);
 var
   I: Integer;
 begin
-  for I := 1 to Length(W) do
+  for I := 1 to Length(Term) do
   begin
-    if P^ <> W[I] then Fail;
-    Inc(P);
+    if Cursor^ <> Term[I] then Fail;
+    Inc(Cursor);
   end;
 end;
 
@@ -253,102 +253,102 @@ begin
   for I := 1 to 4 do
   begin
     Result := Result shl 4;
-    case P^ of
-      '0'..'9': Inc(Result, Ord(P^) - 48);
-      'a'..'f': Inc(Result, Ord(P^) - 87);
-      'A'..'F': Inc(Result, Ord(P^) - 55);
+    case Cursor^ of
+      '0'..'9': Inc(Result, Ord(Cursor^) - 48);
+      'a'..'f': Inc(Result, Ord(Cursor^) - 87);
+      'A'..'F': Inc(Result, Ord(Cursor^) - 55);
     else
       Fail;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
 end;
 
 function TParser.Text: string;
 var
-  Start, D: PChar;
-  C, L: Cardinal;
+  Start, Scan: PChar;
+  Code, Size: Cardinal;
 begin
-  Inc(P);
-  Start := P;
-  while not (P^ in [#0..#31, '"', '\']) do Inc(P);
-  if P^ = '"' then
+  Inc(Cursor);
+  Start := Cursor;
+  while not (Cursor^ in [#0..#31, '"', '\']) do Inc(Cursor);
+  if Cursor^ = '"' then
   begin
-    SetString(Result, Start, P - Start);
-    Inc(P);
+    SetString(Result, Start, Cursor - Start);
+    Inc(Cursor);
     Exit;
   end;
   { has an escape: find the end to know the maximum size }
-  while P^ <> '"' do
+  while Cursor^ <> '"' do
   begin
-    if P^ < ' ' then Fail;
-    if P^ = '\' then
+    if Cursor^ < ' ' then Fail;
+    if Cursor^ = '\' then
     begin
-      Inc(P);
-      if P^ < ' ' then Fail;
+      Inc(Cursor);
+      if Cursor^ < ' ' then Fail;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
   Result := '';
-  SetLength(Result, P - Start);
-  D := PChar(Result);
-  P := Start;
-  while P^ <> '"' do
+  SetLength(Result, Cursor - Start);
+  Scan := PChar(Result);
+  Cursor := Start;
+  while Cursor^ <> '"' do
   begin
-    if P^ <> '\' then
+    if Cursor^ <> '\' then
     begin
-      D^ := P^;
-      Inc(D); Inc(P);
+      Scan^ := Cursor^;
+      Inc(Scan); Inc(Cursor);
       Continue;
     end;
-    Inc(P, 2);
-    case (P - 1)^ of
-      '"', '\', '/': D^ := (P - 1)^;
-      'b': D^ := #8;
-      't': D^ := #9;
-      'n': D^ := #10;
-      'f': D^ := #12;
-      'r': D^ := #13;
+    Inc(Cursor, 2);
+    case (Cursor - 1)^ of
+      '"', '\', '/': Scan^ := (Cursor - 1)^;
+      'b': Scan^ := #8;
+      't': Scan^ := #9;
+      'n': Scan^ := #10;
+      'f': Scan^ := #12;
+      'r': Scan^ := #13;
       'u':
         begin
-          C := Hex4;
-          if (C >= $DC00) and (C <= $DFFF) then Fail;
-          if (C >= $D800) and (C <= $DBFF) then
+          Code := Hex4;
+          if (Code >= $DC00) and (Code <= $DFFF) then Fail;
+          if (Code >= $D800) and (Code <= $DBFF) then
           begin
-            if (P^ <> '\') or ((P + 1)^ <> 'u') then Fail;
-            Inc(P, 2);
-            L := Hex4;
-            if (L < $DC00) or (L > $DFFF) then Fail;
-            C := $10000 + (C - $D800) shl 10 + (L - $DC00);
+            if (Cursor^ <> '\') or ((Cursor + 1)^ <> 'u') then Fail;
+            Inc(Cursor, 2);
+            Size := Hex4;
+            if (Size < $DC00) or (Size > $DFFF) then Fail;
+            Code := $10000 + (Code - $D800) shl 10 + (Size - $DC00);
           end;
-          if C < $80 then
-            D^ := Chr(C)
-          else if C < $800 then
+          if Code < $80 then
+            Scan^ := Chr(Code)
+          else if Code < $800 then
           begin
-            D^ := Chr($C0 or (C shr 6)); Inc(D);
-            D^ := Chr($80 or (C and $3F));
+            Scan^ := Chr($C0 or (Code shr 6)); Inc(Scan);
+            Scan^ := Chr($80 or (Code and $3F));
           end
-          else if C < $10000 then
+          else if Code < $10000 then
           begin
-            D^ := Chr($E0 or (C shr 12)); Inc(D);
-            D^ := Chr($80 or ((C shr 6) and $3F)); Inc(D);
-            D^ := Chr($80 or (C and $3F));
+            Scan^ := Chr($E0 or (Code shr 12)); Inc(Scan);
+            Scan^ := Chr($80 or ((Code shr 6) and $3F)); Inc(Scan);
+            Scan^ := Chr($80 or (Code and $3F));
           end
           else
           begin
-            D^ := Chr($F0 or (C shr 18)); Inc(D);
-            D^ := Chr($80 or ((C shr 12) and $3F)); Inc(D);
-            D^ := Chr($80 or ((C shr 6) and $3F)); Inc(D);
-            D^ := Chr($80 or (C and $3F));
+            Scan^ := Chr($F0 or (Code shr 18)); Inc(Scan);
+            Scan^ := Chr($80 or ((Code shr 12) and $3F)); Inc(Scan);
+            Scan^ := Chr($80 or ((Code shr 6) and $3F)); Inc(Scan);
+            Scan^ := Chr($80 or (Code and $3F));
           end;
         end;
     else
       Fail;
     end;
-    Inc(D);
+    Inc(Scan);
   end;
-  Inc(P);
-  SetLength(Result, D - PChar(Result));
+  Inc(Cursor);
+  SetLength(Result, Scan - PChar(Result));
 end;
 
 function TParser.Number: string;
@@ -357,26 +357,26 @@ var
 
   procedure Digits;
   begin
-    if not (P^ in ['0'..'9']) then Fail;
-    while P^ in ['0'..'9'] do Inc(P);
+    if not (Cursor^ in ['0'..'9']) then Fail;
+    while Cursor^ in ['0'..'9'] do Inc(Cursor);
   end;
 
 begin
-  Start := P;
-  if P^ = '-' then Inc(P);
-  if P^ = '0' then Inc(P) else Digits;
-  if P^ = '.' then
+  Start := Cursor;
+  if Cursor^ = '-' then Inc(Cursor);
+  if Cursor^ = '0' then Inc(Cursor) else Digits;
+  if Cursor^ = '.' then
   begin
-    Inc(P);
+    Inc(Cursor);
     Digits;
   end;
-  if P^ in ['e', 'E'] then
+  if Cursor^ in ['e', 'E'] then
   begin
-    Inc(P);
-    if P^ in ['+', '-'] then Inc(P);
+    Inc(Cursor);
+    if Cursor^ in ['+', '-'] then Inc(Cursor);
     Digits;
   end;
-  SetString(Result, Start, P - Start);
+  SetString(Result, Start, Cursor - Start);
 end;
 
 function TParser.Value(Depth: Integer): TJson;
@@ -388,7 +388,7 @@ begin
   if Depth > MaxDepth then Fail;
   Space;
   Result := TJson.Create;
-  case P^ of
+  case Cursor^ of
     '"':
       begin
         Result.FKind := jkString;
@@ -404,7 +404,7 @@ begin
     'n': Word('null');
     '{', '[':
       begin
-        if P^ = '{' then
+        if Cursor^ = '{' then
         begin
           Result.FKind := jkObject;
           Close := '}';
@@ -414,22 +414,22 @@ begin
           Result.FKind := jkArray;
           Close := ']';
         end;
-        Inc(P);
+        Inc(Cursor);
         Space;
-        if P^ = Close then
+        if Cursor^ = Close then
         begin
-          Inc(P);
+          Inc(Cursor);
           Exit;
         end;
         repeat
           if Result.FKind = jkObject then
           begin
             Space;
-            if P^ <> '"' then Fail;
+            if Cursor^ <> '"' then Fail;
             Name := Text;
             Space;
-            if P^ <> ':' then Fail;
-            Inc(P);
+            if Cursor^ <> ':' then Fail;
+            Inc(Cursor);
             Item := Value(Depth + 1);
             Item.FKey := Name;
           end
@@ -441,11 +441,11 @@ begin
           Result.FLast := Item;
           Inc(Result.FCount);
           Space;
-          if P^ = Close then Break;
-          if P^ <> ',' then Fail;
-          Inc(P);
+          if Cursor^ = Close then Break;
+          if Cursor^ <> ',' then Fail;
+          Inc(Cursor);
         until False;
-        Inc(P);
+        Inc(Cursor);
       end;
   else
     Fail;
@@ -453,21 +453,21 @@ begin
 end;
 
 { without checking UTF-8: text we have just generated ourselves }
-function ParseTrusted(const S: string): TJson;
+function ParseTrusted(const Text: string): TJson;
 var
-  R: TParser;
+  Parser: TParser;
 begin
   Scope; { requires an open scope }
-  R.P := PChar(S);
-  Result := R.Value(0);
-  R.Space;
-  if R.P <> PChar(S) + Length(S) then R.Fail;
+  Parser.Cursor := PChar(Text);
+  Result := Parser.Value(0);
+  Parser.Space;
+  if Parser.Cursor <> PChar(Text) + Length(Text) then Parser.Fail;
 end;
 
-function ParseJson(const S: string): TJson;
+function ParseJson(const Text: string): TJson;
 begin
-  if (S <> '') and not IsValidUtf8(RawUtf8(S)) then raise EJsonEncoding.Create('Invalid JSON: the text is not UTF-8');
-  Result := ParseTrusted(S);
+  if (Text <> '') and not IsValidUtf8(RawUtf8(Text)) then raise EJsonEncoding.Create('Invalid JSON: the text is not UTF-8');
+  Result := ParseTrusted(Text);
 end;
 
 { TJson }
@@ -479,31 +479,31 @@ begin
 end;
 
 { the text of numbers and dates, with dates still quoted }
-function ScalarText(const V: TJsonValue): string;
+function ScalarText(const Value: TJsonValue): string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  W.Len := 0;
-  W.Buf := '';
-  case V.FKind of
-    vkInt: W.Int(V.FInt);
-    vkFloat: W.Float(V.FFloat);
-    vkMoney: W.Money(V.FInt);
-    vkDate: W.Date(V.FFloat);
-    vkDay: W.DateOnly(V.FFloat);
+  Writer.Len := 0;
+  Writer.Buf := '';
+  case Value.FKind of
+    vkInt: Writer.Int(Value.FInt);
+    vkFloat: Writer.Float(Value.FFloat);
+    vkMoney: Writer.Money(Value.FInt);
+    vkDate: Writer.Date(Value.FFloat);
+    vkDay: Writer.DateOnly(Value.FFloat);
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
-constructor TJson.From(const V: TJsonValue);
+constructor TJson.From(const Value: TJsonValue);
 begin
-  case V.FKind of
+  case Value.FKind of
     vkNull, vkMissing, vkMerge: FKind := jkNull;
-    vkText: begin FKind := jkString; FText := V.FText; end;
-    vkBool: begin FKind := jkBool; if V.FInt <> 0 then FText := 'true' else FText := 'false'; end;
+    vkText: begin FKind := jkString; FText := Value.FText; end;
+    vkBool: begin FKind := jkBool; if Value.FInt <> 0 then FText := 'true' else FText := 'false'; end;
     vkObject:
       begin
-        FRef := V.FObj;
+        FRef := Value.FObj;
         FKind := jkObject;
         if FRef is TJson then FKind := TJson(FRef).FKind
         else if FRef is TManagedList then FKind := jkArray;
@@ -516,13 +516,13 @@ begin
       end;
   else
     FKind := jkNumber;
-    FText := ScalarText(V);
+    FText := ScalarText(Value);
     if FText = 'null' then
     begin
       FKind := jkNull;
       FText := '';
     end
-    else if V.FKind in [vkDate, vkDay] then
+    else if Value.FKind in [vkDate, vkDay] then
     begin
       FKind := jkString;
       FText := Copy(FText, 2, Length(FText) - 2);
@@ -568,17 +568,17 @@ begin
   Inc(FCount);
 end;
 
-constructor TJson.Wrap(O: TObject);
+constructor TJson.Wrap(Instance: TObject);
 var
-  V: TJsonValue;
+  Value: TJsonValue;
 begin
-  V := O;
-  From(V);
+  Value := Instance;
+  From(Value);
 end;
 
 procedure TJson.Expand;
 var
-  Source, C: TJson;
+  Source, Child: TJson;
   Before: TScope;
 begin
   if FRef = nil then Exit;
@@ -589,11 +589,11 @@ begin
     FRef := nil;
     FKind := Source.FKind;
     FText := Source.FText;
-    C := Source.First;
-    while C <> nil do
+    Child := Source.First;
+    while Child <> nil do
     begin
-      Append(C.FKey, C.Clone);
-      C := C.FNext;
+      Append(Child.FKey, Child.Clone);
+      Child := Child.FNext;
     end;
   finally
     SwitchScope(Before);
@@ -603,13 +603,13 @@ end;
 { was Item created in an inner scope, which closes before this tree? }
 function TJson.Outlives(Item: TJson): Boolean;
 var
-  S: TScope;
+  Scope: TScope;
 begin
   Result := False;
   if (Item.OwnerScope = OwnerScope) or (Item.OwnerScope = nil) or (OwnerScope = nil) then Exit;
-  S := Item.OwnerScope.Parent;
-  while (S <> nil) and (S <> OwnerScope) do S := S.Parent;
-  Result := S <> nil;
+  Scope := Item.OwnerScope.Parent;
+  while (Scope <> nil) and (Scope <> OwnerScope) do Scope := Scope.Parent;
+  Result := Scope <> nil;
 end;
 
 function TJson.CloneHere(Item: TJson): TJson;
@@ -654,7 +654,7 @@ end;
 
 function TJson.Clone: TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   Result := TJson.New(FKind, FText);
   if FRef <> nil then
@@ -662,46 +662,46 @@ begin
     Result.FRef := FRef;
     Exit;
   end;
-  C := FFirst;
-  while C <> nil do
+  Child := FFirst;
+  while Child <> nil do
   begin
-    Result.Append(C.FKey, C.Clone);
-    C := C.FNext;
+    Result.Append(Child.FKey, Child.Clone);
+    Child := Child.FNext;
   end;
 end;
 
 function TJson.Locate(const Name: string; out Before: TJson): TJson;
 var
-  I, Code: Integer;
-  C, Prev: TJson;
+  Index, Code: Integer;
+  Previous, Prev: TJson;
 begin
   Before := nil;
   Result := First;
   if FKind = jkArray then
   begin
-    Val(Name, I, Code);
-    if (Code <> 0) or (I < 0) then Exit(nil);
-    while (Result <> nil) and (I > 0) do
+    Val(Name, Index, Code);
+    if (Code <> 0) or (Index < 0) then Exit(nil);
+    while (Result <> nil) and (Index > 0) do
     begin
       Before := Result;
       Result := Result.FNext;
-      Dec(I);
+      Dec(Index);
     end;
     Exit;
   end;
   { repeated key: the last one, the same that Find reads. Replacing the first would leave what the client sent in effect }
-  C := Result;
+  Previous := Result;
   Result := nil;
   Prev := nil;
-  while C <> nil do
+  while Previous <> nil do
   begin
-    if C.FKey = Name then
+    if Previous.FKey = Name then
     begin
       Before := Prev;
-      Result := C;
+      Result := Previous;
     end;
-    Prev := C;
-    C := C.FNext;
+    Prev := Previous;
+    Previous := Previous.FNext;
   end;
 end;
 
@@ -726,11 +726,11 @@ begin
   Old.FAttached := False;
 end;
 
-procedure TJson.Put(const Name: string; const V: TJsonValue);
+procedure TJson.Put(const Name: string; const Value: TJsonValue);
 var
   Item: TJson;
 begin
-  Item := TJson.From(V);
+  Item := TJson.From(Value);
   if Outlives(Item) then
   begin
     Attach(Name, CloneHere(Item));
@@ -768,38 +768,38 @@ end;
 
 function TJson.Only(const Names: array of string): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   Result := TJson.New(jkObject);
-  C := First;
-  while C <> nil do
+  Child := First;
+  while Child <> nil do
   begin
-    if Matches(C.FKey, Names) then Result.Append(C.FKey, C.Clone);
-    C := C.FNext;
+    if Matches(Child.FKey, Names) then Result.Append(Child.FKey, Child.Clone);
+    Child := Child.FNext;
   end;
 end;
 
 function TJson.Excluding(const Names: array of string): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   Result := TJson.New(jkObject);
-  C := First;
-  while C <> nil do
+  Child := First;
+  while Child <> nil do
   begin
-    if not Matches(C.FKey, Names) then Result.Append(C.FKey, C.Clone);
-    C := C.FNext;
+    if not Matches(Child.FKey, Names) then Result.Append(Child.FKey, Child.Clone);
+    Child := Child.FNext;
   end;
 end;
 
-procedure TJson.SetText(const S: string);
+procedure TJson.SetText(const Content: string);
 begin
   FRef := nil;
   FFirst := nil;
   FLast := nil;
   FCount := 0;
   FKind := jkString;
-  FText := S;
+  FText := Content;
   FNumberState := nsUnknown;
 end;
 
@@ -822,46 +822,46 @@ begin
   Source.SetNull;
 end;
 
-{ walks the path starting at P; with * it collects the matches in Into }
-procedure TJson.Collect(P: PChar; Into: TJson);
+{ walks the path starting at ACursor; with * it collects the matches in Into }
+procedure TJson.Collect(ACursor: PChar; Into: TJson);
 var
-  C: TJson;
+  Child: TJson;
   Tail: string;
 begin
-  if P^ = #0 then
+  if ACursor^ = #0 then
   begin
     Into.Append('', Clone);
     Exit;
   end;
-  if (P^ = '*') and (P[1] in ['.', #0]) then
+  if (ACursor^ = '*') and (ACursor[1] in ['.', #0]) then
   begin
-    Inc(P);
-    if P^ = '.' then Inc(P);
-    C := First;
-    while C <> nil do
+    Inc(ACursor);
+    if ACursor^ = '.' then Inc(ACursor);
+    Child := First;
+    while Child <> nil do
     begin
-      C.Collect(P, Into);
-      C := C.FNext;
+      Child.Collect(ACursor, Into);
+      Child := Child.FNext;
     end;
     Exit;
   end;
-  Tail := P;
+  Tail := ACursor;
   { up to the next *, a plain Get is enough }
   if Pos('*', Tail) = 0 then
   begin
-    C := Get(Tail);
-    if C <> nil then Into.Append('', C.Clone);
+    Child := Get(Tail);
+    if Child <> nil then Into.Append('', Child.Clone);
     Exit;
   end;
-  C := Get(Copy(Tail, 1, Pos('*', Tail) - 2));
-  if C <> nil then C.Collect(P + Pos('*', Tail) - 1, Into);
+  Child := Get(Copy(Tail, 1, Pos('*', Tail) - 2));
+  if Child <> nil then Child.Collect(ACursor + Pos('*', Tail) - 1, Into);
 end;
 
 function TJson.Get(const Path: string): TJson;
 var
-  P, Start: PChar;
-  Len, I: Integer;
-  C, Found: TJson;
+  Scan, Start: PChar;
+  Len, Index: Integer;
+  Child, Found: TJson;
 begin
   if Pos('*', Path) > 0 then
   begin
@@ -876,35 +876,35 @@ begin
     if Result <> nil then Exit;
   end;
   Result := Self;
-  P := PChar(Path);
+  Scan := PChar(Path);
   repeat
-    Start := P;
-    while not (P^ in [#0, '.']) do Inc(P);
-    Len := P - Start;
+    Start := Scan;
+    while not (Scan^ in [#0, '.']) do Inc(Scan);
+    Len := Scan - Start;
     Found := nil;
     if Result.FKind = jkObject then
     begin
-      C := Result.First;
-      while C <> nil do
+      Child := Result.First;
+      while Child <> nil do
       begin
-        if (Length(C.FKey) = Len) and (CompareByte(PChar(C.FKey)^, Start^, Len) = 0) then Found := C;
-        C := C.FNext;
+        if (Length(Child.FKey) = Len) and (CompareByte(PChar(Child.FKey)^, Start^, Len) = 0) then Found := Child;
+        Child := Child.FNext;
       end;
     end
     else if (Result.FKind = jkArray) and (Len > 0) and (Len < 9) then
     begin
-      I := 0;
-      while (Start < P) and (Start^ in ['0'..'9']) do
+      Index := 0;
+      while (Start < Scan) and (Start^ in ['0'..'9']) do
       begin
-        I := I * 10 + Ord(Start^) - 48;
+        Index := Index * 10 + Ord(Start^) - 48;
         Inc(Start);
       end;
-      if (Start = P) and (I < Result.Count) then Found := Result.GetItem(I);
+      if (Start = Scan) and (Index < Result.Count) then Found := Result.GetItem(Index);
     end;
     if Found = nil then Exit(nil);
     Result := Found;
-    if P^ = #0 then Exit;
-    Inc(P);
+    if Scan^ = #0 then Exit;
+    Inc(Scan);
   until False;
 end;
 
@@ -920,104 +920,104 @@ begin
   FObj := nil;
 end;
 
-class operator TJsonValue.:=(V: Int64): TJsonValue;
+class operator TJsonValue.:=(Value: Int64): TJsonValue;
 begin
   Result.Start(vkInt);
-  Result.FInt := V;
+  Result.FInt := Value;
 end;
 
-class operator TJsonValue.:=(const V: string): TJsonValue;
+class operator TJsonValue.:=(const Value: string): TJsonValue;
 begin
   Result.Start(vkText);
-  Result.FText := V;
+  Result.FText := Value;
 end;
 
-class operator TJsonValue.:=(V: Double): TJsonValue;
+class operator TJsonValue.:=(Float: Double): TJsonValue;
 begin
   Result.Start(vkFloat);
-  Result.FFloat := V;
+  Result.FFloat := Float;
 end;
 
-class operator TJsonValue.:=(V: TDateTime): TJsonValue;
+class operator TJsonValue.:=(Float: TDateTime): TJsonValue;
 begin
   Result.Start(vkDate);
-  Result.FFloat := V;
+  Result.FFloat := Float;
 end;
 
-class operator TJsonValue.:=(V: Currency): TJsonValue;
+class operator TJsonValue.:=(Amount: Currency): TJsonValue;
 begin
   Result.Start(vkMoney);
-  Result.FInt := PInt64(@V)^;
+  Result.FInt := PInt64(@Amount)^;
 end;
 
-class operator TJsonValue.:=(V: Boolean): TJsonValue;
+class operator TJsonValue.:=(Flag: Boolean): TJsonValue;
 begin
   Result.Start(vkBool);
-  Result.FInt := Ord(V);
+  Result.FInt := Ord(Flag);
 end;
 
-class operator TJsonValue.:=(V: TObject): TJsonValue;
+class operator TJsonValue.:=(Instance: TObject): TJsonValue;
 begin
   Result.Start(vkNull);
-  if V = nil then Exit;
+  if Instance = nil then Exit;
   Result.FKind := vkObject;
-  Result.FObj := V;
+  Result.FObj := Instance;
 end;
 
-class operator TJsonValue.:=(V: TDate): TJsonValue;
+class operator TJsonValue.:=(Day: TDate): TJsonValue;
 begin
   Result.Start(vkDay);
-  Result.FFloat := V;
+  Result.FFloat := Day;
 end;
 
-class operator TJsonValue.:=(V: QWord): TJsonValue;
+class operator TJsonValue.:=(Value: QWord): TJsonValue;
 begin
-  if V > QWord(High(Int64)) then raise EJson.Create('Number too large for JSON');
-  Result := Int64(V);
+  if Value > QWord(High(Int64)) then raise EJson.Create('Number too large for JSON');
+  Result := Int64(Value);
 end;
 
-class operator TJsonValue.:=(const V: TNullInt): TJsonValue;
+class operator TJsonValue.:=(const NullInt: TNullInt): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if NullInt.IsNull then Result.Start(vkNull) else Result := NullInt.Value;
 end;
 
-class operator TJsonValue.:=(const V: TNullInt32): TJsonValue;
+class operator TJsonValue.:=(const NullInt: TNullInt32): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := Int64(V.Value);
+  if NullInt.IsNull then Result.Start(vkNull) else Result := Int64(NullInt.Value);
 end;
 
-class operator TJsonValue.:=(const V: TNullFloat): TJsonValue;
+class operator TJsonValue.:=(const NullFloat: TNullFloat): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if NullFloat.IsNull then Result.Start(vkNull) else Result := NullFloat.Value;
   { TNullable<TDateTime> and <TDate> also end up here }
-  if V.HasValue then
-    if V.DataType = TypeInfo(TDateTime) then Result.FKind := vkDate
-    else if V.DataType = TypeInfo(TDate) then Result.FKind := vkDay;
+  if NullFloat.HasValue then
+    if NullFloat.DataType = TypeInfo(TDateTime) then Result.FKind := vkDate
+    else if NullFloat.DataType = TypeInfo(TDate) then Result.FKind := vkDay;
 end;
 
-class operator TJsonValue.:=(const V: TNullMoney): TJsonValue;
+class operator TJsonValue.:=(const NullMoney: TNullMoney): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if NullMoney.IsNull then Result.Start(vkNull) else Result := NullMoney.Value;
 end;
 
-class operator TJsonValue.:=(const V: TNullText): TJsonValue;
+class operator TJsonValue.:=(const NullText: TNullText): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if NullText.IsNull then Result.Start(vkNull) else Result := NullText.Value;
 end;
 
-class operator TJsonValue.:=(const V: TNullBool): TJsonValue;
+class operator TJsonValue.:=(const NullBool: TNullBool): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if NullBool.IsNull then Result.Start(vkNull) else Result := NullBool.Value;
 end;
 
-class operator TJsonValue.:=(const V: TNullDateTime): TJsonValue;
+class operator TJsonValue.:=(const DateTime: TNullDateTime): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if DateTime.IsNull then Result.Start(vkNull) else Result := DateTime.Value;
 end;
 
-class operator TJsonValue.:=(const V: TNullDate): TJsonValue;
+class operator TJsonValue.:=(const NullDate: TNullDate): TJsonValue;
 begin
-  if V.IsNull then Result.Start(vkNull) else Result := V.Value;
+  if NullDate.IsNull then Result.Start(vkNull) else Result := NullDate.Value;
 end;
 
 function TJsonValue.IsMissing: Boolean;
@@ -1058,41 +1058,41 @@ end;
 
 function TJsonValue.AsText: string;
 var
-  J: TJson;
+  From: TJson;
 begin
   if FKind = vkText then Exit(FText);
   if FKind = vkInt then Exit(IntToStr(FInt));
-  J := TJson.From(Self);
-  Result := J.AsString;
+  From := TJson.From(Self);
+  Result := From.AsString;
 end;
 
 function Obj(const Pairs: array of TJsonValue): TJson;
 var
-  I: Integer;
-  C: TJson;
+  Index: Integer;
+  Child: TJson;
 begin
   Result := TJson.New(jkObject);
-  I := 0;
-  while I <= High(Pairs) do
+  Index := 0;
+  while Index <= High(Pairs) do
   begin
-    if Pairs[I].FKind in [vkMissing, vkMerge] then
+    if Pairs[Index].FKind in [vkMissing, vkMerge] then
     begin
-      if Pairs[I].FKind = vkMerge then
+      if Pairs[Index].FKind = vkMerge then
       begin
-        C := TJson(Pairs[I].FObj).First;
-        while C <> nil do
+        Child := TJson(Pairs[Index].FObj).First;
+        while Child <> nil do
         begin
-          Result.Append(C.FKey, C.Clone);
-          C := C.FNext;
+          Result.Append(Child.FKey, Child.Clone);
+          Child := Child.FNext;
         end;
       end;
-      Inc(I);
+      Inc(Index);
       Continue;
     end;
-    if I = High(Pairs) then raise EJson.Create('Obj expects pairs: key, value');
-    if Pairs[I].FKind <> vkText then raise EJson.Create('Obj: the key must be text');
-    if Pairs[I + 1].FKind <> vkMissing then Result.Append(Pairs[I].FText, TJson.From(Pairs[I + 1]));
-    Inc(I, 2);
+    if Index = High(Pairs) then raise EJson.Create('Obj expects pairs: key, value');
+    if Pairs[Index].FKind <> vkText then raise EJson.Create('Obj: the key must be text');
+    if Pairs[Index + 1].FKind <> vkMissing then Result.Append(Pairs[Index].FText, TJson.From(Pairs[Index + 1]));
+    Inc(Index, 2);
   end;
 end;
 
@@ -1107,7 +1107,7 @@ end;
 
 { TJsonAware }
 
-function TJsonAware.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TJsonAware.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 begin
   Result := False;
 end;
@@ -1119,28 +1119,28 @@ end;
 
 function TJson.Find(const Name: string): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   { repeated key: the last one wins, as in JavaScript }
   Result := nil;
   if FKind <> jkObject then Exit;
-  C := First;
-  while C <> nil do
+  Child := First;
+  while Child <> nil do
   begin
-    if C.FKey = Name then Result := C;
-    C := C.FNext;
+    if Child.FKey = Name then Result := Child;
+    Child := Child.FNext;
   end;
 end;
 
-function TJson.GetItem(I: Integer): TJson;
+function TJson.GetItem(Index: Integer): TJson;
 begin
-  if (I < 0) or (I >= Count) then
-    raise ERangeError.CreateFmt('Index %d out of the array bounds', [I]);
+  if (Index < 0) or (Index >= Count) then
+    raise ERangeError.CreateFmt('Index %d out of the array bounds', [Index]);
   Result := FFirst;
-  while I > 0 do
+  while Index > 0 do
   begin
     Result := Result.FNext;
-    Dec(I);
+    Dec(Index);
   end;
 end;
 
@@ -1160,77 +1160,77 @@ begin
   Result := (FText = 'true') or (FText = '1');
 end;
 
-function TJson.TryInt(out V: Int64): Boolean;
+function TJson.TryInt(out Value: Int64): Boolean;
 var
   Code, I: Integer;
 begin
-  V := 0;
+  Value := 0;
   if not (FKind in [jkNumber, jkString]) or (FText = '') then Exit(False);
   for I := 1 to Length(FText) do
     if not (FText[I] in ['0'..'9']) and not ((I = 1) and (FText[I] = '-')) then Exit(False);
-  Val(FText, V, Code);
+  Val(FText, Value, Code);
   Result := Code = 0;
 end;
 
 function TJson.IsBlank: Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in FText do
-    if C > ' ' then Exit(False);
+  for Character in FText do
+    if Character > ' ' then Exit(False);
   Result := True;
 end;
 
-function TJson.TryFloat(out V: Double): Boolean;
+function TJson.TryFloat(out Number: Double): Boolean;
 begin
   if FNumberState = nsUnknown then
     if ReadFloat(FNumber) then FNumberState := nsOk
     else FNumberState := nsBad;
   Result := FNumberState = nsOk;
-  if Result then V := FNumber else V := 0;
+  if Result then Number := FNumber else Number := 0;
 end;
 
-function TJson.ReadFloat(out V: Double): Boolean;
+function TJson.ReadFloat(out Number: Double): Boolean;
 const
   Pow10: array[0..15] of Double = (1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9,
     1e10, 1e11, 1e12, 1e13, 1e14, 1e15);
 var
   Code, Digits, Decimals: Integer;
-  E: Extended;
-  M: Int64;
-  P: PChar;
+  Amount: Extended;
+  Total: Int64;
+  Scan: PChar;
   Dot: Boolean;
 begin
-  V := 0;
+  Number := 0;
   if not (FKind in [jkNumber, jkString]) or (FText = '') then Exit(False);
   { up to 15 digits: integer / power of 10 is exact and avoids Val }
-  P := PChar(FText);
-  if P^ = '-' then Inc(P);
-  M := 0; Digits := 0; Decimals := 0; Dot := False;
-  while (P^ in ['0'..'9']) or ((P^ = '.') and not Dot) do
+  Scan := PChar(FText);
+  if Scan^ = '-' then Inc(Scan);
+  Total := 0; Digits := 0; Decimals := 0; Dot := False;
+  while (Scan^ in ['0'..'9']) or ((Scan^ = '.') and not Dot) do
   begin
-    if P^ = '.' then Dot := True
+    if Scan^ = '.' then Dot := True
     else
     begin
       Inc(Digits);
       if Digits > 15 then Break;
       if Dot then Inc(Decimals);
-      M := M * 10 + Ord(P^) - 48;
+      Total := Total * 10 + Ord(Scan^) - 48;
     end;
-    Inc(P);
+    Inc(Scan);
   end;
-  if (P^ = #0) and (Digits > 0) and (Dot = (Decimals > 0)) then
+  if (Scan^ = #0) and (Digits > 0) and (Dot = (Decimals > 0)) then
   begin
-    V := M;
-    V := V / Pow10[Decimals];
-    if FText[1] = '-' then V := -V;
+    Number := Total;
+    Number := Number / Pow10[Decimals];
+    if FText[1] = '-' then Number := -Number;
     Exit(True);
   end;
   try
     { reads as Extended and checks before converting: 1e999 does not fit in a Double }
-    Val(FText, E, Code);
-    Result := (Code = 0) and not IsNan(E) and (Abs(E) <= MaxDouble);
-    if Result then V := E;
+    Val(FText, Amount, Code);
+    Result := (Code = 0) and not IsNan(Amount) and (Abs(Amount) <= MaxDouble);
+    if Result then Number := Amount;
   except
     on EMathError do Result := False; { e.g. 1e999 }
   end;
@@ -1238,11 +1238,11 @@ end;
 
 { TManagedList }
 
-function TManagedList.GetItem(I: Integer): TObject;
+function TManagedList.GetItem(Index: Integer): TObject;
 begin
-  if (I < 0) or (I >= FCount) then
-    raise ERangeError.CreateFmt('Index %d out of the list bounds', [I]);
-  Result := FItems[I];
+  if (Index < 0) or (Index >= FCount) then
+    raise ERangeError.CreateFmt('Index %d out of the list bounds', [Index]);
+  Result := FItems[Index];
 end;
 
 procedure TManagedList.Add(Obj: TObject);
@@ -1253,22 +1253,22 @@ begin
   Inc(FCount);
 end;
 
-procedure TManagedList.Truncate(N: Integer);
+procedure TManagedList.Truncate(Number: Integer);
 begin
-  if N < 0 then N := 0;
-  if N < FCount then FCount := N;
+  if Number < 0 then Number := 0;
+  if Number < FCount then FCount := Number;
 end;
 
 procedure TManagedList.Reverse;
 var
   I: Integer;
-  O: TObject;
+  Instance: TObject;
 begin
   for I := 0 to FCount div 2 - 1 do
   begin
-    O := FItems[I];
+    Instance := FItems[I];
     FItems[I] := FItems[FCount - 1 - I];
-    FItems[FCount - 1 - I] := O;
+    FItems[FCount - 1 - I] := Instance;
   end;
 end;
 
@@ -1298,10 +1298,10 @@ var
   ShapeLock: TRTLCriticalSection;
   Dot: TFormatSettings;
 
-class operator TJsonWriter.Initialize(var W: TJsonWriter);
+class operator TJsonWriter.Initialize(var Writer: TJsonWriter);
 begin
-  W.Len := 0;
-  W.Day := 0;
+  Writer.Len := 0;
+  Writer.Day := 0;
 end;
 
 procedure TJsonWriter.Grow(Need: SizeInt);
@@ -1309,50 +1309,50 @@ begin
   SetLength(Buf, (Length(Buf) + Need) * 2 + 512);
 end;
 
-procedure TJsonWriter.Raw(P: PChar; N: SizeInt);
+procedure TJsonWriter.Raw(ACursor: PChar; Count: SizeInt);
 begin
-  if Len + N > Length(Buf) then Grow(N);
-  Move(P^, (PChar(Pointer(Buf)) + Len)^, N);
-  Inc(Len, N);
+  if Len + Count > Length(Buf) then Grow(Count);
+  Move(ACursor^, (PChar(Pointer(Buf)) + Len)^, Count);
+  Inc(Len, Count);
 end;
 
-procedure TJsonWriter.Add(const S: string);
+procedure TJsonWriter.Add(const Content: string);
 begin
-  if S <> '' then Raw(Pointer(S), Length(S));
+  if Content <> '' then Raw(Pointer(Content), Length(Content));
 end;
 
-procedure TJsonWriter.Ch(C: Char);
+procedure TJsonWriter.Ch(Character: Char);
 begin
   if Len >= Length(Buf) then Grow(1);
-  (PChar(Pointer(Buf)) + Len)^ := C;
+  (PChar(Pointer(Buf)) + Len)^ := Character;
   Inc(Len);
 end;
 
-procedure TJsonWriter.Text(const S: string);
+procedure TJsonWriter.Text(const Content: string);
 begin
-  TextOf(PChar(S), Length(S));
+  TextOf(PChar(Content), Length(Content));
 end;
 
-procedure TJsonWriter.TextOf(P: PChar; N: SizeInt);
+procedure TJsonWriter.TextOf(ACursor: PChar; Count: SizeInt);
 const
   Hex: array[0..15] of Char = '0123456789abcdef';
 var
   Start, Stop: PChar;
 begin
   Ch('"');
-  Stop := P + N;
-  Start := P;
-  while P < Stop do
+  Stop := ACursor + Count;
+  Start := ACursor;
+  while ACursor < Stop do
   begin
-    if not (P^ in [#0..#31, '"', '\']) then
+    if not (ACursor^ in [#0..#31, '"', '\']) then
     begin
-      Inc(P);
+      Inc(ACursor);
       Continue;
     end;
-    Raw(Start, P - Start);
+    Raw(Start, ACursor - Start);
     Ch('\');
-    case P^ of
-      '"', '\': Ch(P^);
+    case ACursor^ of
+      '"', '\': Ch(ACursor^);
       #8: Ch('b');
       #9: Ch('t');
       #10: Ch('n');
@@ -1360,61 +1360,61 @@ begin
       #13: Ch('r');
     else
       Add('u00');
-      Ch(Hex[Ord(P^) shr 4]);
-      Ch(Hex[Ord(P^) and 15]);
+      Ch(Hex[Ord(ACursor^) shr 4]);
+      Ch(Hex[Ord(ACursor^) and 15]);
     end;
-    Inc(P);
-    Start := P;
+    Inc(ACursor);
+    Start := ACursor;
   end;
-  Raw(Start, P - Start);
+  Raw(Start, ACursor - Start);
   Ch('"');
 end;
 
-procedure TJsonWriter.Int(V: Int64);
+procedure TJsonWriter.Int(Value: Int64);
 var
-  B: array[0..23] of Char;
-  I: Integer;
-  Q: QWord;
+  Buffer: array[0..23] of Char;
+  Index: Integer;
+  Count: QWord;
 begin
-  if V < 0 then Q := QWord(-(V + 1)) + 1 else Q := V;
-  I := 24;
+  if Value < 0 then Count := QWord(-(Value + 1)) + 1 else Count := Value;
+  Index := 24;
   repeat
-    Dec(I);
-    B[I] := Chr(48 + Q mod 10);
-    Q := Q div 10;
-  until Q = 0;
-  if V < 0 then
+    Dec(Index);
+    Buffer[Index] := Chr(48 + Count mod 10);
+    Count := Count div 10;
+  until Count = 0;
+  if Value < 0 then
   begin
-    Dec(I);
-    B[I] := '-';
+    Dec(Index);
+    Buffer[Index] := '-';
   end;
-  Raw(@B[I], 24 - I);
+  Raw(@Buffer[Index], 24 - Index);
 end;
 
-procedure TJsonWriter.Money(V: Int64);
+procedure TJsonWriter.Money(Value: Int64);
 var
-  Q: QWord;
-  D: Integer;
-  F: array[0..3] of Char;
+  Count: QWord;
+  Days: Integer;
+  Buffer: array[0..3] of Char;
 begin
-  if V < 0 then
+  if Value < 0 then
   begin
     Ch('-');
-    Q := QWord(-(V + 1)) + 1;
+    Count := QWord(-(Value + 1)) + 1;
   end
   else
-    Q := V;
-  Int(Q div 10000);
-  D := Q mod 10000;
-  if D = 0 then Exit;
-  F[0] := Chr(48 + D div 1000);
-  F[1] := Chr(48 + D div 100 mod 10);
-  F[2] := Chr(48 + D div 10 mod 10);
-  F[3] := Chr(48 + D mod 10);
-  D := 4;
-  while F[D - 1] = '0' do Dec(D);
+    Count := Value;
+  Int(Count div 10000);
+  Days := Count mod 10000;
+  if Days = 0 then Exit;
+  Buffer[0] := Chr(48 + Days div 1000);
+  Buffer[1] := Chr(48 + Days div 100 mod 10);
+  Buffer[2] := Chr(48 + Days div 10 mod 10);
+  Buffer[3] := Chr(48 + Days mod 10);
+  Days := 4;
+  while Buffer[Days - 1] = '0' do Dec(Days);
   Ch('.');
-  Raw(@F[0], D);
+  Raw(@Buffer[0], Days);
 end;
 
 procedure TJsonWriter.Null;
@@ -1429,109 +1429,109 @@ begin
 end;
 
 { days since 1899-12-30 -> year, month and day, without the DecodeDate tables }
-procedure SplitDays(Days: Integer; out Y, M, D: Integer);
+procedure SplitDays(Days: Integer; out Year, Month, Day: Integer);
 var
-  Was, Doe, Yoe, Doy, Mp: Integer;
+  Era, Doe, Yoe, Doy, Mp: Integer;
 begin
   Inc(Days, 693899); { since 0000-03-01 }
-  Was := Days div 146097;
-  Doe := Days - Was * 146097;
+  Era := Days div 146097;
+  Doe := Days - Era * 146097;
   Yoe := (Doe - Doe div 1460 + Doe div 36524 - Doe div 146096) div 365;
   Doy := Doe - (365 * Yoe + Yoe div 4 - Yoe div 100);
   Mp := (5 * Doy + 2) div 153;
-  D := Doy - (153 * Mp + 2) div 5 + 1;
-  M := Mp + 3;
-  if M > 12 then Dec(M, 12);
-  Y := Yoe + Was * 400;
-  if M <= 2 then Inc(Y);
+  Day := Doy - (153 * Mp + 2) div 5 + 1;
+  Month := Mp + 3;
+  if Month > 12 then Dec(Month, 12);
+  Year := Yoe + Era * 400;
+  if Month <= 2 then Inc(Year);
 end;
 
-procedure PutDate(P: PChar; Days: Integer);
+procedure PutDate(ACursor: PChar; Days: Integer);
 var
-  Y, M, D: Integer;
+  Year, Month, Day: Integer;
 begin
-  SplitDays(Days, Y, M, D);
-  P[0] := Chr(48 + Y div 1000 mod 10); P[1] := Chr(48 + Y div 100 mod 10);
-  P[2] := Chr(48 + Y div 10 mod 10); P[3] := Chr(48 + Y mod 10);
-  P[4] := '-';
-  P[5] := Chr(48 + M div 10); P[6] := Chr(48 + M mod 10);
-  P[7] := '-';
-  P[8] := Chr(48 + D div 10); P[9] := Chr(48 + D mod 10);
+  SplitDays(Days, Year, Month, Day);
+  ACursor[0] := Chr(48 + Year div 1000 mod 10); ACursor[1] := Chr(48 + Year div 100 mod 10);
+  ACursor[2] := Chr(48 + Year div 10 mod 10); ACursor[3] := Chr(48 + Year mod 10);
+  ACursor[4] := '-';
+  ACursor[5] := Chr(48 + Month div 10); ACursor[6] := Chr(48 + Month mod 10);
+  ACursor[7] := '-';
+  ACursor[8] := Chr(48 + Day div 10); ACursor[9] := Chr(48 + Day mod 10);
 end;
 
-procedure TJsonWriter.DateOnly(V: TDateTime);
+procedure TJsonWriter.DateOnly(Moment: TDateTime);
 var
-  B: array[0..11] of Char;
+  Buffer: array[0..11] of Char;
 begin
-  if V = 0 then
+  if Moment = 0 then
   begin
     Null;
     Exit;
   end;
-  B[0] := '"';
-  PutDate(@B[1], Trunc(V));
-  B[11] := '"';
-  Raw(@B[0], 12);
+  Buffer[0] := '"';
+  PutDate(@Buffer[1], Trunc(Moment));
+  Buffer[11] := '"';
+  Raw(@Buffer[0], 12);
 end;
 
-procedure TJsonWriter.Float(V: Double);
+procedure TJsonWriter.Float(Number: Double);
 var
-  R: Int64;
-  S: string;
+  Rounded: Int64;
+  Content: string;
   Back: Double;
   Code: Integer;
 begin
-  if IsNan(V) or IsInfinite(V) then
+  if IsNan(Number) or IsInfinite(Number) then
   begin
     Add('null');
     Exit;
   end;
   { fast path: up to 4 decimal places (money), only when exact }
-  if Abs(V) < 1e11 then
+  if Abs(Number) < 1e11 then
   begin
-    R := Round(V * 10000);
-    Back := R;
+    Rounded := Round(Number * 10000);
+    Back := Rounded;
     Back := Back / 10000;
-    if Back = V then
+    if Back = Number then
     begin
-      Money(R);
+      Money(Rounded);
       Exit;
     end;
   end;
   Back := 0;
-  if Abs(V) < 1e300 then
+  if Abs(Number) < 1e300 then
   begin
-    S := FloatToStrF(V, ffGeneral, 15, 0, Dot);
-    Val(S, Back, Code);
+    Content := FloatToStrF(Number, ffGeneral, 15, 0, Dot);
+    Val(Content, Back, Code);
   end;
-  if Back <> V then S := FloatToStrF(V, ffGeneral, 17, 0, Dot);
-  Add(S);
+  if Back <> Number then Content := FloatToStrF(Number, ffGeneral, 17, 0, Dot);
+  Add(Content);
 end;
 
-procedure TJsonWriter.Date(V: TDateTime);
+procedure TJsonWriter.Date(Moment: TDateTime);
 var
   Ms: Int64;
-  Days, T, F, X: Integer;
-  P: PChar;
+  Days, Rounded, Flags, First: Integer;
+  Scan: PChar;
 begin
-  if V = 0 then
+  if Moment = 0 then
   begin
     Null;
     Exit;
   end;
   { in exact milliseconds, so rounding does not shift the second }
-  Days := Trunc(V);
-  T := Round(Abs(V - Days) * 86400000);
-  X := AppUtcOffset(V);
-  if X <> 0 then Dec(T, X * 60000);
-  if (T < 0) or (T >= 86400000) then
+  Days := Trunc(Moment);
+  Rounded := Round(Abs(Moment - Days) * 86400000);
+  First := AppUtcOffset(Moment);
+  if First <> 0 then Dec(Rounded, First * 60000);
+  if (Rounded < 0) or (Rounded >= 86400000) then
   begin
-    Ms := Int64(Days) * 86400000 + T;
+    Ms := Int64(Days) * 86400000 + Rounded;
     Days := Ms div 86400000;
-    T := Ms - Int64(Days) * 86400000;
-    if T < 0 then
+    Rounded := Ms - Int64(Days) * 86400000;
+    if Rounded < 0 then
     begin
-      Inc(T, 86400000);
+      Inc(Rounded, 86400000);
       Dec(Days);
     end;
   end;
@@ -1541,123 +1541,123 @@ begin
     Day := Days;
   end;
   if Len + 29 > Length(Buf) then Grow(29);
-  P := Pointer(Buf) + Len;
+  Scan := Pointer(Buf) + Len;
   Inc(Len, 29);
-  P[0] := '"';
-  Move(DayText[0], P[1], 10);
-  F := T div 1000;
-  T := T - F * 1000; { milliseconds }
-  X := F div 3600;
-  F := F - X * 3600;
-  P[11] := 'T'; P[12] := Chr(48 + X div 10); P[13] := Chr(48 + X mod 10);
-  X := F div 60;
-  F := F - X * 60;
-  P[14] := ':'; P[15] := Chr(48 + X div 10); P[16] := Chr(48 + X mod 10);
-  P[17] := ':'; P[18] := Chr(48 + F div 10); P[19] := Chr(48 + F mod 10);
-  P[20] := '.'; P[21] := '0'; P[22] := '0'; P[23] := '0';
-  if T <> 0 then
+  Scan[0] := '"';
+  Move(DayText[0], Scan[1], 10);
+  Flags := Rounded div 1000;
+  Rounded := Rounded - Flags * 1000; { milliseconds }
+  First := Flags div 3600;
+  Flags := Flags - First * 3600;
+  Scan[11] := 'T'; Scan[12] := Chr(48 + First div 10); Scan[13] := Chr(48 + First mod 10);
+  First := Flags div 60;
+  Flags := Flags - First * 60;
+  Scan[14] := ':'; Scan[15] := Chr(48 + First div 10); Scan[16] := Chr(48 + First mod 10);
+  Scan[17] := ':'; Scan[18] := Chr(48 + Flags div 10); Scan[19] := Chr(48 + Flags mod 10);
+  Scan[20] := '.'; Scan[21] := '0'; Scan[22] := '0'; Scan[23] := '0';
+  if Rounded <> 0 then
   begin
-    P[21] := Chr(48 + T div 100); P[22] := Chr(48 + T div 10 mod 10); P[23] := Chr(48 + T mod 10);
+    Scan[21] := Chr(48 + Rounded div 100); Scan[22] := Chr(48 + Rounded div 10 mod 10); Scan[23] := Chr(48 + Rounded mod 10);
   end;
-  P[24] := '0'; P[25] := '0'; P[26] := '0'; P[27] := 'Z'; P[28] := '"';
+  Scan[24] := '0'; Scan[25] := '0'; Scan[26] := '0'; Scan[27] := 'Z'; Scan[28] := '"';
 end;
 
-function FormatDateChars(const Format: string; D: TDateTime): string;
+function FormatDateChars(const Format: string; Moment: TDateTime): string;
 var
-  Y, M, Day, H, N, S, Ms: Word;
-  C: Char;
+  Year, Month, Day, Hour, Minute, Second, Ms: Word;
+  Character: Char;
 
-  procedure Put(V, Digits: Integer);
+  procedure Put(Value, Digits: Integer);
   var
-    T: string;
+    Text: string;
   begin
-    Str(V, T);
-    while Length(T) < Digits do T := '0' + T;
-    Result := Result + T;
+    Str(Value, Text);
+    while Length(Text) < Digits do Text := '0' + Text;
+    Result := Result + Text;
   end;
 
 begin
   Result := '';
-  DecodeDate(D, Y, M, Day);
-  DecodeTime(D, H, N, S, Ms);
-  for C in Format do
-    case C of
+  DecodeDate(Moment, Year, Month, Day);
+  DecodeTime(Moment, Hour, Minute, Second, Ms);
+  for Character in Format do
+    case Character of
       'd': Put(Day, 2);
       'j': Put(Day, 1);
-      'm': Put(M, 2);
-      'n': Put(M, 1);
-      'Y': Put(Y, 4);
-      'y': Put(Y mod 100, 2);
-      'H': Put(H, 2);
-      'i': Put(N, 2);
-      's': Put(S, 2);
+      'm': Put(Month, 2);
+      'n': Put(Month, 1);
+      'Y': Put(Year, 4);
+      'y': Put(Year mod 100, 2);
+      'H': Put(Hour, 2);
+      'i': Put(Minute, 2);
+      's': Put(Second, 2);
       'v': Put(Ms, 3);
     else
-      Result := Result + C;
+      Result := Result + Character;
     end;
 end;
 
-function SnakeCase(const S: string): string;
+function SnakeCase(const Text: string): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 1 to Length(S) do
-    if S[I] in ['A'..'Z'] then
+  for I := 1 to Length(Text) do
+    if Text[I] in ['A'..'Z'] then
     begin
-      if (I > 1) and not (S[I - 1] in ['A'..'Z', '_']) then
+      if (I > 1) and not (Text[I - 1] in ['A'..'Z', '_']) then
         Result := Result + '_';
-      Result := Result + LowerCase(S[I]);
+      Result := Result + LowerCase(Text[I]);
     end
     else
-      Result := Result + S[I];
+      Result := Result + Text[I];
 end;
 
-function BuildShape(C: TClass): PShape;
+function BuildShape(ClassRef: TClass): PShape;
 var
   Props: PPropList;
-  I, N: Integer;
-  P: PPropInfo;
-  F: ^TField;
+  I, Count: Integer;
+  Prop: PPropInfo;
+  Fields: ^TField;
 begin
-  if C.ClassInfo = nil then
-    raise EJson.CreateFmt('%s has no published properties', [C.ClassName]);
+  if ClassRef.ClassInfo = nil then
+    raise EJson.CreateFmt('%s has no published properties', [ClassRef.ClassName]);
   New(Result);
   try
-    Result^.Cls := C;
+    Result^.Cls := ClassRef;
     Result^.Next := nil;
     Props := nil;
-    N := GetPropList(PTypeInfo(C.ClassInfo), Props);
+    Count := GetPropList(PTypeInfo(ClassRef.ClassInfo), Props);
     try
-      SetLength(Result^.Fields, N);
-      for I := 0 to N - 1 do
+      SetLength(Result^.Fields, Count);
+      for I := 0 to Count - 1 do
       begin
-        P := Props^[I];
-        F := @Result^.Fields[I];
-          F^.Info := P;
-          F^.Prefix := '"' + SnakeCase(P^.Name) + '":';
-          F^.Direct := (P^.PropProcs and 3) = ptField;
-          F^.Offset := PtrUInt(P^.GetProc);
-          case P^.PropType^.Kind of
+        Prop := Props^[I];
+        Fields := @Result^.Fields[I];
+          Fields^.Info := Prop;
+          Fields^.Prefix := '"' + SnakeCase(Prop^.Name) + '":';
+          Fields^.Direct := (Prop^.PropProcs and 3) = ptField;
+          Fields^.Offset := PtrUInt(Prop^.GetProc);
+          case Prop^.PropType^.Kind of
             tkInteger:
-              if F^.Direct and (GetTypeData(P^.PropType)^.OrdType = otSLong) then F^.Kind := fkInt32
-              else F^.Kind := fkAnyInt;
-            tkInt64: if F^.Direct then F^.Kind := fkInt64 else F^.Kind := fkAnyInt;
-            tkQWord: F^.Kind := fkAnyQWord;
-            tkBool: F^.Kind := fkBool;
-            tkEnumeration: F^.Kind := fkEnum;
-            tkAString: if F^.Direct then F^.Kind := fkText else F^.Kind := fkAnyText;
-            tkSString, tkLString: F^.Kind := fkAnyText;
-            tkWString, tkUString: F^.Kind := fkAnyWide;
+              if Fields^.Direct and (GetTypeData(Prop^.PropType)^.OrdType = otSLong) then Fields^.Kind := fkInt32
+              else Fields^.Kind := fkAnyInt;
+            tkInt64: if Fields^.Direct then Fields^.Kind := fkInt64 else Fields^.Kind := fkAnyInt;
+            tkQWord: Fields^.Kind := fkAnyQWord;
+            tkBool: Fields^.Kind := fkBool;
+            tkEnumeration: Fields^.Kind := fkEnum;
+            tkAString: if Fields^.Direct then Fields^.Kind := fkText else Fields^.Kind := fkAnyText;
+            tkSString, tkLString: Fields^.Kind := fkAnyText;
+            tkWString, tkUString: Fields^.Kind := fkAnyWide;
             tkFloat:
-              if P^.PropType = TypeInfo(TDateTime) then F^.Kind := fkDate
-              else if P^.PropType = TypeInfo(TDate) then F^.Kind := fkDateOnly
-              else if F^.Direct and (GetTypeData(P^.PropType)^.FloatType = ftCurr) then F^.Kind := fkMoney
-              else if F^.Direct and (GetTypeData(P^.PropType)^.FloatType = ftDouble) then F^.Kind := fkDouble
-              else F^.Kind := fkAnyFloat;
-            tkClass: F^.Kind := fkClass;
+              if Prop^.PropType = TypeInfo(TDateTime) then Fields^.Kind := fkDate
+              else if Prop^.PropType = TypeInfo(TDate) then Fields^.Kind := fkDateOnly
+              else if Fields^.Direct and (GetTypeData(Prop^.PropType)^.FloatType = ftCurr) then Fields^.Kind := fkMoney
+              else if Fields^.Direct and (GetTypeData(Prop^.PropType)^.FloatType = ftDouble) then Fields^.Kind := fkDouble
+              else Fields^.Kind := fkAnyFloat;
+            tkClass: Fields^.Kind := fkClass;
           else
-            raise EJson.CreateFmt('%s.%s: type not supported in JSON', [C.ClassName, P^.Name]);
+            raise EJson.CreateFmt('%s.%s: type not supported in JSON', [ClassRef.ClassName, Prop^.Name]);
           end;
       end;
     finally
@@ -1670,46 +1670,46 @@ begin
 end;
 
 { Lock-free read: a published layout never changes or leaves the list }
-function ShapeOf(C: TClass): PShape;
+function ShapeOf(ClassRef: TClass): PShape;
 var
-  H: Integer;
+  Hash: Integer;
 begin
-  H := (PtrUInt(C) shr 4) and 255;
-  Result := Shapes[H];
+  Hash := (PtrUInt(ClassRef) shr 4) and 255;
+  Result := Shapes[Hash];
   while Result <> nil do
   begin
-    if Result^.Cls = C then Exit;
+    if Result^.Cls = ClassRef then Exit;
     Result := Result^.Next;
   end;
   EnterCriticalSection(ShapeLock);
   try
-    Result := Shapes[H];
+    Result := Shapes[Hash];
     while Result <> nil do
     begin
-      if Result^.Cls = C then Exit;
+      if Result^.Cls = ClassRef then Exit;
       Result := Result^.Next;
     end;
-    Result := BuildShape(C);
-    Result^.Next := Shapes[H];
+    Result := BuildShape(ClassRef);
+    Result^.Next := Shapes[Hash];
     WriteBarrier;
-    Shapes[H] := Result;
+    Shapes[Hash] := Result;
   finally
     LeaveCriticalSection(ShapeLock);
   end;
 end;
 
-procedure TJsonWriter.Obj(O: TObject; Depth: Integer);
+procedure TJsonWriter.Obj(Instance: TObject; Depth: Integer);
 var
   I: Integer;
-  S: PShape;
-  L: TManagedList;
-  J: TJson;
-  F: ^TField;
-  A: Pointer;
+  Shape: PShape;
+  List: TManagedList;
+  Json: TJson;
+  Fields: ^TField;
+  Address: Pointer;
   Aware, First, IsTree: Boolean;
   Rule: TJsonRule;
 begin
-  if O = nil then
+  if Instance = nil then
   begin
     Add('null');
     Exit;
@@ -1717,87 +1717,87 @@ begin
   if Depth > MaxDepth + 1 then
     raise EJson.Create('Circular reference while generating JSON');
 
-  IsTree := O.ClassType = TJson; { the most common case, without climbing the hierarchy }
-  if not IsTree and (O is TManagedList) then
+  IsTree := Instance.ClassType = TJson; { the most common case, without climbing the hierarchy }
+  if not IsTree and (Instance is TManagedList) then
   begin
-    L := TManagedList(O);
+    List := TManagedList(Instance);
     Ch('[');
-    for I := 0 to L.FCount - 1 do
+    for I := 0 to List.FCount - 1 do
     begin
       if I > 0 then Ch(',');
-      Obj(L.FItems[I], Depth + 1);
+      Obj(List.FItems[I], Depth + 1);
     end;
     Ch(']');
     Exit;
   end;
 
-  if IsTree or (O is TJson) then
+  if IsTree or (Instance is TJson) then
   begin
-    J := TJson(O);
-    if J.FRef <> nil then
+    Json := TJson(Instance);
+    if Json.FRef <> nil then
     begin
-      Obj(J.FRef, Depth + 1);
+      Obj(Json.FRef, Depth + 1);
       Exit;
     end;
-    case J.FKind of
+    case Json.FKind of
       jkNull: Add('null');
-      jkBool, jkNumber: Add(J.FText);
-      jkString: Text(J.FText);
+      jkBool, jkNumber: Add(Json.FText);
+      jkString: Text(Json.FText);
       jkArray, jkObject:
         begin
-          if J.FKind = jkArray then Ch('[') else Ch('{');
-          J := J.FFirst;
-          while J <> nil do
+          if Json.FKind = jkArray then Ch('[') else Ch('{');
+          Json := Json.FFirst;
+          while Json <> nil do
           begin
-            if J <> TJson(O).FFirst then Ch(',');
-            if TJson(O).FKind = jkObject then
+            if Json <> TJson(Instance).FFirst then Ch(',');
+            if TJson(Instance).FKind = jkObject then
             begin
-              Text(J.FKey);
+              Text(Json.FKey);
               Ch(':');
             end;
-            Obj(J, Depth + 1);
-            J := J.FNext;
+            Obj(Json, Depth + 1);
+            Json := Json.FNext;
           end;
-          if TJson(O).FKind = jkArray then Ch(']') else Ch('}');
+          if TJson(Instance).FKind = jkArray then Ch(']') else Ch('}');
         end;
     end;
     Exit;
   end;
 
-  Aware := O is TJsonAware;
-  if Aware and TJsonAware(O).WriteJson(Self, Depth) then Exit;
-  S := ShapeOf(O.ClassType);
+  Aware := Instance is TJsonAware;
+  if Aware and TJsonAware(Instance).WriteJson(Self, Depth) then Exit;
+  Shape := ShapeOf(Instance.ClassType);
   First := True;
   Ch('{');
-  for I := 0 to High(S^.Fields) do
+  for I := 0 to High(Shape^.Fields) do
   begin
-    F := @S^.Fields[I];
-    if Aware then Rule := TJsonAware(O).JsonRule(I) else Rule := jrNormal;
+    Fields := @Shape^.Fields[I];
+    if Aware then Rule := TJsonAware(Instance).JsonRule(I) else Rule := jrNormal;
     if Rule = jrSkip then Continue;
     if First then First := False else Ch(',');
-    Add(F^.Prefix);
+    Add(Fields^.Prefix);
     if Rule = jrNull then
     begin
       Null;
       Continue;
     end;
-    A := Pointer(O) + F^.Offset; { only valid when Direct }
-    case F^.Kind of
-      fkInt32: Int(PLongint(A)^);
-      fkInt64: Int(PInt64(A)^);
-      fkText: Text(PAnsiString(A)^);
-      fkDouble: Float(PDouble(A)^);
-      fkMoney: Money(PInt64(A)^);
-      fkDateOnly: DateOnly(GetFloatProp(O, F^.Info));
-      fkDate: Date(GetFloatProp(O, F^.Info));
-      fkBool: if GetOrdProp(O, F^.Info) <> 0 then Add('true') else Add('false');
-      fkEnum: Text(GetEnumProp(O, F^.Info));
-      fkClass: Obj(GetObjectProp(O, F^.Info), Depth + 1);
-      fkAnyInt: Int(GetInt64Prop(O, F^.Info));
-      fkAnyQWord: Add(UIntToStr(QWord(GetInt64Prop(O, F^.Info))));
-      fkAnyText: Text(GetStrProp(O, F^.Info));
-      fkAnyWide: Text(UTF8Encode(GetUnicodeStrProp(O, F^.Info)));
-      fkAnyFloat: Float(GetFloatProp(O, F^.Info));
+    Address := Pointer(Instance) + Fields^.Offset; { only valid when Direct }
+    case Fields^.Kind of
+      fkInt32: Int(PLongint(Address)^);
+      fkInt64: Int(PInt64(Address)^);
+      fkText: Text(PAnsiString(Address)^);
+      fkDouble: Float(PDouble(Address)^);
+      fkMoney: Money(PInt64(Address)^);
+      fkDateOnly: DateOnly(GetFloatProp(Instance, Fields^.Info));
+      fkDate: Date(GetFloatProp(Instance, Fields^.Info));
+      fkBool: if GetOrdProp(Instance, Fields^.Info) <> 0 then Add('true') else Add('false');
+      fkEnum: Text(GetEnumProp(Instance, Fields^.Info));
+      fkClass: Obj(GetObjectProp(Instance, Fields^.Info), Depth + 1);
+      fkAnyInt: Int(GetInt64Prop(Instance, Fields^.Info));
+      fkAnyQWord: Add(UIntToStr(QWord(GetInt64Prop(Instance, Fields^.Info))));
+      fkAnyText: Text(GetStrProp(Instance, Fields^.Info));
+      fkAnyWide: Text(UTF8Encode(GetUnicodeStrProp(Instance, Fields^.Info)));
+      fkAnyFloat: Float(GetFloatProp(Instance, Fields^.Info));
     end;
   end;
   Ch('}');
@@ -1805,24 +1805,24 @@ end;
 
 function ObjectToJson(Obj: TObject): string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  W.Len := 0;
-  SetLength(W.Buf, 512);
-  W.Obj(Obj, 0);
-  SetLength(W.Buf, W.Len);
-  Result := W.Buf;
+  Writer.Len := 0;
+  SetLength(Writer.Buf, 512);
+  Writer.Obj(Obj, 0);
+  SetLength(Writer.Buf, Writer.Len);
+  Result := Writer.Buf;
 end;
 
-function JsonString(const S: string): string;
+function JsonString(const Text: string): string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  W.Len := 0;
-  SetLength(W.Buf, Length(S) + 16);
-  W.Text(S);
-  SetLength(W.Buf, W.Len);
-  Result := W.Buf;
+  Writer.Len := 0;
+  SetLength(Writer.Buf, Length(Text) + 16);
+  Writer.Text(Text);
+  SetLength(Writer.Buf, Writer.Len);
+  Result := Writer.Buf;
 end;
 
 { ---------- time zone ---------- }
@@ -1843,14 +1843,14 @@ end;
 procedure FreeShapes;
 var
   I: Integer;
-  S: PShape;
+  Shape: PShape;
 begin
   for I := 0 to High(Shapes) do
     while Shapes[I] <> nil do
     begin
-      S := Shapes[I];
-      Shapes[I] := S^.Next;
-      Dispose(S);
+      Shape := Shapes[I];
+      Shapes[I] := Shape^.Next;
+      Dispose(Shape);
     end;
 end;
 

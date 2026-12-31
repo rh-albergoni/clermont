@@ -209,31 +209,31 @@ begin
   Anna := NewUser('anna@x.com');
   Order := TOrder.New(['user_id', Anna.Id, 'title', 'a']);
   Token := Field(Ask('POST', '/api/login', '', '{"email":"anna@x.com","password":"secret"}'), 'token');
-  T('login and me', Field(Ask('GET', '/api/me', Token), 'email') = 'anna@x.com');
-  T('ability', Ask('GET', '/api/reading', Token).Status = 200);
+  Check('login and me', Field(Ask('GET', '/api/me', Token), 'email') = 'anna@x.com');
+  Check('ability', Ask('GET', '/api/reading', Token).Status = 200);
   Db.Execute('UPDATE a_users SET api_token = ? WHERE email = ?', [Sha256Hex('anna-key'), 'anna@x.com']);
-  T('ViaRequest', App.Handle('GET', '/api/key', '', ['X-Api-Key', 'anna-key']).Status = 200);
-  T('  a wrong key or the email does not get in', (App.Handle('GET', '/api/key', '', ['X-Api-Key', 'anna@x.com']).Status = 401) and
+  Check('ViaRequest', App.Handle('GET', '/api/key', '', ['X-Api-Key', 'anna-key']).Status = 200);
+  Check('  a wrong key or the email does not get in', (App.Handle('GET', '/api/key', '', ['X-Api-Key', 'anna@x.com']).Status = 401) and
     (App.Handle('GET', '/api/key', '', ['X-Api-Key', '']).Status = 401));
-  T('resource', (Ask('GET', '/api/orders', Token).Status = 200) and (Ask('GET', '/api/orders/' + IntToStr(Order.Id), Token).Status = 200));
-  T('Authorize', Ask('GET', '/api/orders/' + IntToStr(Order.Id) + '/publish', Token).Status = 200);
-  T('Can', Ask('GET', '/api/orders/' + IntToStr(Order.Id) + '/direct', Token).Status = 200);
+  Check('resource', (Ask('GET', '/api/orders', Token).Status = 200) and (Ask('GET', '/api/orders/' + IntToStr(Order.Id), Token).Status = 200));
+  Check('Authorize', Ask('GET', '/api/orders/' + IntToStr(Order.Id) + '/publish', Token).Status = 200);
+  Check('Can', Ask('GET', '/api/orders/' + IntToStr(Order.Id) + '/direct', Token).Status = 200);
   Reply := Ask('POST', '/api/jwt/login', '', '{"email":"anna@x.com","password":"secret"}');
   Reply := Ask('POST', '/api/jwt/renew', Field(Reply, 'access_token'));
-  T('jwt', Ask('GET', '/api/jwt/me', Field(Reply, 'access_token')).Status = 200);
-  T('logout', (Ask('POST', '/api/logout', Token).Status = 204) and (Ask('GET', '/api/me', Token).Status = 401));
+  Check('jwt', Ask('GET', '/api/jwt/me', Field(Reply, 'access_token')).Status = 200);
+  Check('logout', (Ask('POST', '/api/logout', Token).Status = 204) and (Ask('GET', '/api/me', Token).Status = 401));
   TCustomer.New(['email', 'dir@x.com', 'password', Anna.Password]);
-  T('custom provider', Auth.Guard('directory').Validate(['email', 'dir@x.com', 'password', 'secret']));
+  Check('custom provider', Auth.Guard('directory').Validate(['email', 'dir@x.com', 'password', 'secret']));
 
   Auth.SetUser(Anna);
   Response := Gate.Inspect('update', Order);
-  T('Gate', Response.Allowed and Gate.Denies('view-report') and Anna.Can('move', [Order, 3]) and Anna.Can('create', TOrder) and
+  Check('Gate', Response.Allowed and Gate.Denies('view-report') and Anna.Can('move', [Order, 3]) and Anna.Can('create', TOrder) and
     Gate.ForUser(Anna).Allows('update', Order));
   Auth.Logout;
 
   ApiTokens.ActingAs(Anna, ['orders:read']);
-  T('ActingAs', Ask('GET', '/api/reading').Status = 200);
-  T('forgot password', Password.SendResetLink(['email', 'anna@x.com']) = psResetLinkSent);
+  Check('ActingAs', Ask('GET', '/api/reading').Status = 200);
+  Check('forgot password', Password.SendResetLink(['email', 'anna@x.com']) = psResetLinkSent);
 end;
 
 begin

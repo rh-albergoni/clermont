@@ -107,7 +107,7 @@ type
     function AssertNotStreamed: TTestResponse;
 
     { ---- reading ---- }
-    { JSON node: AssertEquals(1, R.Json('data.id')); '' = everything; nil if it does not exist }
+    { JSON node: AssertEquals(1, Response.Json('data.id')); '' = everything; nil if it does not exist }
     function Json(const Path: string = ''): TJson;
     { the value must exist }
     function JsonStr(const Path: string): string;
@@ -269,16 +269,16 @@ var
 
 function SourceOf(Addr: CodePointer): string;
 var
-  S: string;
-  P: Integer;
+  Text: string;
+  Position: Integer;
 begin
   { "$00401234  FUNCTION,  line 10 of x.pas"; without debug info there is no 'line' }
-  S := BackTraceStrFunc(Addr);
-  P := Pos(' line ', S);
-  if P = 0 then Exit('');
-  System.Delete(S, 1, P + 5);
-  P := Pos(' of ', S);
-  Result := Trim(Copy(S, P + 4, MaxInt)) + ':' + Trim(Copy(S, 1, P - 1));
+  Text := BackTraceStrFunc(Addr);
+  Position := Pos(' line ', Text);
+  if Position = 0 then Exit('');
+  System.Delete(Text, 1, Position + 5);
+  Position := Pos(' of ', Text);
+  Result := Trim(Copy(Text, Position + 4, MaxInt)) + ':' + Trim(Copy(Text, 1, Position - 1));
 end;
 
 function IsInternal(const Source: string): Boolean;
@@ -290,23 +290,23 @@ function CurrentErrorFrames: TStringArray;
 
   procedure Add(Addr: CodePointer);
   var
-    S: string;
+    Text: string;
   begin
-    S := SourceOf(Addr);
-    if (S = '') or IsInternal(S) then Exit;
+    Text := SourceOf(Addr);
+    if (Text = '') or IsInternal(Text) then Exit;
     SetLength(Result, Length(Result) + 1);
-    Result[High(Result)] := S;
+    Result[High(Result)] := Text;
   end;
 
 var
-  I, N: Integer;
+  I, Count: Integer;
   Frames: PCodePointer;
 begin
   Result := nil;
-  N := ExceptFrameCount;
+  Count := ExceptFrameCount;
   Frames := ExceptFrames;
   Add(ExceptAddr);
-  for I := 0 to N - 1 do Add(Frames[I]);
+  for I := 0 to Count - 1 do Add(Frames[I]);
 end;
 
 { last Render function registered: it is consulted before all others and never responds }
@@ -334,13 +334,13 @@ begin
   Pending := Exception(AcquireExceptionObject);
 end;
 
-function Skip(C: TMiddlewareClass): Boolean;
+function Skip(Middleware: TMiddlewareClass): Boolean;
 var
   I: Integer;
 begin
   if SkipAll then Exit(True);
   for I := 0 to High(SkipList) do
-    if C.InheritsFrom(SkipList[I]) then Exit(True);
+    if Middleware.InheritsFrom(SkipList[I]) then Exit(True);
   Result := False;
 end;
 
@@ -369,15 +369,15 @@ end;
 function TTestResponse.Context: string;
 var
   Body: string;
-  J: TJson;
+  Node: TJson;
 begin
   Body := FContent;
   if (Body <> '') and (Pos('json', FType) > 0) then
     try
-      J := ParseJson(Body);
+      Node := ParseJson(Body);
       { with APP_DEBUG, the stack would hide what matters }
-      if (J.Kind = jkObject) and (J.Find('exception') <> nil) then J.Remove('trace');
-      Body := PrettyJson(J);
+      if (Node.Kind = jkObject) and (Node.Find('exception') <> nil) then Node.Remove('trace');
+      Body := PrettyJson(Node);
     except
       on E: Exception do Body := FContent;
     end
@@ -463,58 +463,58 @@ end;
 
 function TTestResponse.JsonStr(const Path: string): string;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Json(Path);
-  Expect(J <> nil, 'Missing "' + Path + '" in the JSON.');
-  Result := J.AsString;
+  Node := Json(Path);
+  Expect(Node <> nil, 'Missing "' + Path + '" in the JSON.');
+  Result := Node.AsString;
 end;
 
 function TTestResponse.JsonInt(const Path: string): Int64;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Json(Path);
-  Expect((J <> nil) and J.TryInt(Result), '"' + Path + '" is not an integer in the JSON.');
+  Node := Json(Path);
+  Expect((Node <> nil) and Node.TryInt(Result), '"' + Path + '" is not an integer in the JSON.');
 end;
 
 { only the keys Expected also has, so the diff does not show what nobody asked for }
 function Relevant(Expected, Actual: TJson): TJson;
 var
-  C, Other: TJson;
+  Child, Other: TJson;
 begin
   if (Actual = nil) or (Expected.Kind <> Actual.Kind) or not (Expected.Kind in [jkArray, jkObject]) then Exit(Actual);
   Result := TJson.New(Expected.Kind);
   if Expected.Kind = jkArray then
   begin
-    C := Expected.First;
+    Child := Expected.First;
     Other := Actual.First;
-    while (C <> nil) and (Other <> nil) do
+    while (Child <> nil) and (Other <> nil) do
     begin
-      Result.Add('', Relevant(C, Other).Clone);
-      C := C.Next;
+      Result.Add('', Relevant(Child, Other).Clone);
+      Child := Child.Next;
       Other := Other.Next;
     end;
     Exit;
   end;
-  C := Expected.First;
-  while C <> nil do
+  Child := Expected.First;
+  while Child <> nil do
   begin
-    Other := Actual.Find(C.Key);
-    if Other <> nil then Result.Add(C.Key, Relevant(C, Other).Clone);
-    C := C.Next;
+    Other := Actual.Find(Child.Key);
+    if Other <> nil then Result.Add(Child.Key, Relevant(Child, Other).Clone);
+    Child := Child.Next;
   end;
 end;
 
 function TTestResponse.AssertJson(Expected: TJson): TTestResponse;
 var
-  E: TJson;
+  Node: TJson;
 begin
   CountAssertion;
-  E := PlainJson(Expected);
-  if not JsonEquals(E, Root, True) then
+  Node := PlainJson(Expected);
+  if not JsonEquals(Node, Root, True) then
     AssertionFailed('The JSON does not contain the expected data.'#10 +
-      LineDiff(PrettyJson(E, True), PrettyJson(Relevant(E, Root), True)) + #10 + Context);
+      LineDiff(PrettyJson(Node, True), PrettyJson(Relevant(Node, Root), True)) + #10 + Context);
   Result := Self;
 end;
 
@@ -525,32 +525,32 @@ end;
 
 function TTestResponse.AssertJson(Proc: TJsonAssertions): TTestResponse;
 var
-  J: TAssertableJson;
+  NewJson: TAssertableJson;
 begin
-  J := TAssertableJson.Create(Root);
-  Proc(J);
-  J.Interacted;
+  NewJson := TAssertableJson.Create(Root);
+  Proc(NewJson);
+  NewJson.Interacted;
   Result := Self;
 end;
 
 function TTestResponse.AssertJson(Proc: TJsonAssertionsMethod): TTestResponse;
 var
-  J: TAssertableJson;
+  NewJson: TAssertableJson;
 begin
-  J := TAssertableJson.Create(Root);
-  Proc(J);
-  J.Interacted;
+  NewJson := TAssertableJson.Create(Root);
+  Proc(NewJson);
+  NewJson.Interacted;
   Result := Self;
 end;
 
 function TTestResponse.AssertExactJson(Expected: TJson): TTestResponse;
 var
-  E: TJson;
+  Node: TJson;
 begin
   CountAssertion;
-  E := PlainJson(Expected);
-  if not JsonEquals(E, Root) then
-    AssertionFailed('The JSON is not exactly as expected.'#10 + LineDiff(PrettyJson(E, True), PrettyJson(Root, True)));
+  Node := PlainJson(Expected);
+  if not JsonEquals(Node, Root) then
+    AssertionFailed('The JSON is not exactly as expected.'#10 + LineDiff(PrettyJson(Node, True), PrettyJson(Root, True)));
   Result := Self;
 end;
 
@@ -561,39 +561,39 @@ end;
 
 function TTestResponse.AssertJsonFragment(const Pairs: array of TJsonValue): TTestResponse;
 var
-  C: TJson;
+  Child: TJson;
 begin
-  C := PairsToTree(Pairs).First;
-  while C <> nil do
+  Child := PairsToTree(Pairs).First;
+  while Child <> nil do
   begin
-    Expect(JsonHasPair(Root, C.Key, C), 'The JSON does not have, anywhere, ' + JsonString(C.Key) + ': ' + PrettyJson(C) + '.');
-    C := C.Next;
+    Expect(JsonHasPair(Root, Child.Key, Child), 'The JSON does not have, anywhere, ' + JsonString(Child.Key) + ': ' + PrettyJson(Child) + '.');
+    Child := Child.Next;
   end;
   Result := Self;
 end;
 
 function TTestResponse.AssertJsonMissing(const Pairs: array of TJsonValue): TTestResponse;
 var
-  C: TJson;
+  Child: TJson;
 begin
-  C := PairsToTree(Pairs).First;
-  while C <> nil do
+  Child := PairsToTree(Pairs).First;
+  while Child <> nil do
   begin
-    Expect(not JsonHasPair(Root, C.Key, C), 'The JSON should not have ' + JsonString(C.Key) + ': ' + PrettyJson(C) + '.');
-    C := C.Next;
+    Expect(not JsonHasPair(Root, Child.Key, Child), 'The JSON should not have ' + JsonString(Child.Key) + ': ' + PrettyJson(Child) + '.');
+    Child := Child.Next;
   end;
   Result := Self;
 end;
 
 function TTestResponse.AssertJsonPath(const Path: string; const Expected: TJsonValue): TTestResponse;
 var
-  J, E: TJson;
+  Node, Document: TJson;
 begin
-  J := Json(Path);
-  Expect(J <> nil, 'Missing "' + Path + '" in the JSON.');
-  E := ValueToJson(Expected);
-  if not JsonEquals(E, J) then
-    AssertionFailed('"' + Path + '" has a different value.'#10 + LineDiff(PrettyJson(E, True), PrettyJson(J, True)));
+  Node := Json(Path);
+  Expect(Node <> nil, 'Missing "' + Path + '" in the JSON.');
+  Document := ValueToJson(Expected);
+  if not JsonEquals(Document, Node) then
+    AssertionFailed('"' + Path + '" has a different value.'#10 + LineDiff(PrettyJson(Document, True), PrettyJson(Node, True)));
   Result := Self;
 end;
 
@@ -626,11 +626,11 @@ end;
 
 function TTestResponse.AssertJsonCount(Count: Integer; const Path: string): TTestResponse;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Json(Path);
-  Expect((J <> nil) and (J.Kind in [jkArray, jkObject]), PathTitle(Path) + ' is not a list.');
-  Result := Expect(J.Count = Count, PathTitle(Path) + ' should have ' + IntToStr(Count) + ' item(s), but has ' + IntToStr(J.Count) + '.');
+  Node := Json(Path);
+  Expect((Node <> nil) and (Node.Kind in [jkArray, jkObject]), PathTitle(Path) + ' is not a list.');
+  Result := Expect(Node.Count = Count, PathTitle(Path) + ' should have ' + IntToStr(Count) + ' item(s), but has ' + IntToStr(Node.Count) + '.');
 end;
 
 function TTestResponse.AssertJsonStructure(const Paths: array of string): TTestResponse;
@@ -641,18 +641,18 @@ end;
 
 function TTestResponse.AssertJsonIsArray(const Path: string): TTestResponse;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Json(Path);
-  Result := Expect((J <> nil) and (J.Kind = jkArray), PathTitle(Path) + ' is not an array.');
+  Node := Json(Path);
+  Result := Expect((Node <> nil) and (Node.Kind = jkArray), PathTitle(Path) + ' is not an array.');
 end;
 
 function TTestResponse.AssertJsonIsObject(const Path: string): TTestResponse;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Json(Path);
-  Result := Expect((J <> nil) and (J.Kind = jkObject), PathTitle(Path) + ' is not an object.');
+  Node := Json(Path);
+  Result := Expect((Node <> nil) and (Node.Kind = jkObject), PathTitle(Path) + ' is not an object.');
 end;
 
 function TTestResponse.Errors(const Key: string): TJson;
@@ -663,20 +663,20 @@ end;
 
 function TTestResponse.AssertJsonValidationErrorFor(const Field, MsgPart, Key: string): TTestResponse;
 var
-  E, F, C: TJson;
+  Node, Document, Child: TJson;
 begin
-  E := Errors(Key);
-  Expect(E <> nil, 'The response has no validation errors in "' + Key + '".');
-  F := E.Find(Field);
-  Expect(F <> nil, 'No validation error for "' + Field + '".');
+  Node := Errors(Key);
+  Expect(Node <> nil, 'The response has no validation errors in "' + Key + '".');
+  Document := Node.Find(Field);
+  Expect(Document <> nil, 'No validation error for "' + Field + '".');
   Result := Self;
   if MsgPart = '' then Exit;
-  if F.Kind <> jkArray then Exit(Expect(Pos(MsgPart, F.AsString) > 0, 'The error for "' + Field + '" does not contain "' + MsgPart + '".'));
-  C := F.First;
-  while C <> nil do
+  if Document.Kind <> jkArray then Exit(Expect(Pos(MsgPart, Document.AsString) > 0, 'The error for "' + Field + '" does not contain "' + MsgPart + '".'));
+  Child := Document.First;
+  while Child <> nil do
   begin
-    if Pos(MsgPart, C.AsString) > 0 then Exit;
-    C := C.Next;
+    if Pos(MsgPart, Child.AsString) > 0 then Exit;
+    Child := Child.Next;
   end;
   Expect(False, 'No error for "' + Field + '" contains "' + MsgPart + '".');
 end;
@@ -692,17 +692,17 @@ end;
 
 function TTestResponse.AssertJsonMissingValidationErrors(const Fields: array of string; const Key: string): TTestResponse;
 var
-  E: TJson;
+  Node: TJson;
   I: Integer;
 begin
   CountAssertion;
   Result := Self;
   { 204 and the like: no body, no errors }
   if FContent = '' then Exit;
-  E := Errors(Key);
-  if E = nil then Exit;
-  if Length(Fields) = 0 then Expect(E.Count = 0, 'The response should not have validation errors.');
-  for I := 0 to High(Fields) do Expect(E.Find(Fields[I]) = nil, 'There should be no validation error for "' + Fields[I] + '".');
+  Node := Errors(Key);
+  if Node = nil then Exit;
+  if Length(Fields) = 0 then Expect(Node.Count = 0, 'The response should not have validation errors.');
+  for I := 0 to High(Fields) do Expect(Node.Find(Fields[I]) = nil, 'There should be no validation error for "' + Fields[I] + '".');
 end;
 
 function TTestResponse.AssertInvalid(const Fields: array of string): TTestResponse;
@@ -719,22 +719,22 @@ end;
 
 function TTestResponse.AllHeaders(const Name: string): TStringArray;
 var
-  L: TStringList;
-  I, P: Integer;
+  Lines: TStringList;
+  I, Position: Integer;
 begin
   Result := nil;
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.Text := FHeaders;
-    for I := 0 to L.Count - 1 do
+    Lines.Text := FHeaders;
+    for I := 0 to Lines.Count - 1 do
     begin
-      P := Pos(':', L[I]);
-      if (P = 0) or not SameText(Trim(Copy(L[I], 1, P - 1)), Name) then Continue;
+      Position := Pos(':', Lines[I]);
+      if (Position = 0) or not SameText(Trim(Copy(Lines[I], 1, Position - 1)), Name) then Continue;
       SetLength(Result, Length(Result) + 1);
-      Result[High(Result)] := Trim(Copy(L[I], P + 1, MaxInt));
+      Result[High(Result)] := Trim(Copy(Lines[I], Position + 1, MaxInt));
     end;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
@@ -753,27 +753,27 @@ end;
 
 function TTestResponse.AssertHeader(const Name, Value: string): TTestResponse;
 var
-  S, All: string;
+  Item, All: string;
 begin
   AssertHeader(Name);
   All := '';
   Result := Self;
-  for S in AllHeaders(Name) do
+  for Item in AllHeaders(Name) do
   begin
-    if S = Value then Exit;
-    All := All + #10'+' + S;
+    if Item = Value then Exit;
+    All := All + #10'+' + Item;
   end;
   AssertionFailed('Header ' + Name + ' has a different value.'#10'--- Expected'#10'+++ Received'#10'-' + Value + All);
 end;
 
 function TTestResponse.AssertHeaderContains(const Name, Part: string): TTestResponse;
 var
-  S: string;
+  Item: string;
 begin
   AssertHeader(Name);
   Result := Self;
-  for S in AllHeaders(Name) do
-    if Pos(Part, S) > 0 then Exit;
+  for Item in AllHeaders(Name) do
+    if Pos(Part, Item) > 0 then Exit;
   AssertionFailed('Header ' + Name + ' does not contain "' + Part + '": ' + GetHeader(Name));
 end;
 
@@ -784,15 +784,15 @@ end;
 
 function TTestResponse.FindCookie(const Name: string; out Value: string): Boolean;
 var
-  S: string;
-  P: Integer;
+  Item: string;
+  Position: Integer;
 begin
-  for S in AllHeaders('Set-Cookie') do
-    if Copy(S, 1, Length(Name) + 1) = Name + '=' then
+  for Item in AllHeaders('Set-Cookie') do
+    if Copy(Item, 1, Length(Name) + 1) = Name + '=' then
     begin
-      P := Pos(';', S);
-      if P = 0 then P := Length(S) + 1;
-      Value := Copy(S, Length(Name) + 2, P - Length(Name) - 2);
+      Position := Pos(';', Item);
+      if Position = 0 then Position := Length(Item) + 1;
+      Value := Copy(Item, Length(Name) + 2, Position - Length(Name) - 2);
       Value := UrlDecode(PChar(Value), Length(Value), False);
       Exit(True);
     end;
@@ -802,56 +802,56 @@ end;
 
 function TTestResponse.AssertCookie(const Name: string): TTestResponse;
 var
-  V: string;
+  Value: string;
 begin
-  Result := Expect(FindCookie(Name, V), 'The response does not set the cookie ' + Name + '.');
+  Result := Expect(FindCookie(Name, Value), 'The response does not set the cookie ' + Name + '.');
 end;
 
 function TTestResponse.AssertCookie(const Name, Value: string): TTestResponse;
 var
-  V: string;
+  Text: string;
 begin
   AssertCookie(Name);
-  FindCookie(Name, V);
-  Result := Expect(V = Value, 'Cookie ' + Name + ' is "' + V + '", but should be "' + Value + '".');
+  FindCookie(Name, Text);
+  Result := Expect(Text = Value, 'Cookie ' + Name + ' is "' + Text + '", but should be "' + Value + '".');
 end;
 
 function TTestResponse.AssertCookieMissing(const Name: string): TTestResponse;
 var
-  V: string;
+  Value: string;
 begin
-  Result := Expect(not FindCookie(Name, V), 'The response should not set the cookie ' + Name + '.');
+  Result := Expect(not FindCookie(Name, Value), 'The response should not set the cookie ' + Name + '.');
 end;
 
 function DownloadName(const Disposition: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := Pos('filename*=UTF-8''''', Disposition);
-  if P > 0 then
+  Position := Pos('filename*=UTF-8''''', Disposition);
+  if Position > 0 then
   begin
-    Result := Copy(Disposition, P + 17, MaxInt);
-    P := Pos(';', Result);
-    if P > 0 then SetLength(Result, P - 1);
+    Result := Copy(Disposition, Position + 17, MaxInt);
+    Position := Pos(';', Result);
+    if Position > 0 then SetLength(Result, Position - 1);
     Exit(UrlDecode(PChar(Result), Length(Result), False));
   end;
-  P := Pos('filename=', Disposition);
-  if P = 0 then Exit('');
-  Result := Copy(Disposition, P + 9, MaxInt);
-  P := Pos(';', Result);
-  if P > 0 then SetLength(Result, P - 1);
+  Position := Pos('filename=', Disposition);
+  if Position = 0 then Exit('');
+  Result := Copy(Disposition, Position + 9, MaxInt);
+  Position := Pos(';', Result);
+  if Position > 0 then SetLength(Result, Position - 1);
   Result := Trim(Result);
   if (Length(Result) > 1) and (Result[1] = '"') then Result := Copy(Result, 2, Length(Result) - 2);
 end;
 
 function TTestResponse.AssertDownload(const FileName: string): TTestResponse;
 var
-  D, Name: string;
+  Header, Name: string;
 begin
-  D := GetHeader('Content-Disposition');
-  Result := Expect(Pos('attachment', LowerCase(D)) = 1, 'The response is not a download (Content-Disposition: ' + D + ').');
+  Header := GetHeader('Content-Disposition');
+  Result := Expect(Pos('attachment', LowerCase(Header)) = 1, 'The response is not a download (Content-Disposition: ' + Header + ').');
   if FileName = '' then Exit;
-  Name := DownloadName(D);
+  Name := DownloadName(Header);
   Expect(Name = FileName, 'The download is named "' + Name + '", but should be named "' + FileName + '".');
 end;
 
@@ -967,45 +967,45 @@ begin
   Result.Content := Content;
 end;
 
-function Word16(V: Integer): string;
+function Word16(Value: Integer): string;
 begin
-  Result := Chr(V and $FF) + Chr(V shr 8 and $FF);
+  Result := Chr(Value and $FF) + Chr(Value shr 8 and $FF);
 end;
 
 { 1x1 frame on a canvas of the requested size: valid GIF, no compression needed }
-function GifBytes(W, H: Integer): string;
+function GifBytes(Width, Hash: Integer): string;
 begin
-  Result := 'GIF89a' + Word16(W) + Word16(H) + #$80#0#0 + #0#0#0#255#255#255 + ',' + #0#0#0#0#1#0#1#0#0 + #2#2'D'#1#0 + ';';
+  Result := 'GIF89a' + Word16(Width) + Word16(Hash) + #$80#0#0 + #0#0#0#255#255#255 + ',' + #0#0#0#0#1#0#1#0#0 + #2#2'D'#1#0 + ';';
 end;
 
 function TFileFactory.Image(const Name: string; Width, Height: Integer): TFakeFile;
 var
   Img: TFPMemoryImage;
-  W: TFPCustomImageWriter;
-  S: TStringStream;
+  ImageWriter: TFPCustomImageWriter;
+  Stream: TStringStream;
   Ext: string;
 begin
   if (Width < 1) or (Height < 1) or (Width > 65535) or (Height > 65535) then
     raise EConvertError.Create('Invalid image size');
   Ext := LowerCase(ExtractFileExt(Name));
   if Ext = '.gif' then Exit(CreateWithContent(Name, GifBytes(Width, Height)));
-  W := nil;
+  ImageWriter := nil;
   case Ext of
-    '.png': W := TFPWriterPNG.Create;
-    '.jpg', '.jpeg': W := TFPWriterJPEG.Create;
-    '.bmp': W := TFPWriterBMP.Create;
+    '.png': ImageWriter := TFPWriterPNG.Create;
+    '.jpg', '.jpeg': ImageWriter := TFPWriterJPEG.Create;
+    '.bmp': ImageWriter := TFPWriterBMP.Create;
   else
     raise EConvertError.Create('UploadedFile.Fake.Image only creates png, jpg, gif and bmp: ' + Name);
   end;
   Img := TFPMemoryImage.Create(Width, Height);
-  S := TStringStream.Create('');
+  Stream := TStringStream.Create('');
   try
-    Img.SaveToStream(S, W);
-    Result := CreateWithContent(Name, S.DataString);
+    Img.SaveToStream(Stream, ImageWriter);
+    Result := CreateWithContent(Name, Stream.DataString);
   finally
-    S.Free;
+    Stream.Free;
     Img.Free;
-    W.Free;
+    ImageWriter.Free;
   end;
 end;
 
@@ -1037,79 +1037,79 @@ end;
 { 'http://host/x?y' -> '/x?y', host and https }
 procedure SplitUrl(const Url: string; out Path, Host: string; out Https: Boolean);
 var
-  P: Integer;
+  Position: Integer;
 begin
   Path := Url;
   Host := '';
   Https := False;
-  P := Pos('://', Url);
-  if (P > 0) and ((Pos('/', Url) = P + 1)) then
+  Position := Pos('://', Url);
+  if (Position > 0) and ((Pos('/', Url) = Position + 1)) then
   begin
-    Https := SameText(Copy(Url, 1, P - 1), 'https');
-    Host := Copy(Url, P + 3, MaxInt);
-    P := 1;
-    while (P <= Length(Host)) and not (Host[P] in ['/', '?', '#']) do Inc(P);
-    Path := Copy(Host, P, MaxInt);
-    SetLength(Host, P - 1);
+    Https := SameText(Copy(Url, 1, Position - 1), 'https');
+    Host := Copy(Url, Position + 3, MaxInt);
+    Position := 1;
+    while (Position <= Length(Host)) and not (Host[Position] in ['/', '?', '#']) do Inc(Position);
+    Path := Copy(Host, Position, MaxInt);
+    SetLength(Host, Position - 1);
   end;
-  P := Pos('#', Path);
-  if P > 0 then SetLength(Path, P - 1);
+  Position := Pos('#', Path);
+  if Position > 0 then SetLength(Path, Position - 1);
   if (Path = '') or (Path[1] <> '/') then Path := '/' + Path;
 end;
 
-function ReadStream(S: TStream): string;
+function ReadStream(Stream: TStream): string;
 begin
   Result := '';
-  S.Position := 0;
-  SetLength(Result, S.Size);
-  if Result <> '' then S.ReadBuffer(Result[1], Length(Result));
+  Stream.Position := 0;
+  SetLength(Result, Stream.Size);
+  if Result <> '' then Stream.ReadBuffer(Result[1], Length(Result));
 end;
 
 function ReadWhole(const FileName: string): string;
 var
-  F: TFileStream;
+  Stream: TFileStream;
 begin
-  F := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
+  Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyNone);
   try
-    Result := ReadStream(F);
+    Result := ReadStream(Stream);
   finally
-    F.Free;
+    Stream.Free;
   end;
 end;
 
 { what matters from the app response leaves the request scope, which is about to close }
-procedure CopyResponse(R: TResponse; T: TTestResponse);
+procedure CopyResponse(Response: TResponse; AResponse: TTestResponse);
 var
-  S: TStream;
+  Stream: TStream;
 begin
-  T.FStatus := R.Status;
-  T.FContent := R.Content;
-  T.FHeaders := R.Headers;
-  T.FType := R.ContentType;
-  T.FFile := R.FilePath;
-  if R.FilePath <> '' then T.FContent := ReadWhole(R.FilePath)
-  else if R.IsStream then
+  AResponse.FStatus := Response.Status;
+  AResponse.FContent := Response.Content;
+  AResponse.FHeaders := Response.Headers;
+  AResponse.FType := Response.ContentType;
+  AResponse.FFile := Response.FilePath;
+  if Response.FilePath <> '' then AResponse.FContent := ReadWhole(Response.FilePath)
+  else if Response.IsStream then
   begin
-    T.FStreamed := True;
-    S := R.TakeStream;
+    AResponse.FStreamed := True;
+    Stream := Response.TakeStream;
     try
-      T.FContent := ReadStream(S);
+      AResponse.FContent := ReadStream(Stream);
     finally
-      S.Free;
+      Stream.Free;
     end;
   end;
-  if (T.FType <> '') and ((T.FContent <> '') or (T.FFile <> '')) then
+  if (AResponse.FType <> '') and ((AResponse.FContent <> '') or (AResponse.FFile <> '')) then
   begin
-    if T.FHeaders <> '' then T.FHeaders := #13#10 + T.FHeaders;
-    T.FHeaders := 'Content-Type: ' + T.FType + T.FHeaders;
+    if AResponse.FHeaders <> '' then AResponse.FHeaders := #13#10 + AResponse.FHeaders;
+    AResponse.FHeaders := 'Content-Type: ' + AResponse.FType + AResponse.FHeaders;
   end;
 end;
 
 function HasLine(const Headers, Name: string): Boolean;
 var
-  S: TSlice;
+  Slice: TSlice;
 begin
-  Result := FindHeader(Headers, Name, S);
+  Result := FindHeader(Headers, Name, Slice);
 end;
 
 function TRequestCase.Send(const Method, Url, Body, ContentType: string; const Headers: array of string): TTestResponse;
@@ -1195,47 +1195,47 @@ end;
 
 { ---- forms ---- }
 
-procedure FlattenForm(J: TJson; const Name: string; L: TStrings);
+procedure FlattenForm(Json: TJson; const Name: string; Lines: TStrings);
 var
-  C: TJson;
-  I: Integer;
+  Child: TJson;
+  Index: Integer;
 begin
-  if not (J.Kind in [jkArray, jkObject]) then
+  if not (Json.Kind in [jkArray, jkObject]) then
   begin
     { in a form: true = 1, false = 0, null = empty }
-    if J.Kind = jkBool then L.Add(Name + #0 + IntToStr(Ord(J.AsBool)))
-    else if J.Kind = jkNull then L.Add(Name + #0)
-    else L.Add(Name + #0 + J.Text);
+    if Json.Kind = jkBool then Lines.Add(Name + #0 + IntToStr(Ord(Json.AsBool)))
+    else if Json.Kind = jkNull then Lines.Add(Name + #0)
+    else Lines.Add(Name + #0 + Json.Text);
     Exit;
   end;
-  I := 0;
-  C := J.First;
-  while C <> nil do
+  Index := 0;
+  Child := Json.First;
+  while Child <> nil do
   begin
-    if J.Kind = jkArray then FlattenForm(C, Name + '[' + IntToStr(I) + ']', L) else FlattenForm(C, Name + '[' + C.Key + ']', L);
-    Inc(I);
-    C := C.Next;
+    if Json.Kind = jkArray then FlattenForm(Child, Name + '[' + IntToStr(Index) + ']', Lines) else FlattenForm(Child, Name + '[' + Child.Key + ']', Lines);
+    Inc(Index);
+    Child := Child.Next;
   end;
 end;
 
-function Quoted(const S: string): string;
+function Quoted(const Text: string): string;
 begin
-  Result := StringReplace(S, '"', '%22', [rfReplaceAll]);
+  Result := StringReplace(Text, '"', '%22', [rfReplaceAll]);
   Result := StringReplace(Result, #13, '%0D', [rfReplaceAll]);
   Result := StringReplace(Result, #10, '%0A', [rfReplaceAll]);
 end;
 
 function TRequestCase.SendForm(const Method, Url: string; const Pairs: array of TJsonValue; const Headers: array of string): TTestResponse;
 var
-  I, P: Integer;
-  L: TStringList;
+  I, Position: Integer;
+  Lines: TStringList;
   Files: array of record Name: string; Item: TUploadedFile; end;
-  Body, Mark, S: string;
+  Body, Mark, Text: string;
 begin
   if Odd(Length(Pairs)) then raise EConvertError.Create('The form expects pairs: field, value');
   Files := nil;
   Body := '';
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
     for I := 0 to Length(Pairs) div 2 - 1 do
       if Pairs[I * 2 + 1].AsObject is TUploadedFile then
@@ -1245,23 +1245,23 @@ begin
         Files[High(Files)].Item := TUploadedFile(Pairs[I * 2 + 1].AsObject);
       end
       else
-        FlattenForm(ValueToJson(Pairs[I * 2 + 1]), Pairs[I * 2].AsText, L);
+        FlattenForm(ValueToJson(Pairs[I * 2 + 1]), Pairs[I * 2].AsText, Lines);
     if Files = nil then
     begin
-      for S in L do
+      for Text in Lines do
       begin
-        P := Pos(#0, S);
+        Position := Pos(#0, Text);
         if Body <> '' then Body := Body + '&';
-        Body := Body + UrlEncode(Copy(S, 1, P - 1)) + '=' + UrlEncode(Copy(S, P + 1, MaxInt));
+        Body := Body + UrlEncode(Copy(Text, 1, Position - 1)) + '=' + UrlEncode(Copy(Text, Position + 1, MaxInt));
       end;
       Exit(Send(Method, Url, Body, 'application/x-www-form-urlencoded', Headers));
     end;
     Mark := '----FwTest' + IntToHex(Random(MaxInt), 8) + IntToHex(Random(MaxInt), 8);
-    for S in L do
+    for Text in Lines do
     begin
-      P := Pos(#0, S);
-      Body := Body + '--' + Mark + #13#10'Content-Disposition: form-data; name="' + Quoted(Copy(S, 1, P - 1)) + '"'#13#10#13#10 +
-        Copy(S, P + 1, MaxInt) + #13#10;
+      Position := Pos(#0, Text);
+      Body := Body + '--' + Mark + #13#10'Content-Disposition: form-data; name="' + Quoted(Copy(Text, 1, Position - 1)) + '"'#13#10#13#10 +
+        Copy(Text, Position + 1, MaxInt) + #13#10;
     end;
     for I := 0 to High(Files) do
     begin
@@ -1272,7 +1272,7 @@ begin
     end;
     Body := Body + '--' + Mark + '--'#13#10;
   finally
-    L.Free;
+    Lines.Free;
   end;
   Result := Send(Method, Url, Body, 'multipart/form-data; boundary=' + Mark, Headers);
 end;

@@ -15,39 +15,39 @@ type
 { ---- numbers as text, with exact precision (they never go through Double) ---- }
 
 { [+-]digits[.digits][e[+-]n], no spaces }
-function IsNumberText(const S: string): Boolean;
+function IsNumberText(const Text: string): Boolean;
 { -1, 0, 1; False if either is not a number or has an exponent above 1000 }
-function CompareNumbers(const A, B: string; out Order: Integer): Boolean;
+function CompareNumbers(const Left, Right: string; out Order: Integer): Boolean;
 { 1.50 -> 1.5; 1.0 -> 1; 007 -> 7 (compares values as text) }
-function CanonicalNumber(const S: string): string;
+function CanonicalNumber(const Text: string): string;
 { Step with up to 17 digits }
-function IsMultipleOf(const S, Step: string): Boolean;
+function IsMultipleOf(const Text, Step: string): Boolean;
 { decimal places as written; -1 if it is not a plain number (no exponent) }
-function DecimalPlaces(const S: string): Integer;
-function OnlyDigits(const S: string): Boolean;
+function DecimalPlaces(const Text: string): Integer;
+function OnlyDigits(const Text: string): Boolean;
 
 { ---- text ---- }
-function IsBlankText(const S: string): Boolean;
-function IsEmail(const S: string; Mode: TEmailMode = emRfc): Boolean;
+function IsBlankText(const Text: string): Boolean;
+function IsEmail(const Text: string; Mode: TEmailMode = emRfc): Boolean;
 { part after the last @ }
-function EmailDomain(const S: string): string;
+function EmailDomain(const Text: string): string;
 { empty Schemes = default list (IANA) }
-function IsUrl(const S: string; const Schemes: array of string): Boolean;
+function IsUrl(const Text: string; const Schemes: array of string): Boolean;
 { host of a URL; '' if there is none }
-function UrlHost(const S: string): string;
-function IsIp(const S: string; Kind: TIpKind = ipAny): Boolean;
-function IsMacAddress(const S: string): Boolean;
+function UrlHost(const Text: string): string;
+function IsIp(const Text: string; Kind: TIpKind = ipAny): Boolean;
+function IsMacAddress(const Text: string): Boolean;
 { Version: -1 any, 0 nil, 1..8, 100 max }
-function IsUuid(const S: string; Version: Integer = -1): Boolean;
-function IsUlid(const S: string): Boolean;
-function IsHexColor(const S: string): Boolean;
+function IsUuid(const Text: string; Version: Integer = -1): Boolean;
+function IsUlid(const Text: string): Boolean;
+function IsHexColor(const Text: string): Boolean;
 { Group: '' or 'all', or the region (Africa, America, UTC...) }
-function IsTimeZone(const S: string; const Group: string = ''): Boolean;
+function IsTimeZone(const Text: string; const Group: string = ''): Boolean;
 { all characters in the categories (or, with Dash, also - and _) }
-function IsMadeOf(const S: string; Cats: TCategories; Dash: Boolean): Boolean;
-function IsAsciiAlpha(const S: string; Digits, Dash: Boolean): Boolean;
-function IsLowercase(const S: string): Boolean;
-function IsUppercase(const S: string): Boolean;
+function IsMadeOf(const Text: string; Cats: TCategories; Dash: Boolean): Boolean;
+function IsAsciiAlpha(const Text: string; Digits, Dash: Boolean): Boolean;
+function IsLowercase(const Text: string): Boolean;
+function IsUppercase(const Text: string): Boolean;
 
 implementation
 
@@ -63,36 +63,36 @@ type
     Mag: Integer;
   end;
 
-function ScanNumber(P: PChar; out D: TDec; out ExpOk: Boolean): Boolean;
+function ScanNumber(Cursor: PChar; out Decimal: TDec; out ExpOk: Boolean): Boolean;
 var
   Digits, Exp, Point: Integer;
   Dot, ExpNeg: Boolean;
 begin
-  D := Default(TDec);
-  D.Zero := True;
+  Decimal := Default(TDec);
+  Decimal.Zero := True;
   ExpOk := True;
-  D.Neg := P^ = '-';
-  if P^ in ['+', '-'] then Inc(P);
+  Decimal.Neg := Cursor^ = '-';
+  if Cursor^ in ['+', '-'] then Inc(Cursor);
   Digits := 0;
   Dot := False;
   Point := 0; { significant digits before the point (or -zeros after it) }
   while True do
   begin
-    case P^ of
+    case Cursor^ of
       '0'..'9':
         begin
           Inc(Digits);
-          if P^ <> '0' then
+          if Cursor^ <> '0' then
           begin
-            if D.Zero then D.First := P;
-            D.Zero := False;
-            D.Last := P;
+            if Decimal.Zero then Decimal.First := Cursor;
+            Decimal.Zero := False;
+            Decimal.Last := Cursor;
           end;
           if Dot then
           begin
-            if D.Zero then Dec(Point);
+            if Decimal.Zero then Dec(Point);
           end
-          else if not D.Zero then
+          else if not Decimal.Zero then
             Inc(Point);
         end;
       '.':
@@ -103,281 +103,281 @@ begin
     else
       Break;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
   if Digits = 0 then Exit(False);
   Exp := 0;
-  if P^ in ['e', 'E'] then
+  if Cursor^ in ['e', 'E'] then
   begin
-    Inc(P);
-    ExpNeg := P^ = '-';
-    if P^ in ['+', '-'] then Inc(P);
-    if not (P^ in ['0'..'9']) then Exit(False);
-    while P^ in ['0'..'9'] do
+    Inc(Cursor);
+    ExpNeg := Cursor^ = '-';
+    if Cursor^ in ['+', '-'] then Inc(Cursor);
+    if not (Cursor^ in ['0'..'9']) then Exit(False);
+    while Cursor^ in ['0'..'9'] do
     begin
-      if Exp <= 1000 then Exp := Exp * 10 + Ord(P^) - 48;
-      Inc(P);
+      if Exp <= 1000 then Exp := Exp * 10 + Ord(Cursor^) - 48;
+      Inc(Cursor);
     end;
     ExpOk := Exp <= 1000;
     if ExpNeg then Exp := -Exp;
   end;
-  D.Mag := Point + Exp;
-  Result := P^ = #0;
+  Decimal.Mag := Point + Exp;
+  Result := Cursor^ = #0;
 end;
 
-function IsNumberText(const S: string): Boolean;
+function IsNumberText(const Text: string): Boolean;
 var
-  D: TDec;
+  Decimal: TDec;
   Ok: Boolean;
 begin
-  Result := (S <> '') and ScanNumber(PChar(S), D, Ok) and (StrLen(PChar(S)) = SizeUInt(Length(S)));
+  Result := (Text <> '') and ScanNumber(PChar(Text), Decimal, Ok) and (StrLen(PChar(Text)) = SizeUInt(Length(Text)));
 end;
 
-function CompareNumbers(const A, B: string; out Order: Integer): Boolean;
+function CompareNumbers(const Left, Right: string; out Order: Integer): Boolean;
 var
-  X, Y: TDec;
+  Decimal, CurrentDecimal: TDec;
   OkX, OkY: Boolean;
-  P, Q: PChar;
+  Cursor, Scan: PChar;
   Cp, Cq: Char;
 begin
   Order := 0;
-  if not (ScanNumber(PChar(A), X, OkX) and ScanNumber(PChar(B), Y, OkY) and OkX and OkY) then Exit(False);
+  if not (ScanNumber(PChar(Left), Decimal, OkX) and ScanNumber(PChar(Right), CurrentDecimal, OkY) and OkX and OkY) then Exit(False);
   Result := True;
-  if X.Zero and Y.Zero then Exit;
-  if X.Zero then
+  if Decimal.Zero and CurrentDecimal.Zero then Exit;
+  if Decimal.Zero then
   begin
-    if Y.Neg then Order := 1 else Order := -1;
+    if CurrentDecimal.Neg then Order := 1 else Order := -1;
     Exit;
   end;
-  if Y.Zero or (X.Neg <> Y.Neg) then
+  if CurrentDecimal.Zero or (Decimal.Neg <> CurrentDecimal.Neg) then
   begin
-    if X.Neg then Order := -1 else Order := 1;
+    if Decimal.Neg then Order := -1 else Order := 1;
     Exit;
   end;
-  if X.Mag <> Y.Mag then
+  if Decimal.Mag <> CurrentDecimal.Mag then
   begin
-    if X.Mag > Y.Mag then Order := 1 else Order := -1;
+    if Decimal.Mag > CurrentDecimal.Mag then Order := 1 else Order := -1;
   end
   else
   begin
-    P := X.First;
-    Q := Y.First;
-    while (P <= X.Last) or (Q <= Y.Last) do
+    Cursor := Decimal.First;
+    Scan := CurrentDecimal.First;
+    while (Cursor <= Decimal.Last) or (Scan <= CurrentDecimal.Last) do
     begin
-      if P^ = '.' then Inc(P);
-      if Q^ = '.' then Inc(Q);
-      if P <= X.Last then Cp := P^ else Cp := '0';
-      if Q <= Y.Last then Cq := Q^ else Cq := '0';
+      if Cursor^ = '.' then Inc(Cursor);
+      if Scan^ = '.' then Inc(Scan);
+      if Cursor <= Decimal.Last then Cp := Cursor^ else Cp := '0';
+      if Scan <= CurrentDecimal.Last then Cq := Scan^ else Cq := '0';
       if Cp <> Cq then
       begin
         if Cp > Cq then Order := 1 else Order := -1;
         Break;
       end;
-      if P <= X.Last then Inc(P);
-      if Q <= Y.Last then Inc(Q);
+      if Cursor <= Decimal.Last then Inc(Cursor);
+      if Scan <= CurrentDecimal.Last then Inc(Scan);
     end;
   end;
-  if X.Neg then Order := -Order;
+  if Decimal.Neg then Order := -Order;
 end;
 
-function CanonicalNumber(const S: string): string;
+function CanonicalNumber(const Text: string): string;
 var
-  D: TDec;
+  Decimal: TDec;
   Ok: Boolean;
-  P: PChar;
+  Cursor: PChar;
   Digits: string;
-  N: Integer;
+  Count: Integer;
 begin
-  if not ScanNumber(PChar(S), D, Ok) or not Ok then Exit(S);
-  if D.Zero then Exit('0');
+  if not ScanNumber(PChar(Text), Decimal, Ok) or not Ok then Exit(Text);
+  if Decimal.Zero then Exit('0');
   Digits := '';
-  SetLength(Digits, D.Last - D.First + 1);
-  N := 0;
-  P := D.First;
-  while P <= D.Last do
+  SetLength(Digits, Decimal.Last - Decimal.First + 1);
+  Count := 0;
+  Cursor := Decimal.First;
+  while Cursor <= Decimal.Last do
   begin
-    if P^ <> '.' then
+    if Cursor^ <> '.' then
     begin
-      Inc(N);
-      Digits[N] := P^;
+      Inc(Count);
+      Digits[Count] := Cursor^;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
-  SetLength(Digits, N);
-  if D.Mag >= N then Result := Digits + StringOfChar('0', D.Mag - N)
-  else if D.Mag > 0 then Result := Copy(Digits, 1, D.Mag) + '.' + Copy(Digits, D.Mag + 1, N)
-  else Result := '0.' + StringOfChar('0', -D.Mag) + Digits;
-  if D.Neg then Result := '-' + Result;
+  SetLength(Digits, Count);
+  if Decimal.Mag >= Count then Result := Digits + StringOfChar('0', Decimal.Mag - Count)
+  else if Decimal.Mag > 0 then Result := Copy(Digits, 1, Decimal.Mag) + '.' + Copy(Digits, Decimal.Mag + 1, Count)
+  else Result := '0.' + StringOfChar('0', -Decimal.Mag) + Digits;
+  if Decimal.Neg then Result := '-' + Result;
 end;
 
-function IsMultipleOf(const S, Step: string): Boolean;
+function IsMultipleOf(const Text, Step: string): Boolean;
 var
-  A, B: TDec;
+  Left, Right: TDec;
   OkA, OkB: Boolean;
-  M, R: QWord;
-  P: PChar;
-  N, ScaleA, ScaleB: Integer;
+  Number, Remainder: QWord;
+  Cursor: PChar;
+  Count, ScaleA, ScaleB: Integer;
 begin
   Result := False;
-  if not (ScanNumber(PChar(S), A, OkA) and ScanNumber(PChar(Step), B, OkB) and OkA and OkB) or B.Zero then Exit;
-  if A.Zero then Exit(True);
-  M := 0;
-  N := 0;
-  P := B.First;
-  while P <= B.Last do
+  if not (ScanNumber(PChar(Text), Left, OkA) and ScanNumber(PChar(Step), Right, OkB) and OkA and OkB) or Right.Zero then Exit;
+  if Left.Zero then Exit(True);
+  Number := 0;
+  Count := 0;
+  Cursor := Right.First;
+  while Cursor <= Right.Last do
   begin
-    if P^ <> '.' then
+    if Cursor^ <> '.' then
     begin
-      M := M * 10 + Ord(P^) - 48;
-      Inc(N);
-      if N > 17 then Exit;
+      Number := Number * 10 + Ord(Cursor^) - 48;
+      Inc(Count);
+      if Count > 17 then Exit;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
-  ScaleB := N - B.Mag; { Step = M x 10^-ScaleB }
-  N := 0;
-  R := 0;
-  P := A.First;
-  while P <= A.Last do
+  ScaleB := Count - Right.Mag; { Step = M x 10^-ScaleB }
+  Count := 0;
+  Remainder := 0;
+  Cursor := Left.First;
+  while Cursor <= Left.Last do
   begin
-    if P^ <> '.' then
+    if Cursor^ <> '.' then
     begin
-      R := (R * 10 + Ord(P^) - 48) mod M;
-      Inc(N);
+      Remainder := (Remainder * 10 + Ord(Cursor^) - 48) mod Number;
+      Inc(Count);
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
-  ScaleA := N - A.Mag;
+  ScaleA := Count - Left.Mag;
   { an integer multiple of Step never has more decimal places than Step }
   if ScaleA > ScaleB then Exit;
-  for N := ScaleA + 1 to ScaleB do R := R * 10 mod M;
-  Result := R = 0;
+  for Count := ScaleA + 1 to ScaleB do Remainder := Remainder * 10 mod Number;
+  Result := Remainder = 0;
 end;
 
-function DecimalPlaces(const S: string): Integer;
+function DecimalPlaces(const Text: string): Integer;
 var
-  P: PChar;
+  Cursor: PChar;
   Digits: Integer;
 begin
-  P := PChar(S);
-  if P^ in ['+', '-'] then Inc(P);
+  Cursor := PChar(Text);
+  if Cursor^ in ['+', '-'] then Inc(Cursor);
   Digits := 0;
-  while P^ in ['0'..'9'] do begin Inc(P); Inc(Digits); end;
+  while Cursor^ in ['0'..'9'] do begin Inc(Cursor); Inc(Digits); end;
   Result := 0;
-  if P^ = '.' then
+  if Cursor^ = '.' then
   begin
-    Inc(P);
-    while P^ in ['0'..'9'] do begin Inc(P); Inc(Result); end;
+    Inc(Cursor);
+    while Cursor^ in ['0'..'9'] do begin Inc(Cursor); Inc(Result); end;
   end;
-  if (P <> PChar(S) + Length(S)) or (Digits + Result = 0) then Result := -1;
+  if (Cursor <> PChar(Text) + Length(Text)) or (Digits + Result = 0) then Result := -1;
 end;
 
-function OnlyDigits(const S: string): Boolean;
+function OnlyDigits(const Text: string): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in S do
-    if not (C in ['0'..'9']) then Exit(False);
-  Result := S <> '';
+  for Character in Text do
+    if not (Character in ['0'..'9']) then Exit(False);
+  Result := Text <> '';
 end;
 
 { ---------- text ---------- }
 
 { trims spaces, tabs, line breaks and null bytes from both ends }
-function IsBlankText(const S: string): Boolean;
+function IsBlankText(const Text: string): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in S do
-    if not (C in [#0, #9, #10, #11, #13, ' ']) then Exit(False);
+  for Character in Text do
+    if not (Character in [#0, #9, #10, #11, #13, ' ']) then Exit(False);
   Result := True;
 end;
 
-function LocalPart(P, Stop: PChar; Mode: TEmailMode): Boolean;
+function LocalPart(Cursor, Stop: PChar; Mode: TEmailMode): Boolean;
 var
   Start: PChar;
   Dot: Boolean;
 begin
   Result := False;
-  if P = Stop then Exit;
-  if (Mode <> emRfc) and (Stop - P > 64) then Exit;
-  Start := P;
-  if P^ = '"' then
+  if Cursor = Stop then Exit;
+  if (Mode <> emRfc) and (Stop - Cursor > 64) then Exit;
+  Start := Cursor;
+  if Cursor^ = '"' then
   begin
     if Mode = emStrict then Exit;
-    Inc(P);
+    Inc(Cursor);
     Dec(Stop);
-    if (P > Stop) or (Stop^ <> '"') then Exit;
-    while P < Stop do
+    if (Cursor > Stop) or (Stop^ <> '"') then Exit;
+    while Cursor < Stop do
     begin
-      if P^ = '\' then
+      if Cursor^ = '\' then
       begin
-        Inc(P);
-        if P = Stop then Exit;
+        Inc(Cursor);
+        if Cursor = Stop then Exit;
       end
-      else if P^ = '"' then
+      else if Cursor^ = '"' then
         Exit;
-      if (P^ < ' ') or (P^ = #127) or ((P^ > #127) and (Mode = emFilter)) then Exit;
-      Inc(P);
+      if (Cursor^ < ' ') or (Cursor^ = #127) or ((Cursor^ > #127) and (Mode = emFilter)) then Exit;
+      Inc(Cursor);
     end;
     Exit(Stop > Start + 1);
   end;
   Dot := True;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    if P^ = '.' then
+    if Cursor^ = '.' then
     begin
       if Dot then Exit;
       Dot := True;
-      Inc(P);
+      Inc(Cursor);
       Continue;
     end;
     Dot := False;
-    if P^ > #127 then
+    if Cursor^ > #127 then
     begin
       { letters and marks of any alphabet; no spaces or Unicode control characters }
-      if (Mode = emFilter) or (CategoryOf(NextChar(P, Stop)) in catSeparator + [UGC_Control..UGC_Unassigned]) then Exit;
+      if (Mode = emFilter) or (CategoryOf(NextChar(Cursor, Stop)) in catSeparator + [UGC_Control..UGC_Unassigned]) then Exit;
       Continue;
     end;
-    if not (P^ in ['a'..'z', 'A'..'Z', '0'..'9', '!', '#', '$', '%', '&', '''', '*', '+', '-', '/', '=', '?', '^', '_',
+    if not (Cursor^ in ['a'..'z', 'A'..'Z', '0'..'9', '!', '#', '$', '%', '&', '''', '*', '+', '-', '/', '=', '?', '^', '_',
       '`', '{', '|', '}', '~']) then Exit;
-    Inc(P);
+    Inc(Cursor);
   end;
   Result := not Dot;
 end;
 
-function DomainPart(P, Stop: PChar; Mode: TEmailMode): Boolean;
+function DomainPart(Cursor, Stop: PChar; Mode: TEmailMode): Boolean;
 var
   Start: PChar;
   Labels: Integer;
-  S: string;
+  Text: string;
 begin
   Result := False;
-  if (P = Stop) or (Stop - P > 253) then Exit;
-  if P^ = '[' then
+  if (Cursor = Stop) or (Stop - Cursor > 253) then Exit;
+  if Cursor^ = '[' then
   begin
     if (Mode <> emRfc) or (Stop[-1] <> ']') then Exit;
-    SetString(S, P + 1, Stop - P - 2);
-    if LowerCase(Copy(S, 1, 5)) = 'ipv6:' then Exit(IsIp(Copy(S, 6, MaxInt), ip6));
-    Exit(IsIp(S, ip4));
+    SetString(Text, Cursor + 1, Stop - Cursor - 2);
+    if LowerCase(Copy(Text, 1, 5)) = 'ipv6:' then Exit(IsIp(Copy(Text, 6, MaxInt), ip6));
+    Exit(IsIp(Text, ip4));
   end;
   Labels := 0;
   repeat
-    Start := P;
-    while (P < Stop) and (P^ <> '.') do
+    Start := Cursor;
+    while (Cursor < Stop) and (Cursor^ <> '.') do
     begin
-      if P^ > #127 then
+      if Cursor^ > #127 then
       begin
-        if (Mode = emFilter) or not (CategoryOf(NextChar(P, Stop)) in catLetter + catMark + catNumber) then Exit;
+        if (Mode = emFilter) or not (CategoryOf(NextChar(Cursor, Stop)) in catLetter + catMark + catNumber) then Exit;
         Continue;
       end;
-      if not (P^ in ['a'..'z', 'A'..'Z', '0'..'9', '-']) and not ((P^ = '_') and (Mode = emRfc)) then Exit;
-      Inc(P);
+      if not (Cursor^ in ['a'..'z', 'A'..'Z', '0'..'9', '-']) and not ((Cursor^ = '_') and (Mode = emRfc)) then Exit;
+      Inc(Cursor);
     end;
-    if (P = Start) or (P - Start > 63) or (Start^ = '-') or (P[-1] = '-') then Exit;
+    if (Cursor = Start) or (Cursor - Start > 63) or (Start^ = '-') or (Cursor[-1] = '-') then Exit;
     Inc(Labels);
-    if P = Stop then Break;
-    Inc(P);
+    if Cursor = Stop then Break;
+    Inc(Cursor);
   until False;
   if Mode = emFilter then
     Result := (Labels > 1) and not (Start^ in ['0'..'9'])
@@ -385,72 +385,72 @@ begin
     Result := True;
 end;
 
-function IsEmail(const S: string; Mode: TEmailMode): Boolean;
+function IsEmail(const Text: string; Mode: TEmailMode): Boolean;
 var
   At: Integer;
-  P: PChar;
+  Cursor: PChar;
 begin
-  if (Length(S) > 254) or (Length(S) < 3) then Exit(False);
-  At := Length(S);
-  while (At > 0) and (S[At] <> '@') do Dec(At);
+  if (Length(Text) > 254) or (Length(Text) < 3) then Exit(False);
+  At := Length(Text);
+  while (At > 0) and (Text[At] <> '@') do Dec(At);
   if At = 0 then Exit(False);
-  P := PChar(S);
-  Result := LocalPart(P, P + At - 1, Mode) and DomainPart(P + At, P + Length(S), Mode);
+  Cursor := PChar(Text);
+  Result := LocalPart(Cursor, Cursor + At - 1, Mode) and DomainPart(Cursor + At, Cursor + Length(Text), Mode);
 end;
 
-function EmailDomain(const S: string): string;
+function EmailDomain(const Text: string): string;
 var
   At: Integer;
 begin
-  At := Length(S);
-  while (At > 0) and (S[At] <> '@') do Dec(At);
-  Result := Copy(S, At + 1, MaxInt);
+  At := Length(Text);
+  while (At > 0) and (Text[At] <> '@') do Dec(At);
+  Result := Copy(Text, At + 1, MaxInt);
 end;
 
-function InSorted(const List: array of string; const S: string): Boolean;
+function InSorted(const List: array of string; const Text: string): Boolean;
 var
-  L, H, M, C: Integer;
+  Lowest, Highest, Middle, Code: Integer;
 begin
-  L := 0;
-  H := High(List);
-  while L <= H do
+  Lowest := 0;
+  Highest := High(List);
+  while Lowest <= Highest do
   begin
-    M := (L + H) div 2;
-    C := CompareStr(List[M], S);
-    if C = 0 then Exit(True);
-    if C < 0 then L := M + 1 else H := M - 1;
+    Middle := (Lowest + Highest) div 2;
+    Code := CompareStr(List[Middle], Text);
+    if Code = 0 then Exit(True);
+    if Code < 0 then Lowest := Middle + 1 else Highest := Middle - 1;
   end;
   Result := False;
 end;
 
-{ host between P and Stop }
-function HostOk(P, Stop: PChar): Boolean;
+{ host between Cursor and Stop }
+function HostOk(Cursor, Stop: PChar): Boolean;
 var
   Start: PChar;
-  S: string;
-  C: Cardinal;
-  Labels, I: Integer;
+  Text: string;
+  Code: Cardinal;
+  Labels, Index: Integer;
   Ascii, NoSymbol: Boolean;
 begin
   Result := False;
-  if P = Stop then Exit;
-  if P^ = '[' then
+  if Cursor = Stop then Exit;
+  if Cursor^ = '[' then
   begin
     if Stop[-1] <> ']' then Exit;
-    SetString(S, P + 1, Stop - P - 2);
-    Exit(IsIp(S, ip6));
+    SetString(Text, Cursor + 1, Stop - Cursor - 2);
+    Exit(IsIp(Text, ip6));
   end;
   if Stop[-1] = '.' then Dec(Stop);
-  if P = Stop then Exit;
+  if Cursor = Stop then Exit;
   Labels := 0;
   repeat
-    Start := P;
+    Start := Cursor;
     Ascii := True;
     NoSymbol := True;
-    while (P < Stop) and (P^ <> '.') do
-      if P^ < #128 then
+    while (Cursor < Stop) and (Cursor^ <> '.') do
+      if Cursor^ < #128 then
       begin
-        case P^ of
+        case Cursor^ of
           'a'..'z', 'A'..'Z', '0'..'9': ;
           '-', '_': NoSymbol := False;
           '$', '+', '<', '=', '>', '^', '`', '|', '~':
@@ -461,21 +461,21 @@ begin
         else
           Exit;
         end;
-        Inc(P);
+        Inc(Cursor);
       end
       else
       begin
         Ascii := False;
-        C := NextChar(P, Stop);
-        if C = BadChar then Exit;
-        I := CategoryOf(C);
-        if I in catSymbol then NoSymbol := False
-        else if not (I in catLetter + catNumber + catMark) then Exit;
+        Code := NextChar(Cursor, Stop);
+        if Code = BadChar then Exit;
+        Index := CategoryOf(Code);
+        if Index in catSymbol then NoSymbol := False
+        else if not (Index in catLetter + catNumber + catMark) then Exit;
       end;
-    if P = Start then Exit;
+    if Cursor = Start then Exit;
     Inc(Labels);
-    if P = Stop then Break;
-    Inc(P);
+    if Cursor = Stop then Break;
+    Inc(Cursor);
   until False;
   if Labels = 1 then Exit(Ascii);
   { last label: only letters and digits, or punycode }
@@ -484,20 +484,20 @@ begin
 end;
 
 { path, query and fragment characters }
-function TailOk(P, Stop: PChar): Boolean;
+function TailOk(Cursor, Stop: PChar): Boolean;
 var
   Part: (inPath, inQuery, inFragment);
 begin
   Result := False;
   Part := inPath;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    case P^ of
+    case Cursor^ of
       '%':
         begin
-          if (Stop - P < 3) or not (P[1] in ['0'..'9', 'a'..'f', 'A'..'F']) or not (P[2] in ['0'..'9', 'a'..'f', 'A'..'F']) then
+          if (Stop - Cursor < 3) or not (Cursor[1] in ['0'..'9', 'a'..'f', 'A'..'F']) or not (Cursor[2] in ['0'..'9', 'a'..'f', 'A'..'F']) then
             Exit;
-          Inc(P, 2);
+          Inc(Cursor, 2);
         end;
       'a'..'z', 'A'..'Z', '0'..'9', '-', '.', '_', '~', '!', '$', '&', '''', '(', ')', '*', '+', ',', ';', '=', ':', '@', '/': ;
       '?': if Part = inPath then Part := inQuery;
@@ -505,26 +505,26 @@ begin
       '#': if Part = inFragment then Exit else Part := inFragment;
       #128..#255:
         begin
-          if not (CategoryOf(NextChar(P, Stop)) in catLetter + catNumber) then Exit;
+          if not (CategoryOf(NextChar(Cursor, Stop)) in catLetter + catNumber) then Exit;
           Continue;
         end;
     else
       Exit;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
   Result := True;
 end;
 
 { splits scheme and authority; False if there is no "://" }
-function SplitUrl(const S: string; out Scheme: string; out Auth, AuthEnd: PChar): Boolean;
+function SplitUrl(const Text: string; out Scheme: string; out Auth, AuthEnd: PChar): Boolean;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := Pos('://', S);
-  if P < 2 then Exit(False);
-  Scheme := LowerCase(Copy(S, 1, P - 1));
-  Auth := PChar(S) + P + 2;
+  Position := Pos('://', Text);
+  if Position < 2 then Exit(False);
+  Scheme := LowerCase(Copy(Text, 1, Position - 1));
+  Auth := PChar(Text) + Position + 2;
   AuthEnd := Auth;
   while not (AuthEnd^ in [#0, '/', '?', '#']) do Inc(AuthEnd);
   Result := True;
@@ -532,60 +532,60 @@ end;
 
 procedure SplitHost(Auth, AuthEnd: PChar; out Host, HostEnd: PChar);
 var
-  P: PChar;
+  Cursor: PChar;
 begin
   Host := Auth;
-  P := Auth;
-  while P < AuthEnd do
+  Cursor := Auth;
+  while Cursor < AuthEnd do
   begin
-    if P^ = '@' then Host := P + 1;
-    Inc(P);
+    if Cursor^ = '@' then Host := Cursor + 1;
+    Inc(Cursor);
   end;
   HostEnd := AuthEnd;
-  P := AuthEnd;
-  while (P > Host) and (P[-1] in ['0'..'9']) do Dec(P);
-  if (P > Host) and (P[-1] = ':') and (Host^ <> '[') then HostEnd := P - 1
-  else if (P > Host + 1) and (P[-1] = ':') and (P[-2] = ']') then HostEnd := P - 1;
+  Cursor := AuthEnd;
+  while (Cursor > Host) and (Cursor[-1] in ['0'..'9']) do Dec(Cursor);
+  if (Cursor > Host) and (Cursor[-1] = ':') and (Host^ <> '[') then HostEnd := Cursor - 1
+  else if (Cursor > Host + 1) and (Cursor[-1] = ':') and (Cursor[-2] = ']') then HostEnd := Cursor - 1;
 end;
 
-function UserInfoOk(P, Stop: PChar): Boolean;
+function UserInfoOk(Cursor, Stop: PChar): Boolean;
 var
   Start: PChar;
   Colon: Boolean;
 begin
   Result := False;
   Colon := False;
-  Start := P;
-  while P < Stop do
+  Start := Cursor;
+  while Cursor < Stop do
   begin
-    case P^ of
+    case Cursor^ of
       'a'..'z', 'A'..'Z', '0'..'9', '-', '.', '_': ;
       '%':
         begin
-          if (Stop - P < 3) or not (P[1] in ['0'..'9', 'a'..'f', 'A'..'F']) or not (P[2] in ['0'..'9', 'a'..'f', 'A'..'F']) then
+          if (Stop - Cursor < 3) or not (Cursor[1] in ['0'..'9', 'a'..'f', 'A'..'F']) or not (Cursor[2] in ['0'..'9', 'a'..'f', 'A'..'F']) then
             Exit;
-          Inc(P, 2);
+          Inc(Cursor, 2);
         end;
       ':':
         begin
-          if Colon or (P = Start) then Exit;
+          if Colon or (Cursor = Start) then Exit;
           Colon := True;
-          Start := P + 1;
+          Start := Cursor + 1;
         end;
       #128..#255:
         begin
-          if not (CategoryOf(NextChar(P, Stop)) in catLetter + catNumber) then Exit;
+          if not (CategoryOf(NextChar(Cursor, Stop)) in catLetter + catNumber) then Exit;
           Continue;
         end;
     else
       Exit;
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
-  Result := P > Start;
+  Result := Cursor > Start;
 end;
 
-function IsUrl(const S: string; const Schemes: array of string): Boolean;
+function IsUrl(const Text: string; const Schemes: array of string): Boolean;
 var
   Scheme: string;
   Auth, AuthEnd, Host, HostEnd: PChar;
@@ -593,8 +593,8 @@ var
   Ok: Boolean;
 begin
   Result := False;
-  if StrLen(PChar(S)) <> SizeUInt(Length(S)) then Exit;
-  if not SplitUrl(S, Scheme, Auth, AuthEnd) then Exit;
+  if StrLen(PChar(Text)) <> SizeUInt(Length(Text)) then Exit;
+  if not SplitUrl(Text, Scheme, Auth, AuthEnd) then Exit;
   if Length(Schemes) = 0 then Ok := InSorted(UrlSchemes, Scheme)
   else
   begin
@@ -607,257 +607,257 @@ begin
   { ":" only with a port }
   if (HostEnd < AuthEnd) and (AuthEnd - HostEnd < 2) then Exit;
   if (Host > Auth) and not UserInfoOk(Auth, Host - 1) then Exit;
-  Result := HostOk(Host, HostEnd) and TailOk(AuthEnd, PChar(S) + Length(S));
+  Result := HostOk(Host, HostEnd) and TailOk(AuthEnd, PChar(Text) + Length(Text));
 end;
 
-function UrlHost(const S: string): string;
+function UrlHost(const Text: string): string;
 var
   Scheme: string;
   Auth, AuthEnd, Host, HostEnd: PChar;
 begin
   Result := '';
-  if not SplitUrl(S, Scheme, Auth, AuthEnd) then Exit;
+  if not SplitUrl(Text, Scheme, Auth, AuthEnd) then Exit;
   SplitHost(Auth, AuthEnd, Host, HostEnd);
   SetString(Result, Host, HostEnd - Host);
 end;
 
-function Ip4At(P, Stop: PChar): Boolean;
+function Ip4At(Cursor, Stop: PChar): Boolean;
 var
-  Part, V, N: Integer;
+  Part, Value, Count: Integer;
 begin
   for Part := 1 to 4 do
   begin
-    V := 0;
-    N := 0;
-    while (P < Stop) and (P^ in ['0'..'9']) do
+    Value := 0;
+    Count := 0;
+    while (Cursor < Stop) and (Cursor^ in ['0'..'9']) do
     begin
       { no leading zero: some programs would read it as octal }
-      if (N = 1) and (V = 0) then Exit(False);
-      V := V * 10 + Ord(P^) - 48;
-      Inc(N);
-      Inc(P);
-      if N > 3 then Exit(False);
+      if (Count = 1) and (Value = 0) then Exit(False);
+      Value := Value * 10 + Ord(Cursor^) - 48;
+      Inc(Count);
+      Inc(Cursor);
+      if Count > 3 then Exit(False);
     end;
-    if (N = 0) or (V > 255) then Exit(False);
+    if (Count = 0) or (Value > 255) then Exit(False);
     if Part < 4 then
     begin
-      if (P >= Stop) or (P^ <> '.') then Exit(False);
-      Inc(P);
+      if (Cursor >= Stop) or (Cursor^ <> '.') then Exit(False);
+      Inc(Cursor);
     end;
   end;
-  Result := P = Stop;
+  Result := Cursor = Stop;
 end;
 
-function Ip6At(P, Stop: PChar): Boolean;
+function Ip6At(Cursor, Stop: PChar): Boolean;
 var
-  Groups, N: Integer;
+  Groups, Count: Integer;
   Gap: Boolean;
   Start: PChar;
 begin
   Result := False;
   Groups := 0;
   Gap := False;
-  if Stop - P < 2 then Exit;
-  if P^ = ':' then
+  if Stop - Cursor < 2 then Exit;
+  if Cursor^ = ':' then
   begin
-    if P[1] <> ':' then Exit;
+    if Cursor[1] <> ':' then Exit;
     Gap := True;
-    Inc(P, 2);
+    Inc(Cursor, 2);
   end;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    Start := P;
-    N := 0;
-    while (P < Stop) and (P^ in ['0'..'9', 'a'..'f', 'A'..'F']) do
+    Start := Cursor;
+    Count := 0;
+    while (Cursor < Stop) and (Cursor^ in ['0'..'9', 'a'..'f', 'A'..'F']) do
     begin
-      Inc(P);
-      Inc(N);
-      if N > 4 then Exit;
+      Inc(Cursor);
+      Inc(Count);
+      if Count > 4 then Exit;
     end;
-    if (P < Stop) and (P^ = '.') then
+    if (Cursor < Stop) and (Cursor^ = '.') then
     begin
       if not Ip4At(Start, Stop) then Exit;
       Inc(Groups, 2);
       Break;
     end;
-    if N = 0 then Exit;
+    if Count = 0 then Exit;
     Inc(Groups);
-    if P = Stop then Break;
-    if P^ <> ':' then Exit;
-    Inc(P);
-    if P = Stop then Exit;
-    if P^ = ':' then
+    if Cursor = Stop then Break;
+    if Cursor^ <> ':' then Exit;
+    Inc(Cursor);
+    if Cursor = Stop then Exit;
+    if Cursor^ = ':' then
     begin
       if Gap then Exit;
       Gap := True;
-      Inc(P);
+      Inc(Cursor);
     end;
   end;
   Result := (Groups = 8) and not Gap or Gap and (Groups < 8);
 end;
 
-function IsIp(const S: string; Kind: TIpKind): Boolean;
+function IsIp(const Text: string; Kind: TIpKind): Boolean;
 var
-  P, Stop: PChar;
+  Cursor, Stop: PChar;
 begin
-  P := PChar(S);
-  Stop := P + Length(S);
-  Result := (Kind <> ip6) and Ip4At(P, Stop);
-  if not Result and (Kind <> ip4) then Result := Ip6At(P, Stop);
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
+  Result := (Kind <> ip6) and Ip4At(Cursor, Stop);
+  if not Result and (Kind <> ip4) then Result := Ip6At(Cursor, Stop);
 end;
 
-function IsMacAddress(const S: string): Boolean;
+function IsMacAddress(const Text: string): Boolean;
 var
   I, Step: Integer;
   Sep: Char;
 begin
   Result := False;
-  case Length(S) of
-    17: begin Step := 3; Sep := S[3]; if not (Sep in ['-', ':']) then Exit; end;
+  case Length(Text) of
+    17: begin Step := 3; Sep := Text[3]; if not (Sep in ['-', ':']) then Exit; end;
     14: begin Step := 5; Sep := '.'; end;
   else
     Exit;
   end;
-  for I := 1 to Length(S) do
+  for I := 1 to Length(Text) do
     if I mod Step = 0 then
     begin
-      if S[I] <> Sep then Exit;
+      if Text[I] <> Sep then Exit;
     end
-    else if not (S[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then
+    else if not (Text[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then
       Exit;
   Result := True;
 end;
 
-function IsUuid(const S: string; Version: Integer): Boolean;
+function IsUuid(const Text: string; Version: Integer): Boolean;
 var
   I: Integer;
 
-  function AllAre(C: Char): Boolean;
+  function AllAre(Character: Char): Boolean;
   var
     K: Integer;
   begin
     for K := 1 to 36 do
-      if (S[K] <> '-') and (UpCase(S[K]) <> C) then Exit(False);
+      if (Text[K] <> '-') and (UpCase(Text[K]) <> Character) then Exit(False);
     Result := True;
   end;
 
 begin
   Result := False;
-  if Length(S) <> 36 then Exit;
+  if Length(Text) <> 36 then Exit;
   for I := 1 to 36 do
     if I in [9, 14, 19, 24] then
     begin
-      if S[I] <> '-' then Exit;
+      if Text[I] <> '-' then Exit;
     end
-    else if not (S[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then
+    else if not (Text[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then
       Exit;
   case Version of
     -1: Result := True;
     0: Result := AllAre('0');
     100: Result := AllAre('F');
   else
-    Result := (S[15] = Chr(48 + Version)) and (S[20] in ['8', '9', 'a', 'b', 'A', 'B']);
+    Result := (Text[15] = Chr(48 + Version)) and (Text[20] in ['8', '9', 'a', 'b', 'A', 'B']);
   end;
 end;
 
-function IsUlid(const S: string): Boolean;
+function IsUlid(const Text: string): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  if (Length(S) <> 26) or (S[1] > '7') then Exit(False);
-  for C in S do
-    if not (C in ['0'..'9', 'A'..'H', 'J', 'K', 'M', 'N', 'P'..'T', 'V'..'Z', 'a'..'h', 'j', 'k', 'm', 'n', 'p'..'t', 'v'..'z']) then
+  if (Length(Text) <> 26) or (Text[1] > '7') then Exit(False);
+  for Character in Text do
+    if not (Character in ['0'..'9', 'A'..'H', 'J', 'K', 'M', 'N', 'P'..'T', 'V'..'Z', 'a'..'h', 'j', 'k', 'm', 'n', 'p'..'t', 'v'..'z']) then
       Exit(False);
   Result := True;
 end;
 
-function IsHexColor(const S: string): Boolean;
+function IsHexColor(const Text: string): Boolean;
 var
   I: Integer;
 begin
-  if not (Length(S) in [4, 5, 7, 9]) or (S[1] <> '#') then Exit(False);
-  for I := 2 to Length(S) do
-    if not (S[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then Exit(False);
+  if not (Length(Text) in [4, 5, 7, 9]) or (Text[1] <> '#') then Exit(False);
+  for I := 2 to Length(Text) do
+    if not (Text[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then Exit(False);
   Result := True;
 end;
 
-function IsTimeZone(const S: string; const Group: string): Boolean;
+function IsTimeZone(const Text: string; const Group: string): Boolean;
 begin
-  Result := InSorted(TimeZones, S);
+  Result := InSorted(TimeZones, Text);
   if Result and (Group <> '') and not SameText(Group, 'all') then
-    Result := SameText(Copy(S, 1, Length(Group)), Group) and ((Length(S) = Length(Group)) or (S[Length(Group) + 1] = '/'));
+    Result := SameText(Copy(Text, 1, Length(Group)), Group) and ((Length(Text) = Length(Group)) or (Text[Length(Group) + 1] = '/'));
 end;
 
-function IsMadeOf(const S: string; Cats: TCategories; Dash: Boolean): Boolean;
+function IsMadeOf(const Text: string; Cats: TCategories; Dash: Boolean): Boolean;
 var
-  P, Stop: PChar;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Code: Cardinal;
 begin
-  P := PChar(S);
-  Stop := P + Length(S);
-  if P = Stop then Exit(False);
-  while P < Stop do
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
+  if Cursor = Stop then Exit(False);
+  while Cursor < Stop do
   begin
-    if P^ < #128 then
+    if Cursor^ < #128 then
     begin
-      case P^ of
+      case Cursor^ of
         'a'..'z', 'A'..'Z': if not (UGC_LowercaseLetter in Cats) then Exit(False);
         '0'..'9': if not (UGC_DecimalNumber in Cats) then Exit(False);
         '-', '_': if not Dash then Exit(False);
       else
         Exit(False);
       end;
-      Inc(P);
+      Inc(Cursor);
       Continue;
     end;
-    C := NextChar(P, Stop);
-    if (C = BadChar) or not (CategoryOf(C) in Cats) then Exit(False);
+    Code := NextChar(Cursor, Stop);
+    if (Code = BadChar) or not (CategoryOf(Code) in Cats) then Exit(False);
   end;
   Result := True;
 end;
 
-function IsAsciiAlpha(const S: string; Digits, Dash: Boolean): Boolean;
+function IsAsciiAlpha(const Text: string; Digits, Dash: Boolean): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in S do
-    case C of
+  for Character in Text do
+    case Character of
       'a'..'z', 'A'..'Z': ;
       '0'..'9': if not Digits then Exit(False);
       '-', '_': if not Dash then Exit(False);
     else
       Exit(False);
     end;
-  Result := S <> '';
+  Result := Text <> '';
 end;
 
-function IsLowercase(const S: string): Boolean;
+function IsLowercase(const Text: string): Boolean;
 var
-  P, Stop: PChar;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Code: Cardinal;
 begin
-  P := PChar(S);
-  Stop := P + Length(S);
-  while P < Stop do
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
+  while Cursor < Stop do
   begin
-    C := NextChar(P, Stop);
-    if (C <> BadChar) and (LowerChar(C) <> C) then Exit(False);
+    Code := NextChar(Cursor, Stop);
+    if (Code <> BadChar) and (LowerChar(Code) <> Code) then Exit(False);
   end;
   Result := True;
 end;
 
-function IsUppercase(const S: string): Boolean;
+function IsUppercase(const Text: string): Boolean;
 var
-  P, Stop: PChar;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Code: Cardinal;
 begin
-  P := PChar(S);
-  Stop := P + Length(S);
-  while P < Stop do
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
+  while Cursor < Stop do
   begin
-    C := NextChar(P, Stop);
+    Code := NextChar(Cursor, Stop);
     { ß has no single-character uppercase form }
-    if (C <> BadChar) and ((UpperChar(C) <> C) or (C = $DF)) then Exit(False);
+    if (Code <> BadChar) and ((UpperChar(Code) <> Code) or (Code = $DF)) then Exit(False);
   end;
   Result := True;
 end;

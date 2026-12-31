@@ -76,7 +76,7 @@ type
     function GetRouteKey: string; override;
     { without password or remember_token }
     function ToArray: TJson;
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; override;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; override;
   end;
 
   { database driver: auth.providers.<name>.table }
@@ -126,18 +126,18 @@ type
     { checks without logging in }
     function Validate(const Credentials: array of TDbValue): Boolean; overload;
     function Validate(Credentials: TJson): Boolean; overload;
-    { Attempt(['email', X, 'password', Y, 'active', True]). Lasts until the end of the request }
+    { Attempt(['email', Email, 'password', Password, 'active', True]). Lasts until the end of the request }
     function Attempt(const Credentials: array of TDbValue): Boolean; overload;
     { only pass validated data: each key becomes a condition }
     function Attempt(Credentials: TJson): Boolean; overload;
     { like Attempt, without the login event }
     function Once(const Credentials: array of TDbValue): Boolean;
-    procedure Login(U: TAuthenticatable);
+    procedure Login(AUser: TAuthenticatable);
     function LoginUsingId(const AId: TDbValue): TAuthenticatable;
     function OnceUsingId(const AId: TDbValue): Boolean;
     { this request becomes a guest request. Does not delete tokens }
     procedure Logout;
-    procedure SetUser(U: TAuthenticatable);
+    procedure SetUser(AUser: TAuthenticatable);
     { no new query now: the next User call resolves it again }
     procedure ForgetUser;
     { user of the last attempt, even with the wrong password }
@@ -173,11 +173,11 @@ type
     destructor Destroy; override;
     { ---- configuration (boot) ---- }
     { new driver: Auth.Extend('jwt', TJwtGuard) }
-    procedure Extend(const Driver: string; C: TGuardClass);
+    procedure Extend(const Driver: string; ClassRef: TGuardClass);
     { driver built from a function }
     procedure ViaRequest(const Driver: string; Func: TRequestUserFunc);
     { user driver }
-    procedure ExtendProvider(const Driver: string; C: TUserProviderClass);
+    procedure ExtendProvider(const Driver: string; UserProvider: TUserProviderClass);
     { creates all guards in the config; after that it is read-only. Calling it again rereads the config (tests) }
     procedure Prepare;
     procedure Reset;
@@ -187,12 +187,12 @@ type
     function HasGuard(const AName: string): Boolean;
     { becomes the current guard, only in this request }
     procedure ShouldUse(const AName: string); overload;
-    procedure ShouldUse(G: TGuard); overload;
+    procedure ShouldUse(Current: TGuard); overload;
     function Provider(const AName: string = ''): TUserProvider;
     { provider that can handle this user }
-    function ProviderOf(U: TAuthenticatable): TUserProvider;
+    function ProviderOf(AUser: TAuthenticatable): TUserProvider;
     function ProviderCount: Integer;
-    function ProviderAt(I: Integer): TUserProvider;
+    function ProviderAt(Index: Integer): TUserProvider;
     { provider with this MorphType; nil if none }
     function ProviderByMorph(const AType: string): TUserProvider;
 
@@ -209,21 +209,21 @@ type
     function Attempt(const Credentials: array of TDbValue): Boolean; overload;
     function Attempt(Credentials: TJson): Boolean; overload;
     function Once(const Credentials: array of TDbValue): Boolean;
-    procedure Login(U: TAuthenticatable);
+    procedure Login(AUser: TAuthenticatable);
     function LoginUsingId(const AId: TDbValue): TAuthenticatable;
     function OnceUsingId(const AId: TDbValue): Boolean;
     procedure Logout;
-    procedure SetUser(U: TAuthenticatable);
+    procedure SetUser(AUser: TAuthenticatable);
 
     { ---- token used by the user in this request ---- }
-    procedure SetCredential(U: TAuthenticatable; Credential: TObject; const AKey: string);
-    function CredentialOf(U: TAuthenticatable): TObject;
-    procedure Fire(Event: TAuthEvent; U: TAuthenticatable; const AGuard: string = '');
+    procedure SetCredential(AUser: TAuthenticatable; Credential: TObject; const AKey: string);
+    function CredentialOf(AUser: TAuthenticatable): TObject;
+    procedure Fire(Event: TAuthEvent; AUser: TAuthenticatable; const AGuard: string = '');
   end;
 
 var
-  { all authentication events (Clermont.Events). Runs on the request thread; U can be nil }
-  AuthEventHook: procedure(Event: TAuthEvent; U: TAuthenticatable; const Guard: string) = nil;
+  { all authentication events (Clermont.Events). Runs on the request thread; User can be nil }
+  AuthEventHook: procedure(Event: TAuthEvent; User: TAuthenticatable; const Guard: string) = nil;
 
 function Auth: TAuthManager;
 { separates the password from the conditions; JSON values become text: a number never matches a text column }
@@ -286,11 +286,11 @@ end;
 
 function State: TAuthState;
 var
-  R: TRequest;
+  Request: TRequest;
   Old: TScope;
 begin
-  R := CurrentRequest;
-  if R = nil then
+  Request := CurrentRequest;
+  if Request = nil then
   begin
     if Ambient = nil then
     begin
@@ -299,24 +299,24 @@ begin
     end;
     Exit(Ambient);
   end;
-  if R.AuthState <> nil then Exit(TAuthState(R.AuthState));
+  if Request.AuthState <> nil then Exit(TAuthState(Request.AuthState));
   { in the request scope, even if the first query comes from an inner scope }
-  Old := SwitchScope(R.OwnerScope);
+  Old := SwitchScope(Request.OwnerScope);
   try
     Result := TAuthState.Create;
   finally
     SwitchScope(Old);
   end;
-  Result.Request := R;
+  Result.Request := Request;
   { in-memory request made by a test that has already chosen the user }
-  if (R.AssignedUser = nil) and (Ambient <> nil) and Ambient.ActingDone then
+  if (Request.AssignedUser = nil) and (Ambient <> nil) and Ambient.ActingDone then
   begin
     Result.Acting := Ambient.Acting;
     Result.ActingDone := True;
     Result.Current := Ambient.Current;
     Result.Links := Copy(Ambient.Links);
   end;
-  R.AuthState := Result;
+  Request.AuthState := Result;
 end;
 
 { ---------- EAuthentication ---------- }
@@ -329,18 +329,18 @@ end;
 
 { ---------- credentials ---------- }
 
-procedure AddCredential(var List: TCredentials; const Name: string; const V: TDbValue; var Password: string; var Bad: Boolean);
+procedure AddCredential(var List: TCredentials; const Name: string; const Value: TDbValue; var Password: string; var Bad: Boolean);
 begin
   if Name = 'password' then
   begin
-    if V.Kind <> dkText then Bad := True else Password := V.S;
+    if Value.Kind <> dkText then Bad := True else Password := Value.Text;
     Exit;
   end;
   { password_confirmation and the like never become a condition }
   if Pos('password', LowerCase(Name)) > 0 then Exit;
   SetLength(List, Length(List) + 1);
   List[High(List)].Name := Name;
-  List[High(List)].Value := V;
+  List[High(List)].Value := Value;
 end;
 
 function ParseCredentials(const Pairs: array of TDbValue; out Password: string): TCredentials;
@@ -355,50 +355,50 @@ begin
   for I := 0 to Length(Pairs) div 2 - 1 do
   begin
     if Pairs[I * 2].Kind <> dkText then raise EAuth.Create('Credentials in pairs: [''email'', X, ''password'', Y]');
-    AddCredential(Result, Pairs[I * 2].S, Pairs[I * 2 + 1], Password, Bad);
+    AddCredential(Result, Pairs[I * 2].Text, Pairs[I * 2 + 1], Password, Bad);
   end;
   if Bad then Password := '';
 end;
 
 function ParseCredentials(Data: TJson; out Password: string): TCredentials;
 var
-  J: TJson;
+  Json: TJson;
   Bad: Boolean;
 begin
   Result := nil;
   Password := '';
   Bad := False;
   if Data = nil then Exit;
-  J := Data.First;
-  while J <> nil do
+  Json := Data.First;
+  while Json <> nil do
   begin
     { a list, object or null instead of the value: matches nobody }
-    if J.Kind in [jkArray, jkObject, jkNull] then
+    if Json.Kind in [jkArray, jkObject, jkNull] then
     begin
       Password := '';
       Exit(nil);
     end;
-    if J.Kind = jkBool then AddCredential(Result, J.Key, IntToStr(Ord(J.AsBool)), Password, Bad)
-    else AddCredential(Result, J.Key, J.AsString, Password, Bad);
-    J := J.Next;
+    if Json.Kind = jkBool then AddCredential(Result, Json.Key, IntToStr(Ord(Json.AsBool)), Password, Bad)
+    else AddCredential(Result, Json.Key, Json.AsString, Password, Bad);
+    Json := Json.Next;
   end;
   if Bad then Password := '';
 end;
 
 function BasicCredentials(Request: TRequest; out UserName, Password: string): Boolean;
 var
-  S: string;
-  P: Integer;
+  Header: string;
+  Position: Integer;
 begin
   UserName := '';
   Password := '';
-  S := Request.Header('Authorization');
-  if (Length(S) < 7) or (CompareText(Copy(S, 1, 6), 'Basic ') <> 0) then Exit(False);
-  S := Str.FromBase64(Trim(Copy(S, 7, MaxInt)));
-  P := Pos(':', S);
-  if P < 2 then Exit(False);
-  UserName := Copy(S, 1, P - 1);
-  Password := Copy(S, P + 1, MaxInt);
+  Header := Request.Header('Authorization');
+  if (Length(Header) < 7) or (CompareText(Copy(Header, 1, 6), 'Basic ') <> 0) then Exit(False);
+  Header := Str.FromBase64(Trim(Copy(Header, 7, MaxInt)));
+  Position := Pos(':', Header);
+  if Position < 2 then Exit(False);
+  UserName := Copy(Header, 1, Position - 1);
+  Password := Copy(Header, Position + 1, MaxInt);
   Result := True;
 end;
 
@@ -475,10 +475,10 @@ end;
 
 function TGenericUser.Get(const Column: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := FRow.Find(Column);
-  if (J = nil) or (J.Kind = jkNull) then Result := '' else Result := J.AsString;
+  Json := FRow.Find(Column);
+  if (Json = nil) or (Json.Kind = jkNull) then Result := '' else Result := Json.AsString;
 end;
 
 function TGenericUser.GetInt(const Column: string): Int64;
@@ -496,9 +496,9 @@ begin
   Result := FRow.Excluding(['password', 'remember_token']);
 end;
 
-function TGenericUser.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TGenericUser.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 begin
-  W.Obj(ToArray, Depth);
+  Writer.Obj(ToArray, Depth);
   Result := True;
 end;
 
@@ -514,13 +514,13 @@ end;
 function TDatabaseUserProvider.Load(const Where: string; const Params: array of TDbValue): TAuthenticatable;
 var
   Rows: TJson;
-  U: TGenericUser;
+  GenericUser: TGenericUser;
 begin
   Rows := Db.Select('SELECT * FROM ' + Db.Dialect.Ident(FTable) + ' WHERE ' + Where + ' LIMIT 1', Params);
   if Rows.Count = 0 then Exit(nil);
-  U := TGenericUser.Create;
-  U.FRow := Rows.First;
-  Result := U;
+  GenericUser := TGenericUser.Create;
+  GenericUser.FRow := Rows.First;
+  Result := GenericUser;
 end;
 
 function TDatabaseUserProvider.RetrieveById(const Id: string): TAuthenticatable;
@@ -531,20 +531,20 @@ end;
 function TDatabaseUserProvider.RetrieveByCredentials(const Credentials: TCredentials): TAuthenticatable;
 var
   Where: string;
-  P: TDbValues;
+  Params: TDbValues;
   I: Integer;
 begin
   if Credentials = nil then Exit(nil);
   Where := '';
-  P := nil;
-  SetLength(P, Length(Credentials));
+  Params := nil;
+  SetLength(Params, Length(Credentials));
   for I := 0 to High(Credentials) do
   begin
     if I > 0 then Where := Where + ' AND ';
     Where := Where + Db.Dialect.Ident(Credentials[I].Name) + ' = ?';
-    P[I] := Credentials[I].Value;
+    Params[I] := Credentials[I].Value;
   end;
-  Result := Load(Where, P);
+  Result := Load(Where, Params);
 end;
 
 function TDatabaseUserProvider.GetAuthIdentifier(User: TAuthenticatable): string;
@@ -564,10 +564,10 @@ end;
 
 function TDatabaseUserProvider.GetAttribute(User: TAuthenticatable; const Column: string): TDbValue;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := (User as TGenericUser).FRow.Find(Column);
-  if (J = nil) or (J.Kind = jkNull) then Result := DbNull else Result := J.AsString;
+  Json := (User as TGenericUser).FRow.Find(Column);
+  if (Json = nil) or (Json.Kind = jkNull) then Result := DbNull else Result := Json.AsString;
 end;
 
 function TDatabaseUserProvider.HasAttribute(User: TAuthenticatable; const Column: string): Boolean;
@@ -578,37 +578,37 @@ end;
 function TDatabaseUserProvider.UpdateAttributes(User: TAuthenticatable; const Pairs: array of TDbValue; const OldPassword: string): Boolean;
 var
   Sets, Where: string;
-  P: TDbValues;
-  I, N: Integer;
-  U: TGenericUser;
+  Params: TDbValues;
+  I, Count: Integer;
+  GenericUser: TGenericUser;
 begin
-  U := User as TGenericUser;
+  GenericUser := User as TGenericUser;
   Sets := '';
-  P := nil;
-  SetLength(P, Length(Pairs) div 2 + 2);
-  N := 0;
+  Params := nil;
+  SetLength(Params, Length(Pairs) div 2 + 2);
+  Count := 0;
   for I := 0 to Length(Pairs) div 2 - 1 do
   begin
     if I > 0 then Sets := Sets + ', ';
-    Sets := Sets + Db.Dialect.Ident(Pairs[I * 2].S) + ' = ?';
-    P[N] := Pairs[I * 2 + 1];
-    Inc(N);
+    Sets := Sets + Db.Dialect.Ident(Pairs[I * 2].Text) + ' = ?';
+    Params[Count] := Pairs[I * 2 + 1];
+    Inc(Count);
   end;
   Where := Db.Dialect.Ident(FKey) + ' = ?';
-  P[N] := U.Get(FKey);
-  Inc(N);
+  Params[Count] := GenericUser.Get(FKey);
+  Inc(Count);
   if OldPassword <> '' then
   begin
     Where := Where + ' AND ' + Db.Dialect.Ident(PasswordColumn) + ' = ?';
-    P[N] := OldPassword;
-    Inc(N);
+    Params[Count] := OldPassword;
+    Inc(Count);
   end;
-  SetLength(P, N);
-  Result := Db.Execute('UPDATE ' + Db.Dialect.Ident(FTable) + ' SET ' + Sets + ' WHERE ' + Where, P) > 0;
+  SetLength(Params, Count);
+  Result := Db.Execute('UPDATE ' + Db.Dialect.Ident(FTable) + ' SET ' + Sets + ' WHERE ' + Where, Params) > 0;
   if Result then
     for I := 0 to Length(Pairs) div 2 - 1 do
-      if Pairs[I * 2 + 1].IsNull then U.FRow.Put(Pairs[I * 2].S, TObject(nil))
-      else U.FRow.Put(Pairs[I * 2].S, Pairs[I * 2 + 1].AsText);
+      if Pairs[I * 2 + 1].IsNull then GenericUser.FRow.Put(Pairs[I * 2].Text, TObject(nil))
+      else GenericUser.FRow.Put(Pairs[I * 2].Text, Pairs[I * 2 + 1].AsText);
 end;
 
 function TDatabaseUserProvider.MorphType: string;
@@ -629,15 +629,15 @@ begin
 end;
 
 { does the object live as long as the request? (created in an inner scope, it is gone before the request ends) }
-function Outlives(U: TAuthenticatable; S: TAuthState): Boolean;
+function Outlives(User: TAuthenticatable; AuthState: TAuthState): Boolean;
 var
   Item: TScope;
 begin
-  if U.OwnerScope = nil then Exit(True);
-  Item := S.OwnerScope;
+  if User.OwnerScope = nil then Exit(True);
+  Item := AuthState.OwnerScope;
   while Item <> nil do
   begin
-    if Item = U.OwnerScope then Exit(True);
+    if Item = User.OwnerScope then Exit(True);
     Item := Item.Parent;
   end;
   Result := False;
@@ -645,64 +645,64 @@ end;
 
 procedure TGuard.Accept(User: TAuthenticatable; Event: Boolean);
 var
-  S: TAuthState;
+  AuthState: TAuthState;
   Old: TScope;
-  P: TUserProvider;
+  Source: TUserProvider;
 begin
-  S := State;
-  if (User <> nil) and not Outlives(User, S) then
+  AuthState := State;
+  if (User <> nil) and not Outlives(User, AuthState) then
   begin
-    P := Auth.ProviderOf(User);
-    Old := SwitchScope(S.OwnerScope);
+    Source := Auth.ProviderOf(User);
+    Old := SwitchScope(AuthState.OwnerScope);
     try
-      User := P.FindById(P.GetAuthIdentifier(User));
+      User := Source.FindById(Source.GetAuthIdentifier(User));
     finally
       SwitchScope(Old);
     end;
     if User = nil then raise EAuth.Create('User not saved to the database yet');
   end;
-  S.Need(FIndex);
-  S.Slots[FIndex].User := User;
-  S.Slots[FIndex].Done := True;
-  if S.Request = nil then
+  AuthState.Need(FIndex);
+  AuthState.Slots[FIndex].User := User;
+  AuthState.Slots[FIndex].Done := True;
+  if AuthState.Request = nil then
   begin
     { test: the in-memory requests that follow use this user }
-    S.Acting := User;
-    S.ActingDone := True;
+    AuthState.Acting := User;
+    AuthState.ActingDone := True;
   end;
   if Event and (User <> nil) then Auth.Fire(aeLogin, User, FName);
 end;
 
 function TGuard.User: TAuthenticatable;
 var
-  S: TAuthState;
+  AuthState: TAuthState;
   Old: TScope;
 begin
-  S := State;
-  S.Need(FIndex);
-  if S.Slots[FIndex].Done then Exit(S.Slots[FIndex].User);
+  AuthState := State;
+  AuthState.Need(FIndex);
+  if AuthState.Slots[FIndex].Done then Exit(AuthState.Slots[FIndex].User);
   { before looking: a ViaRequest that reads Auth.User does not loop forever }
-  S.Slots[FIndex].Done := True;
+  AuthState.Slots[FIndex].Done := True;
   Result := nil;
-  if S.ActingDone then Result := S.Acting
-  else if S.Request <> nil then
-    if S.Request.AssignedUser <> nil then Result := S.Request.AssignedUser
+  if AuthState.ActingDone then Result := AuthState.Acting
+  else if AuthState.Request <> nil then
+    if AuthState.Request.AssignedUser <> nil then Result := AuthState.Request.AssignedUser
     else
     begin
-      Old := SwitchScope(S.OwnerScope);
+      Old := SwitchScope(AuthState.OwnerScope);
       try
         try
-          Result := Retrieve(S.Request);
+          Result := Retrieve(AuthState.Request);
         except
           { a database that is down must not become "guest" on the next query }
-          S.Slots[FIndex].Done := False;
+          AuthState.Slots[FIndex].Done := False;
           raise;
         end;
       finally
         SwitchScope(Old);
       end;
     end;
-  S.Slots[FIndex].User := Result;
+  AuthState.Slots[FIndex].User := Result;
 end;
 
 generic function TGuard.User<T>: T;
@@ -717,21 +717,21 @@ end;
 
 function TGuard.Key: string;
 var
-  U: TAuthenticatable;
+  Account: TAuthenticatable;
 begin
-  U := User();
-  if U = nil then Exit('');
-  if (FProvider <> nil) and FProvider.Handles(U) then Result := FProvider.GetAuthIdentifier(U)
-  else Result := Auth.ProviderOf(U).GetAuthIdentifier(U);
+  Account := User();
+  if Account = nil then Exit('');
+  if (FProvider <> nil) and FProvider.Handles(Account) then Result := FProvider.GetAuthIdentifier(Account)
+  else Result := Auth.ProviderOf(Account).GetAuthIdentifier(Account);
 end;
 
 function TGuard.Id: Int64;
 var
-  S: string;
+  Text: string;
 begin
-  S := Key;
-  if S = '' then Exit(0);
-  if not TryStrToInt64(S, Result) then raise EAuth.Create('The user key is not a number: use Auth.Key');
+  Text := Key;
+  if Text = '' then Exit(0);
+  if not TryStrToInt64(Text, Result) then raise EAuth.Create('The user key is not a number: use Auth.Key');
 end;
 
 function TGuard.Check: Boolean;
@@ -746,35 +746,35 @@ end;
 
 function TGuard.HasUser: Boolean;
 var
-  S: TAuthState;
+  AuthState: TAuthState;
 begin
-  S := State;
-  S.Need(FIndex);
-  Result := S.Slots[FIndex].User <> nil;
+  AuthState := State;
+  AuthState.Need(FIndex);
+  Result := AuthState.Slots[FIndex].User <> nil;
 end;
 
-function TryCredentials(G: TGuard; const Lookup: TCredentials; const Password: string): TAuthenticatable;
+function TryCredentials(Guard: TGuard; const Lookup: TCredentials; const Password: string): TAuthenticatable;
 var
-  S: TAuthState;
+  AuthState: TAuthState;
   Old: TScope;
-  P: TUserProvider;
+  Provider: TUserProvider;
   Stored: string;
 begin
-  P := G.Provider;
-  if P = nil then raise EAuth.Create('The guard ' + G.Name + ' has no provider to check passwords');
-  S := State;
-  S.Need(G.FIndex);
-  Old := SwitchScope(S.OwnerScope);
+  Provider := Guard.Provider;
+  if Provider = nil then raise EAuth.Create('The guard ' + Guard.Name + ' has no provider to check passwords');
+  AuthState := State;
+  AuthState.Need(Guard.FIndex);
+  Old := SwitchScope(AuthState.OwnerScope);
   try
     Result := nil;
-    if Lookup <> nil then Result := P.RetrieveByCredentials(Lookup);
-    S.Slots[G.FIndex].Attempted := Result;
-    if not P.ValidateCredentials(Result, Password) then Exit(nil);
+    if Lookup <> nil then Result := Provider.RetrieveByCredentials(Lookup);
+    AuthState.Slots[Guard.FIndex].Attempted := Result;
+    if not Provider.ValidateCredentials(Result, Password) then Exit(nil);
     if (Result <> nil) and ConfigBool('hashing.rehash_on_login', True) then
     begin
-      Stored := P.GetAuthPassword(Result);
+      Stored := Provider.GetAuthPassword(Result);
       { conditional on the old hash: does not undo a password change made at this very moment }
-      if Hash.NeedsRehash(Stored) then P.UpdateAttributes(Result, [P.PasswordColumn, Hash.Make(Password)], Stored);
+      if Hash.NeedsRehash(Stored) then Provider.UpdateAttributes(Result, [Provider.PasswordColumn, Hash.Make(Password)], Stored);
     end;
   finally
     SwitchScope(Old);
@@ -799,14 +799,14 @@ begin
   Result := TryCredentials(Self, Lookup, Password) <> nil;
 end;
 
-function DoAttempt(G: TGuard; const Lookup: TCredentials; const Password: string; Event: Boolean): Boolean;
+function DoAttempt(Guard: TGuard; const Lookup: TCredentials; const Password: string; Event: Boolean): Boolean;
 var
-  U: TAuthenticatable;
+  User: TAuthenticatable;
 begin
-  U := TryCredentials(G, Lookup, Password);
-  Result := U <> nil;
-  if Result then G.Accept(U, Event)
-  else if Event then Auth.Fire(aeFailed, G.LastAttempted, G.Name);
+  User := TryCredentials(Guard, Lookup, Password);
+  Result := User <> nil;
+  if Result then Guard.Accept(User, Event)
+  else if Event then Auth.Fire(aeFailed, Guard.LastAttempted, Guard.Name);
 end;
 
 function TGuard.Attempt(const Credentials: array of TDbValue): Boolean;
@@ -836,10 +836,10 @@ begin
   Result := DoAttempt(Self, Lookup, Password, False);
 end;
 
-procedure TGuard.Login(U: TAuthenticatable);
+procedure TGuard.Login(AUser: TAuthenticatable);
 begin
-  if U = nil then raise EAuth.Create('Login without a user');
-  Accept(U, True);
+  if AUser = nil then raise EAuth.Create('Login without a user');
+  Accept(AUser, True);
 end;
 
 function TGuard.LoginUsingId(const AId: TDbValue): TAuthenticatable;
@@ -855,53 +855,53 @@ end;
 
 function TGuard.OnceUsingId(const AId: TDbValue): Boolean;
 var
-  U: TAuthenticatable;
+  Account: TAuthenticatable;
 begin
   if FProvider = nil then raise EAuth.Create('The guard ' + FName + ' has no provider');
-  U := FProvider.FindById(AId.AsText);
-  Result := U <> nil;
-  if Result then Accept(U, False);
+  Account := FProvider.FindById(AId.AsText);
+  Result := Account <> nil;
+  if Result then Accept(Account, False);
 end;
 
 procedure TGuard.Logout;
 var
-  U: TAuthenticatable;
-  S: TAuthState;
+  Account: TAuthenticatable;
+  AuthState: TAuthState;
 begin
-  U := User();
+  Account := User();
   Accept(nil, False);
-  S := State;
-  if (S.Request <> nil) and (S.Request.AssignedUser <> nil) then S.Request.SetUser(nil);
-  if U <> nil then Auth.Fire(aeLogout, U, FName);
+  AuthState := State;
+  if (AuthState.Request <> nil) and (AuthState.Request.AssignedUser <> nil) then AuthState.Request.SetUser(nil);
+  if Account <> nil then Auth.Fire(aeLogout, Account, FName);
 end;
 
-procedure TGuard.SetUser(U: TAuthenticatable);
+procedure TGuard.SetUser(AUser: TAuthenticatable);
 begin
-  Accept(U, False);
+  Accept(AUser, False);
 end;
 
 procedure TGuard.ForgetUser;
 var
-  S: TAuthState;
+  AuthState: TAuthState;
 begin
-  S := State;
-  S.Need(FIndex);
-  S.Slots[FIndex].User := nil;
-  S.Slots[FIndex].Done := False;
-  if S.Request = nil then
+  AuthState := State;
+  AuthState.Need(FIndex);
+  AuthState.Slots[FIndex].User := nil;
+  AuthState.Slots[FIndex].Done := False;
+  if AuthState.Request = nil then
   begin
-    S.Acting := nil;
-    S.ActingDone := False;
+    AuthState.Acting := nil;
+    AuthState.ActingDone := False;
   end;
 end;
 
 function TGuard.LastAttempted: TAuthenticatable;
 var
-  S: TAuthState;
+  AuthState: TAuthState;
 begin
-  S := State;
-  S.Need(FIndex);
-  Result := S.Slots[FIndex].Attempted;
+  AuthState := State;
+  AuthState.Need(FIndex);
+  Result := AuthState.Slots[FIndex].Attempted;
 end;
 
 procedure TGuard.Basic(const Field: string);
@@ -924,16 +924,16 @@ end;
 
 function TGuard.CredentialKey: string;
 var
-  U: TAuthenticatable;
-  S: TAuthState;
+  Account: TAuthenticatable;
+  AuthState: TAuthState;
   I: Integer;
 begin
   Result := '';
-  U := User();
-  if U = nil then Exit;
-  S := State;
-  for I := 0 to High(S.Links) do
-    if S.Links[I].User = U then Exit(S.Links[I].Key);
+  Account := User();
+  if Account = nil then Exit;
+  AuthState := State;
+  for I := 0 to High(AuthState.Links) do
+    if AuthState.Links[I].User = Account then Exit(AuthState.Links[I].Key);
 end;
 
 { ---------- simple drivers ---------- }
@@ -966,20 +966,20 @@ end;
 function TBasicGuard.Retrieve(Request: TRequest): TAuthenticatable;
 var
   UserName, Password: string;
-  C: TCredentials;
+  Credentials: TCredentials;
 begin
   if not BasicCredentials(Request, UserName, Password) then Exit(nil);
-  C := nil;
-  SetLength(C, 1);
-  C[0].Name := Setting('field', 'email');
-  C[0].Value := UserName;
-  Result := TryCredentials(Self, C, Password);
+  Credentials := nil;
+  SetLength(Credentials, 1);
+  Credentials[0].Name := Setting('field', 'email');
+  Credentials[0].Value := UserName;
+  Result := TryCredentials(Self, Credentials, Password);
 end;
 
 function TTokenGuard.Retrieve(Request: TRequest): TAuthenticatable;
 var
   Token: string;
-  C: TCredentials;
+  Credentials: TCredentials;
   Hashed: Boolean;
 begin
   { header only: in the URL the secret would end up in logs }
@@ -987,13 +987,13 @@ begin
   if (Token = '') or (Provider = nil) then Exit(nil);
   Hashed := IsTrue(Setting('hash', 'true'));
   if Hashed then Token := Sha256Hex(Token);
-  C := nil;
-  SetLength(C, 1);
-  C[0].Name := Setting('storage_key', 'api_token');
-  C[0].Value := Token;
-  Result := Provider.RetrieveByCredentials(C);
+  Credentials := nil;
+  SetLength(Credentials, 1);
+  Credentials[0].Name := Setting('storage_key', 'api_token');
+  Credentials[0].Value := Token;
+  Result := Provider.RetrieveByCredentials(Credentials);
   { the database comparison ignores case and accents; for a sha256 that makes no difference }
-  if (Result <> nil) and not Hashed and not SafeEquals(Provider.GetAttribute(Result, C[0].Name).AsText, Token) then Result := nil;
+  if (Result <> nil) and not Hashed and not SafeEquals(Provider.GetAttribute(Result, Credentials[0].Name).AsText, Token) then Result := nil;
 end;
 
 { ---------- TAuthManager ---------- }
@@ -1031,19 +1031,19 @@ begin
   while (Result >= 0) and (FDrivers[Result].Name <> AName) do Dec(Result);
 end;
 
-procedure TAuthManager.Extend(const Driver: string; C: TGuardClass);
+procedure TAuthManager.Extend(const Driver: string; ClassRef: TGuardClass);
 var
-  I: Integer;
+  Size: Integer;
 begin
-  I := DriverIndex(Driver);
-  if I < 0 then
+  Size := DriverIndex(Driver);
+  if Size < 0 then
   begin
-    I := Length(FDrivers);
-    SetLength(FDrivers, I + 1);
+    Size := Length(FDrivers);
+    SetLength(FDrivers, Size + 1);
   end;
-  FDrivers[I].Name := Driver;
-  FDrivers[I].Cls := C;
-  FDrivers[I].Func := nil;
+  FDrivers[Size].Name := Driver;
+  FDrivers[Size].Cls := ClassRef;
+  FDrivers[Size].Func := nil;
 end;
 
 procedure TAuthManager.ViaRequest(const Driver: string; Func: TRequestUserFunc);
@@ -1052,11 +1052,11 @@ begin
   FDrivers[DriverIndex(Driver)].Func := Func;
 end;
 
-procedure TAuthManager.ExtendProvider(const Driver: string; C: TUserProviderClass);
+procedure TAuthManager.ExtendProvider(const Driver: string; UserProvider: TUserProviderClass);
 begin
   SetLength(FProviderDrivers, Length(FProviderDrivers) + 1);
   FProviderDrivers[High(FProviderDrivers)].Name := Driver;
-  FProviderDrivers[High(FProviderDrivers)].Cls := C;
+  FProviderDrivers[High(FProviderDrivers)].Cls := UserProvider;
 end;
 
 { 'auth.guards.api.driver' -> 'api' }
@@ -1068,11 +1068,11 @@ end;
 
 procedure TAuthManager.Prepare;
 var
-  S: string;
+  Item: string;
 begin
   Reset;
-  for S in Config.Keys('auth.providers.') do Provider(NameIn(S, 'auth.providers.'));
-  for S in Config.Keys('auth.guards.') do Guard(NameIn(S, 'auth.guards.'));
+  for Item in Config.Keys('auth.providers.') do Provider(NameIn(Item, 'auth.providers.'));
+  for Item in Config.Keys('auth.guards.') do Guard(NameIn(Item, 'auth.guards.'));
   FDefault := Config('auth.defaults.guard', 'tokens');
   Guard(FDefault);
   if DriverIndex('tokens') >= 0 then Guard('tokens');
@@ -1090,21 +1090,21 @@ end;
 
 function TAuthManager.MakeGuard(const AName: string): TGuard;
 var
-  Driver, P: string;
-  I: Integer;
+  Driver, Path: string;
+  Index: Integer;
 begin
   { auth:tokens works without any configuration }
   Driver := Config('auth.guards.' + AName + '.driver');
   if (Driver = '') and (AName = 'tokens') then Driver := 'tokens';
   if Driver = '' then raise EAuth.Create('Guard not defined in config/auth.pas: ' + AName);
-  I := DriverIndex(Driver);
-  if I < 0 then raise EAuth.CreateFmt('Unknown driver in guard %s: %s', [AName, Driver]);
-  Result := FDrivers[I].Cls.Create(AName);
+  Index := DriverIndex(Driver);
+  if Index < 0 then raise EAuth.CreateFmt('Unknown driver in guard %s: %s', [AName, Driver]);
+  Result := FDrivers[Index].Cls.Create(AName);
   try
-    if Result is TCallbackGuard then TCallbackGuard(Result).Func := FDrivers[I].Func;
-    P := Config('auth.guards.' + AName + '.provider');
-    Result.FRestricted := P <> '';
-    if (P <> '') or Config.Has('auth.providers.users.driver') then Result.FProvider := Provider(P);
+    if Result is TCallbackGuard then TCallbackGuard(Result).Func := FDrivers[Index].Func;
+    Path := Config('auth.guards.' + AName + '.provider');
+    Result.FRestricted := Path <> '';
+    if (Path <> '') or Config.Has('auth.providers.users.driver') then Result.FProvider := Provider(Path);
     Result.FIndex := Length(FGuards);
     SetLength(FGuards, Length(FGuards) + 1);
     FGuards[High(FGuards)] := Result;
@@ -1116,27 +1116,27 @@ end;
 
 function TAuthManager.Guard(const AName: string): TGuard;
 var
-  S: TAuthState;
-  N: string;
+  AuthState: TAuthState;
+  Name: string;
 begin
   if (AName = '') and (CurrentScope <> nil) then
   begin
-    S := State;
-    if S.Current <> nil then Exit(S.Current);
+    AuthState := State;
+    if AuthState.Current <> nil then Exit(AuthState.Current);
   end;
-  N := AName;
-  if N = '' then N := FDefault;
+  Name := AName;
+  if Name = '' then Name := FDefault;
   if FFrozen then
   begin
-    Result := FindGuard(N);
-    if Result = nil then raise EAuth.Create('Guard not defined in config/auth.pas: ' + N);
+    Result := FindGuard(Name);
+    if Result = nil then raise EAuth.Create('Guard not defined in config/auth.pas: ' + Name);
     Exit;
   end;
-  if N = '' then N := Config('auth.defaults.guard', 'tokens');
+  if Name = '' then Name := Config('auth.defaults.guard', 'tokens');
   EnterCriticalSection(FLock);
   try
-    Result := FindGuard(N);
-    if Result = nil then Result := MakeGuard(N);
+    Result := FindGuard(Name);
+    if Result = nil then Result := MakeGuard(Name);
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -1147,9 +1147,9 @@ begin
   Result := (FindGuard(AName) <> nil) or Config.Has('auth.guards.' + AName + '.driver');
 end;
 
-procedure TAuthManager.ShouldUse(G: TGuard);
+procedure TAuthManager.ShouldUse(Current: TGuard);
 begin
-  State.Current := G;
+  State.Current := Current;
 end;
 
 procedure TAuthManager.ShouldUse(const AName: string);
@@ -1160,34 +1160,34 @@ end;
 function TAuthManager.Provider(const AName: string): TUserProvider;
 var
   I: Integer;
-  N, Driver: string;
+  Name, Driver: string;
 begin
-  N := AName;
-  if N = '' then N := 'users';
+  Name := AName;
+  if Name = '' then Name := 'users';
   for I := 0 to High(FProviders) do
-    if FProviders[I].FName = N then Exit(FProviders[I]);
-  if FFrozen then raise EAuth.Create('Provider not defined in config/auth.pas: ' + N);
-  Driver := Config('auth.providers.' + N + '.driver');
-  if Driver = '' then raise EAuth.Create('Provider not defined in config/auth.pas: ' + N);
+    if FProviders[I].FName = Name then Exit(FProviders[I]);
+  if FFrozen then raise EAuth.Create('Provider not defined in config/auth.pas: ' + Name);
+  Driver := Config('auth.providers.' + Name + '.driver');
+  if Driver = '' then raise EAuth.Create('Provider not defined in config/auth.pas: ' + Name);
   for I := High(FProviderDrivers) downto 0 do
     if FProviderDrivers[I].Name = Driver then
     begin
-      Result := FProviderDrivers[I].Cls.Create(N);
+      Result := FProviderDrivers[I].Cls.Create(Name);
       SetLength(FProviders, Length(FProviders) + 1);
       FProviders[High(FProviders)] := Result;
       Exit;
     end;
-  raise EAuth.CreateFmt('Unknown driver in provider %s: %s', [N, Driver]);
+  raise EAuth.CreateFmt('Unknown driver in provider %s: %s', [Name, Driver]);
 end;
 
-function TAuthManager.ProviderOf(U: TAuthenticatable): TUserProvider;
+function TAuthManager.ProviderOf(AUser: TAuthenticatable): TUserProvider;
 var
   I: Integer;
 begin
-  if U = nil then raise EAuth.Create('The user is nil');
+  if AUser = nil then raise EAuth.Create('The user is nil');
   for I := 0 to High(FProviders) do
-    if FProviders[I].Handles(U) then Exit(FProviders[I]);
-  raise EAuth.Create('No provider in config/auth.pas works with ' + U.ClassName);
+    if FProviders[I].Handles(AUser) then Exit(FProviders[I]);
+  raise EAuth.Create('No provider in config/auth.pas works with ' + AUser.ClassName);
 end;
 
 function TAuthManager.ProviderCount: Integer;
@@ -1195,9 +1195,9 @@ begin
   Result := Length(FProviders);
 end;
 
-function TAuthManager.ProviderAt(I: Integer): TUserProvider;
+function TAuthManager.ProviderAt(Index: Integer): TUserProvider;
 begin
-  Result := FProviders[I];
+  Result := FProviders[Index];
 end;
 
 function TAuthManager.ProviderByMorph(const AType: string): TUserProvider;
@@ -1269,9 +1269,9 @@ begin
   Result := Guard.Once(Credentials);
 end;
 
-procedure TAuthManager.Login(U: TAuthenticatable);
+procedure TAuthManager.Login(AUser: TAuthenticatable);
 begin
-  Guard.Login(U);
+  Guard.Login(AUser);
 end;
 
 function TAuthManager.LoginUsingId(const AId: TDbValue): TAuthenticatable;
@@ -1289,39 +1289,39 @@ begin
   Guard.Logout;
 end;
 
-procedure TAuthManager.SetUser(U: TAuthenticatable);
+procedure TAuthManager.SetUser(AUser: TAuthenticatable);
 begin
-  Guard.SetUser(U);
+  Guard.SetUser(AUser);
 end;
 
-procedure TAuthManager.SetCredential(U: TAuthenticatable; Credential: TObject; const AKey: string);
+procedure TAuthManager.SetCredential(AUser: TAuthenticatable; Credential: TObject; const AKey: string);
 var
-  S: TAuthState;
-  I: Integer;
+  AuthState: TAuthState;
+  Index: Integer;
 begin
-  S := State;
-  I := 0;
-  while (I < Length(S.Links)) and (S.Links[I].User <> U) do Inc(I);
-  if I = Length(S.Links) then SetLength(S.Links, I + 1);
-  S.Links[I].User := U;
-  S.Links[I].Credential := Credential;
-  S.Links[I].Key := AKey;
+  AuthState := State;
+  Index := 0;
+  while (Index < Length(AuthState.Links)) and (AuthState.Links[Index].User <> AUser) do Inc(Index);
+  if Index = Length(AuthState.Links) then SetLength(AuthState.Links, Index + 1);
+  AuthState.Links[Index].User := AUser;
+  AuthState.Links[Index].Credential := Credential;
+  AuthState.Links[Index].Key := AKey;
 end;
 
-function TAuthManager.CredentialOf(U: TAuthenticatable): TObject;
+function TAuthManager.CredentialOf(AUser: TAuthenticatable): TObject;
 var
-  S: TAuthState;
+  AuthState: TAuthState;
   I: Integer;
 begin
-  S := State;
-  for I := 0 to High(S.Links) do
-    if S.Links[I].User = U then Exit(S.Links[I].Credential);
+  AuthState := State;
+  for I := 0 to High(AuthState.Links) do
+    if AuthState.Links[I].User = AUser then Exit(AuthState.Links[I].Credential);
   Result := nil;
 end;
 
-procedure TAuthManager.Fire(Event: TAuthEvent; U: TAuthenticatable; const AGuard: string);
+procedure TAuthManager.Fire(Event: TAuthEvent; AUser: TAuthenticatable; const AGuard: string);
 begin
-  if AuthEventHook <> nil then AuthEventHook(Event, U, AGuard);
+  if AuthEventHook <> nil then AuthEventHook(Event, AUser, AGuard);
 end;
 
 function ResolveUser(Request: TRequest): TAuthenticatable;
@@ -1334,14 +1334,14 @@ end;
 { ActingAs from the tests. A guard the app does not have stays only in Request.User }
 procedure ForceUser(User: TAuthenticatable; const GuardName: string);
 var
-  G: TGuard;
+  Guard: TGuard;
 begin
   try
-    G := Manager.Guard(GuardName);
+    Guard := Manager.Guard(GuardName);
   except
     on E: EAuth do Exit;
   end;
-  if User = nil then G.ForgetUser else G.SetUser(User);
+  if User = nil then Guard.ForgetUser else Guard.SetUser(User);
 end;
 
 initialization

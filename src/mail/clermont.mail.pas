@@ -109,10 +109,10 @@ type
     FConfig: TMailConfig;
     FLock: TRTLCriticalSection;
     FSent: array of TSentMail;
-    procedure Deliver(const M: TOutgoing; const Cls, Subj: string; Queued: Boolean);
-    procedure Smtp(const M: TOutgoing);
-    procedure Keep(const M: TOutgoing; const Cls, Subj: string; Queued: Boolean);
-    function MakeOutgoing(M: TMailable): TOutgoing;
+    procedure Deliver(const Outgoing: TOutgoing; const Cls, Subj: string; Queued: Boolean);
+    procedure Smtp(const Outgoing: TOutgoing);
+    procedure Keep(const Outgoing: TOutgoing; const Cls, Subj: string; Queued: Boolean);
+    function MakeOutgoing(Mailable: TMailable): TOutgoing;
     function Count_(const Cls: string; Queued: Boolean): Integer;
   public
     constructor Create(const AName: string; const Settings: TMailConfig);
@@ -122,10 +122,10 @@ type
     function Cc(const Address: string; const Name: string = ''): TPendingMail;
     function Bcc(const Address: string; const Name: string = ''): TPendingMail;
     { the message itself already says who it is for }
-    procedure Send(M: TMailable);
+    procedure Send(Mailable: TMailable);
     { through the queue, if one is attached to MailQueueHook; otherwise, sends now }
-    procedure Queue(M: TMailable; const QueueName: string = 'default');
-    procedure Later(DelaySeconds: Int64; M: TMailable; const QueueName: string = 'default');
+    procedure Queue(Mailable: TMailable; const QueueName: string = 'default');
+    procedure Later(DelaySeconds: Int64; Mailable: TMailable; const QueueName: string = 'default');
     { text only }
     procedure Raw(const Address, Subject, Text: string);
     { called by the worker with what Queue stored }
@@ -157,14 +157,14 @@ type
   private
     FMailer: TMailer;
     FTo, FCc, FBcc: TMailAddresses;
-    procedure Fill(M: TMailable);
+    procedure Fill(Mailable: TMailable);
   public
     function ToAddress(const Address: string; const Name: string = ''): TPendingMail;
     function Cc(const Address: string; const Name: string = ''): TPendingMail;
     function Bcc(const Address: string; const Name: string = ''): TPendingMail;
-    procedure Send(M: TMailable);
-    procedure Queue(M: TMailable; const QueueName: string = 'default');
-    procedure Later(DelaySeconds: Int64; M: TMailable; const QueueName: string = 'default');
+    procedure Send(Mailable: TMailable);
+    procedure Queue(Mailable: TMailable; const QueueName: string = 'default');
+    procedure Later(DelaySeconds: Int64; Mailable: TMailable; const QueueName: string = 'default');
   end;
 
 var
@@ -230,57 +230,57 @@ begin
 end;
 
 { a line break in outside text would create headers (e.g. Bcc) }
-function OneLine(const S: string): string;
+function OneLine(const Text: string): string;
 var
   I: Integer;
 begin
-  Result := ValidUtf8(S);
+  Result := ValidUtf8(Text);
   for I := 1 to Length(Result) do
     if Result[I] in [#0..#31, #127] then Result[I] := ' ';
   Result := Trim(Result);
 end;
 
 { RFC 2047: chunks of up to 75 characters, without splitting a character }
-function EncodeWord(const S: string; Column: Integer): string;
+function EncodeWord(const Text: string; Column: Integer): string;
 var
-  I, From, Room: Integer;
+  Index, From, Room: Integer;
   First: Boolean;
 begin
   Result := '';
   From := 1;
   First := True;
-  while From <= Length(S) do
+  while From <= Length(Text) do
   begin
     Room := 42;
     if First and (Column > 7) then Room := (75 - Column - 12) div 4 * 3;
     if Room < 6 then Room := 6;
     if Room > 42 then Room := 42;
-    I := From + Room;
-    if I > Length(S) then I := Length(S) + 1
+    Index := From + Room;
+    if Index > Length(Text) then Index := Length(Text) + 1
     else
-      while (I > From + 1) and (Ord(S[I]) and $C0 = $80) do Dec(I);
+      while (Index > From + 1) and (Ord(Text[Index]) and $C0 = $80) do Dec(Index);
     if not First then Result := Result + Crlf + ' ';
-    Result := Result + '=?utf-8?B?' + Str.ToBase64(Copy(S, From, I - From)) + '?=';
+    Result := Result + '=?utf-8?B?' + Str.ToBase64(Copy(Text, From, Index - From)) + '?=';
     First := False;
-    From := I;
+    From := Index;
   end;
 end;
 
 { free text (Subject). Column = how much of the line is already used }
-function HeaderText(const S: string; Column: Integer): string;
+function HeaderText(const Text: string; Column: Integer): string;
 var
-  T, Word_: string;
+  Part, Word_: string;
   Col: Integer;
 begin
-  T := OneLine(S);
-  if not Str.IsAscii(T) or (Pos('=?', T) > 0) then Exit(EncodeWord(T, Column));
+  Part := OneLine(Text);
+  if not Str.IsAscii(Part) or (Pos('=?', Part) > 0) then Exit(EncodeWord(Part, Column));
   { ASCII: folds at spaces }
-  if Column + Length(T) <= 76 then Exit(T);
+  if Column + Length(Part) <= 76 then Exit(Part);
   Result := '';
   Col := Column;
-  for Word_ in T.Split([' ']) do
+  for Word_ in Part.Split([' ']) do
   begin
-    if Length(Word_) > 900 then Exit(EncodeWord(T, Column));
+    if Length(Word_) > 900 then Exit(EncodeWord(Part, Column));
     if (Result <> '') and (Col + 1 + Length(Word_) > 76) then
     begin
       Result := Result + Crlf + ' ' + Word_;
@@ -295,76 +295,76 @@ begin
   end;
 end;
 
-function AddressText(const A: TMailAddress; Column: Integer): string;
+function AddressText(const MailAddress: TMailAddress; Column: Integer): string;
 var
-  N: string;
+  Name: string;
   I: Integer;
   Plain: Boolean;
 begin
-  N := OneLine(A.Name);
-  if N = '' then Exit(A.Address);
-  if not Str.IsAscii(N) or (Pos('=?', N) > 0) or (Length(N) > 60) then N := EncodeWord(N, Column)
+  Name := OneLine(MailAddress.Name);
+  if Name = '' then Exit(MailAddress.Address);
+  if not Str.IsAscii(Name) or (Pos('=?', Name) > 0) or (Length(Name) > 60) then Name := EncodeWord(Name, Column)
   else
   begin
     Plain := True;
-    for I := 1 to Length(N) do
-      if not (N[I] in ['a'..'z', 'A'..'Z', '0'..'9', ' ', '-', '_']) then Plain := False;
+    for I := 1 to Length(Name) do
+      if not (Name[I] in ['a'..'z', 'A'..'Z', '0'..'9', ' ', '-', '_']) then Plain := False;
     if not Plain then
-      N := '"' + StringReplace(StringReplace(N, '\', '\\', [rfReplaceAll]), '"', '\"', [rfReplaceAll]) + '"';
+      Name := '"' + StringReplace(StringReplace(Name, '\', '\\', [rfReplaceAll]), '"', '\"', [rfReplaceAll]) + '"';
   end;
-  Result := N + ' <' + A.Address + '>';
+  Result := Name + ' <' + MailAddress.Address + '>';
 end;
 
-function AddressList(const Name: string; const L: TMailAddresses): string;
+function AddressList(const Name: string; const MailAddresses: TMailAddresses): string;
 var
   I: Integer;
 begin
   Result := '';
-  if Length(L) = 0 then Exit;
-  for I := 0 to High(L) do
+  if Length(MailAddresses) = 0 then Exit;
+  for I := 0 to High(MailAddresses) do
   begin
     if I > 0 then Result := Result + ',' + Crlf + ' ';
-    Result := Result + AddressText(L[I], Length(Name) + 2);
+    Result := Result + AddressText(MailAddresses[I], Length(Name) + 2);
   end;
   Result := Name + ': ' + Result + Crlf;
 end;
 
-procedure AddAddress(var L: TMailAddresses; const Address, Name: string);
+procedure AddAddress(var MailAddresses: TMailAddresses; const Address, Name: string);
 begin
   CheckMailAddress(Address);
-  SetLength(L, Length(L) + 1);
-  L[High(L)].Address := Address;
-  L[High(L)].Name := Name;
+  SetLength(MailAddresses, Length(MailAddresses) + 1);
+  MailAddresses[High(MailAddresses)].Address := Address;
+  MailAddresses[High(MailAddresses)].Name := Name;
 end;
 
-function Base64Lines(const S: string): string;
+function Base64Lines(const Text: string): string;
 var
-  B: string;
-  I, D, N: Integer;
+  Base: string;
+  Index, Days, Count: Integer;
 begin
-  B := Str.ToBase64(S);
-  if B = '' then Exit('');
+  Base := Str.ToBase64(Text);
+  if Base = '' then Exit('');
   Result := '';
-  SetLength(Result, Length(B) + (Length(B) + 75) div 76 * 2);
-  I := 1;
-  D := 1;
-  while I <= Length(B) do
+  SetLength(Result, Length(Base) + (Length(Base) + 75) div 76 * 2);
+  Index := 1;
+  Days := 1;
+  while Index <= Length(Base) do
   begin
-    N := Length(B) - I + 1;
-    if N > 76 then N := 76;
-    Move(B[I], Result[D], N);
-    Inc(D, N);
-    Result[D] := #13;
-    Result[D + 1] := #10;
-    Inc(D, 2);
-    Inc(I, N);
+    Count := Length(Base) - Index + 1;
+    if Count > 76 then Count := 76;
+    Move(Base[Index], Result[Days], Count);
+    Inc(Days, Count);
+    Result[Days] := #13;
+    Result[Days + 1] := #10;
+    Inc(Days, 2);
+    Inc(Index, Count);
   end;
 end;
 
 { text with #13#10 line breaks }
-function CanonText(const S: string): string;
+function CanonText(const Text: string): string;
 begin
-  Result := StringReplace(S, #13#10, #10, [rfReplaceAll]);
+  Result := StringReplace(Text, #13#10, #10, [rfReplaceAll]);
   Result := StringReplace(Result, #13, #10, [rfReplaceAll]);
   Result := StringReplace(Result, #10, #13#10, [rfReplaceAll]);
 end;
@@ -372,60 +372,60 @@ end;
 { simple version of the HTML for people who read mail as text }
 function HtmlToText(const Html: string): string;
 var
-  I, E: Integer;
+  Index, Position: Integer;
   Tag, Entity, Low: string;
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  W.Buf := '';
-  W.Len := 0;
+  Writer.Buf := '';
+  Writer.Len := 0;
   Low := LowerCase(Html);
-  I := 1;
-  while I <= Length(Html) do
+  Index := 1;
+  while Index <= Length(Html) do
   begin
-    if Html[I] = '<' then
+    if Html[Index] = '<' then
     begin
-      E := Pos('>', Html, I);
-      if E = 0 then Break;
-      Tag := Copy(Low, I + 1, E - I - 1);
+      Position := Pos('>', Html, Index);
+      if Position = 0 then Break;
+      Tag := Copy(Low, Index + 1, Position - Index - 1);
       if Str.StartsWith(Tag, ['style', 'script', 'head', 'title']) then
       begin
         Tag := '</' + Str.Before(Tag + ' ', ' ');
-        E := Pos(Tag, Low, E);
-        if E = 0 then Break;
-        E := Pos('>', Html, E);
-        if E = 0 then Break;
+        Position := Pos(Tag, Low, Position);
+        if Position = 0 then Break;
+        Position := Pos('>', Html, Position);
+        if Position = 0 then Break;
       end
       else if Str.StartsWith(Tag, ['br', '/p', '/div', '/h', '/li', '/tr', '/table', 'li']) then
-        if Str.StartsWith(Tag, 'li') and not Str.StartsWith(Tag, 'link') then W.Raw('- ', 2) else W.Ch(#10);
-      I := E + 1;
+        if Str.StartsWith(Tag, 'li') and not Str.StartsWith(Tag, 'link') then Writer.Raw('- ', 2) else Writer.Ch(#10);
+      Index := Position + 1;
       Continue;
     end;
-    if Html[I] = '&' then
+    if Html[Index] = '&' then
     begin
-      E := I + 1;
-      while (E <= Length(Html)) and (E - I < 10) and (Html[E] <> ';') do Inc(E);
-      if (E <= Length(Html)) and (E - I < 10) then
+      Position := Index + 1;
+      while (Position <= Length(Html)) and (Position - Index < 10) and (Html[Position] <> ';') do Inc(Position);
+      if (Position <= Length(Html)) and (Position - Index < 10) then
       begin
-        Entity := Copy(Low, I + 1, E - I - 1);
+        Entity := Copy(Low, Index + 1, Position - Index - 1);
         case Entity of
-          'amp': W.Ch('&');
-          'lt': W.Ch('<');
-          'gt': W.Ch('>');
-          'quot': W.Ch('"');
-          '#39', 'apos': W.Ch('''');
-          'nbsp': W.Ch(' ');
+          'amp': Writer.Ch('&');
+          'lt': Writer.Ch('<');
+          'gt': Writer.Ch('>');
+          'quot': Writer.Ch('"');
+          '#39', 'apos': Writer.Ch('''');
+          'nbsp': Writer.Ch(' ');
         else
-          W.Add(Copy(Html, I, E - I + 1));
+          Writer.Add(Copy(Html, Index, Position - Index + 1));
         end;
-        I := E + 1;
+        Index := Position + 1;
         Continue;
       end;
     end;
-    if Html[I] in [#13, #10, #9] then W.Ch(' ') else W.Ch(Html[I]);
-    Inc(I);
+    if Html[Index] in [#13, #10, #9] then Writer.Ch(' ') else Writer.Ch(Html[Index]);
+    Inc(Index);
   end;
   Result := '';
-  for Tag in W.Done.Split([#10]) do
+  for Tag in Writer.Done.Split([#10]) do
     if (Trim(Tag) <> '') or not Str.EndsWith(Result, #10#10) then Result := Result + Str.Squish(Tag) + #10;
   Result := Trim(Result);
 end;
@@ -495,12 +495,12 @@ end;
 
 function TMailable.Embed(const Cid, FileName, Content, Mime: string): TMailable;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in Cid do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '.', '@']) then raise EMail.Create('Invalid image identifier');
-  for C in Mime do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '-', '+', '.', '/']) then raise EMail.Create('Invalid attachment type');
+  for Character in Cid do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '.', '@']) then raise EMail.Create('Invalid image identifier');
+  for Character in Mime do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '-', '+', '.', '/']) then raise EMail.Create('Invalid attachment type');
   SetLength(FFiles, Length(FFiles) + 1);
   FFiles[High(FFiles)].Name := OneLine(ExtractFileName(FileName));
   FFiles[High(FFiles)].Content := Content;
@@ -517,20 +517,20 @@ end;
 
 function TMailable.AttachFile(const Path, FileName: string): TMailable;
 var
-  F: TFileStream;
-  S, N: string;
+  Stream: TFileStream;
+  Content, Name: string;
 begin
-  F := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+  Stream := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
   try
-    S := '';
-    SetLength(S, F.Size);
-    if S <> '' then F.ReadBuffer(S[1], Length(S));
+    Content := '';
+    SetLength(Content, Stream.Size);
+    if Content <> '' then Stream.ReadBuffer(Content[1], Length(Content));
   finally
-    F.Free;
+    Stream.Free;
   end;
-  N := FileName;
-  if N = '' then N := ExtractFileName(Path);
-  Result := Attach(N, S);
+  Name := FileName;
+  if Name = '' then Name := ExtractFileName(Path);
+  Result := Attach(Name, Content);
 end;
 
 function TMailable.Header(const Name, Value: string): TMailable;
@@ -538,12 +538,12 @@ const
   Taken: array[0..13] of string = ('from', 'to', 'cc', 'bcc', 'reply-to', 'subject', 'date', 'message-id', 'mime-version',
     'content-type', 'content-transfer-encoding', 'content-disposition', 'sender', 'return-path');
 var
-  C: Char;
+  Character: Char;
   I: Integer;
 begin
   if Name = '' then raise EMail.Create('Header without a name');
-  for C in Name do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '-']) then raise EMail.Create('Invalid header name');
+  for Character in Name do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '-']) then raise EMail.Create('Invalid header name');
   for I := 0 to High(Taken) do
     if Taken[I] = LowerCase(Name) then raise EMail.Create('Use the dedicated method for ' + Name);
   SetLength(FHeaders, Length(FHeaders) + 1);
@@ -567,24 +567,24 @@ function FileParam(const Param, FileName: string): string;
 const
   Hex: array[0..15] of Char = '0123456789ABCDEF';
 var
-  Enc, N: string;
+  Enc, Name: string;
   I: Integer;
 begin
-  N := FileName;
-  if N = '' then N := 'attachment';
+  Name := FileName;
+  if Name = '' then Name := 'attachment';
   Result := ';' + Crlf + ' ' + Param;
-  if Str.IsAscii(N) and (Pos('"', N) = 0) and (Pos('\', N) = 0) and (Pos('=?', N) = 0) then Exit(Result + '="' + N + '"');
-  if Param = 'name' then Exit(Result + '="' + EncodeWord(N, 8) + '"');
+  if Str.IsAscii(Name) and (Pos('"', Name) = 0) and (Pos('\', Name) = 0) and (Pos('=?', Name) = 0) then Exit(Result + '="' + Name + '"');
+  if Param = 'name' then Exit(Result + '="' + EncodeWord(Name, 8) + '"');
   Enc := '';
-  for I := 1 to Length(N) do
-    if N[I] in ['a'..'z', 'A'..'Z', '0'..'9', '-', '.', '_'] then Enc := Enc + N[I]
-    else Enc := Enc + '%' + Hex[Ord(N[I]) shr 4] + Hex[Ord(N[I]) and 15];
+  for I := 1 to Length(Name) do
+    if Name[I] in ['a'..'z', 'A'..'Z', '0'..'9', '-', '.', '_'] then Enc := Enc + Name[I]
+    else Enc := Enc + '%' + Hex[Ord(Name[I]) shr 4] + Hex[Ord(Name[I]) and 15];
   Result := Result + '*=utf-8''''' + Enc;
 end;
 
 function TMailable.Render: string;
 var
-  Body, H, Domain: string;
+  Body, Other, Domain: string;
   I: Integer;
   HasInline, HasAttach: Boolean;
 
@@ -621,7 +621,7 @@ var
   end;
 
 var
-  M, Plain: string;
+  Message, Plain: string;
 begin
   Compose;
   if FFrom.Address = '' then raise EMail.Create('Email without a sender');
@@ -638,28 +638,28 @@ begin
     Body := TextPart('html', FHtml);
     if HasInline then
     begin
-      M := Mark;
-      Body := Multi('related', '--' + M + Crlf + Body + Files(True, M), M);
+      Message := Mark;
+      Body := Multi('related', '--' + Message + Crlf + Body + Files(True, Message), Message);
     end;
     Plain := FText;
     if Plain = '' then Plain := HtmlToText(FHtml);
-    M := Mark;
-    Body := Multi('alternative', '--' + M + Crlf + TextPart('plain', Plain) + '--' + M + Crlf + Body, M);
+    Message := Mark;
+    Body := Multi('alternative', '--' + Message + Crlf + TextPart('plain', Plain) + '--' + Message + Crlf + Body, Message);
   end;
   if HasAttach then
   begin
-    M := Mark;
-    Body := Multi('mixed', '--' + M + Crlf + Body + Files(False, M), M);
+    Message := Mark;
+    Body := Multi('mixed', '--' + Message + Crlf + Body + Files(False, Message), Message);
   end;
 
   Domain := Str.After(FFrom.Address, '@');
-  H := 'From: ' + AddressText(FFrom, 6) + Crlf + AddressList('To', FTo) + AddressList('Cc', FCc) + AddressList('Reply-To', FReplyTo);
-  if (Length(FTo) = 0) and (Length(FCc) = 0) then H := H + 'To: undisclosed-recipients:;' + Crlf;
-  H := H + 'Subject: ' + HeaderText(FSubject, 9) + Crlf + 'Date: ' + Carbon.Now.Format('D, d M Y H:i:s O') + Crlf +
+  Other := 'From: ' + AddressText(FFrom, 6) + Crlf + AddressList('To', FTo) + AddressList('Cc', FCc) + AddressList('Reply-To', FReplyTo);
+  if (Length(FTo) = 0) and (Length(FCc) = 0) then Other := Other + 'To: undisclosed-recipients:;' + Crlf;
+  Other := Other + 'Subject: ' + HeaderText(FSubject, 9) + Crlf + 'Date: ' + Carbon.Now.Format('D, d M Y H:i:s O') + Crlf +
     'Message-ID: <' + LowerCase(Str.Ulid) + '@' + Domain + '>' + Crlf;
   for I := 0 to High(FHeaders) do
-    H := H + FHeaders[I].Name + ': ' + HeaderText(FHeaders[I].Value, Length(FHeaders[I].Name) + 2) + Crlf;
-  Result := H + 'MIME-Version: 1.0' + Crlf + Body;
+    Other := Other + FHeaders[I].Name + ': ' + HeaderText(FHeaders[I].Value, Length(FHeaders[I].Name) + 2) + Crlf;
+  Result := Other + 'MIME-Version: 1.0' + Crlf + Body;
 end;
 
 { ---------- SMTP ---------- }
@@ -676,14 +676,14 @@ type
     FDeadline: QWord; { for the whole response: each read has its own limit, and a server may drip one letter at a time }
     function ReadLine: string;
     function ReadCode: Integer;
-    procedure Line(const S: string);
+    procedure Line(const Text: string);
     procedure Refuse(const What: string; Code: Integer);
     procedure Expect(const What: string; Code, Low, High_: Integer);
     procedure Ehlo(const Domain: string);
-    procedure Login(const C: TMailConfig);
+    procedure Login(const Settings: TMailConfig);
   public
     destructor Destroy; override;
-    procedure Run(const C: TMailConfig; const M: TOutgoing);
+    procedure Run(const Settings: TMailConfig; const Outgoing: TOutgoing);
   end;
 
 procedure Lost(const Msg: string);
@@ -721,21 +721,21 @@ end;
 
 function TSmtp.ReadCode: Integer;
 var
-  L: string;
+  Text: string;
 begin
   FSaid := '';
   FDeadline := GetTickCount64 + QWord(FTimeoutMs);
   repeat
-    L := ReadLine;
-    if not TryStrToInt(Copy(L, 1, 3), Result) then Lost('Invalid response from the mail server');
-    FSaid := FSaid + Copy(L, 5, MaxInt) + #10;
+    Text := ReadLine;
+    if not TryStrToInt(Copy(Text, 1, 3), Result) then Lost('Invalid response from the mail server');
+    FSaid := FSaid + Copy(Text, 5, MaxInt) + #10;
     if Length(FSaid) > 65536 then Lost('Invalid response from the mail server');
-  until (Length(L) < 4) or (L[4] <> '-');
+  until (Length(Text) < 4) or (Text[4] <> '-');
 end;
 
-procedure TSmtp.Line(const S: string);
+procedure TSmtp.Line(const Text: string);
 begin
-  if not FSock.TrySndLow(PChar(S + Crlf), Length(S) + 2) then Lost('The connection to the mail server dropped');
+  if not FSock.TrySndLow(PChar(Text + Crlf), Length(Text) + 2) then Lost('The connection to the mail server dropped');
 end;
 
 procedure TSmtp.Refuse(const What: string; Code: Integer);
@@ -754,21 +754,21 @@ end;
 
 procedure TSmtp.Ehlo(const Domain: string);
 var
-  C: Integer;
+  Code: Integer;
 begin
   Line('EHLO ' + Domain);
-  C := ReadCode;
-  if C >= 500 then
+  Code := ReadCode;
+  if Code >= 500 then
   begin
     Line('HELO ' + Domain);
-    C := ReadCode;
+    Code := ReadCode;
     FSaid := '';
   end;
-  Expect('the greeting', C, 200, 299);
+  Expect('the greeting', Code, 200, 299);
   FCaps := #10 + UpperCase(FSaid);
 end;
 
-procedure TSmtp.Login(const C: TMailConfig);
+procedure TSmtp.Login(const Settings: TMailConfig);
 var
   Caps: string;
   Code: Integer;
@@ -777,16 +777,16 @@ begin
   if Pos(#10'AUTH', FCaps) = 0 then Caps := '';
   if (Pos(' PLAIN ', Caps) > 0) or (Caps = '') then
   begin
-    Line('AUTH PLAIN ' + Str.ToBase64(#0 + C.Username + #0 + C.Password));
+    Line('AUTH PLAIN ' + Str.ToBase64(#0 + Settings.Username + #0 + Settings.Password));
     Code := ReadCode;
   end
   else if Pos(' LOGIN ', Caps) > 0 then
   begin
     Line('AUTH LOGIN');
     Expect('the login', ReadCode, 334, 334);
-    Line(Str.ToBase64(C.Username));
+    Line(Str.ToBase64(Settings.Username));
     Expect('the login', ReadCode, 334, 334);
-    Line(Str.ToBase64(C.Password));
+    Line(Str.ToBase64(Settings.Password));
     Code := ReadCode;
   end
   else
@@ -795,9 +795,9 @@ begin
 end;
 
 { a dot at the start of a line is doubled; the message ends with a dot on its own }
-function DotStuff(const S: string): string;
+function DotStuff(const Text: string): string;
 begin
-  Result := StringReplace(S, #13#10'.', #13#10'..', [rfReplaceAll]);
+  Result := StringReplace(Text, #13#10'.', #13#10'..', [rfReplaceAll]);
   if (Result <> '') and (Result[1] = '.') then Result := '.' + Result;
   if not Str.EndsWith(Result, Crlf) then Result := Result + Crlf;
 end;
@@ -807,35 +807,35 @@ begin
   Result := (Host = 'localhost') or (Host = '::1') or Str.StartsWith(Host, '127.');
 end;
 
-procedure TSmtp.Run(const C: TMailConfig; const M: TOutgoing);
+procedure TSmtp.Run(const Settings: TMailConfig; const Outgoing: TOutgoing);
 var
   I: Integer;
   Secure: Boolean;
 
   procedure StartTls;
   begin
-    FSock.TLS.IgnoreCertificateErrors := C.Insecure;
-    FSock.TLS.CACertificatesFile := C.CaFile;
+    FSock.TLS.IgnoreCertificateErrors := Settings.Insecure;
+    FSock.TLS.CACertificatesFile := Settings.CaFile;
     try
       FSock.DoTlsAfter(cstaConnect);
     except
-      on E: Exception do Lost('TLS failure with ' + C.Host + ': ' + E.Message);
+      on E: Exception do Lost('TLS failure with ' + Settings.Host + ': ' + E.Message);
     end;
     Secure := True;
   end;
 
 begin
   Secure := False;
-  FTimeoutMs := C.TimeoutMs;
+  FTimeoutMs := Settings.TimeoutMs;
   try
-    FSock := TCrtSocket.Open(C.Host, IntToStr(C.Port), nlTcp, C.TimeoutMs);
+    FSock := TCrtSocket.Open(Settings.Host, IntToStr(Settings.Port), nlTcp, Settings.TimeoutMs);
   except
-    on E: Exception do Lost('Failed to connect to the mail server ' + C.Host + ':' + IntToStr(C.Port) + ': ' + E.Message);
+    on E: Exception do Lost('Failed to connect to the mail server ' + Settings.Host + ':' + IntToStr(Settings.Port) + ': ' + E.Message);
   end;
-  if C.Encryption = 'smtps' then StartTls;
+  if Settings.Encryption = 'smtps' then StartTls;
   Expect('the connection', ReadCode, 200, 299);
-  Ehlo(C.EhloDomain);
-  if not Secure and (C.Encryption <> 'none') then
+  Ehlo(Settings.EhloDomain);
+  if not Secure and (Settings.Encryption <> 'none') then
     if Pos(#10'STARTTLS', FCaps) > 0 then
     begin
       Line('STARTTLS');
@@ -843,26 +843,26 @@ begin
       { anything already received in plain text must not count after TLS }
       if FPos < FLen then Lost('Unexpected response during STARTTLS');
       StartTls;
-      Ehlo(C.EhloDomain);
+      Ehlo(Settings.EhloDomain);
     end
-    else if C.Encryption = 'tls' then
+    else if Settings.Encryption = 'tls' then
       raise EMail.Create('The mail server does not offer STARTTLS and the configuration requires TLS');
-  if C.Username <> '' then
+  if Settings.Username <> '' then
   begin
-    if not Secure and not C.AllowPlainAuth and not IsLocal(C.Host) then
-      raise EMail.Create('The mail password is not sent without TLS to ' + C.Host + '. Set MAIL_SCHEME or AllowPlainAuth');
-    Login(C);
+    if not Secure and not Settings.AllowPlainAuth and not IsLocal(Settings.Host) then
+      raise EMail.Create('The mail password is not sent without TLS to ' + Settings.Host + '. Set MAIL_SCHEME or AllowPlainAuth');
+    Login(Settings);
   end;
-  Line('MAIL FROM:<' + M.From + '>');
+  Line('MAIL FROM:<' + Outgoing.From + '>');
   Expect('the sender', ReadCode, 200, 299);
-  for I := 0 to High(M.Recipients) do
+  for I := 0 to High(Outgoing.Recipients) do
   begin
-    Line('RCPT TO:<' + M.Recipients[I] + '>');
-    Expect('the recipient ' + M.Recipients[I], ReadCode, 200, 299);
+    Line('RCPT TO:<' + Outgoing.Recipients[I] + '>');
+    Expect('the recipient ' + Outgoing.Recipients[I], ReadCode, 200, 299);
   end;
   Line('DATA');
   Expect('the message', ReadCode, 354, 354);
-  Line(DotStuff(M.Data) + '.');
+  Line(DotStuff(Outgoing.Data) + '.');
   Expect('the message', ReadCode, 200, 299);
   { it has been accepted: an error from here on must not cause a resend }
   try
@@ -876,22 +876,22 @@ end;
 { plain text of a finished message, for the log transport }
 function PlainOf(const Data: string): string;
 var
-  P, E: Integer;
+  Position, Finish: Integer;
 begin
   Result := '';
-  P := Pos('Content-Type: text/plain', Data);
-  if P = 0 then Exit;
-  P := Pos(Crlf + Crlf, Data, P);
-  E := Pos(Crlf + '--', Data, P);
-  if E = 0 then E := Length(Data) + 1;
-  Result := Str.FromBase64(StringReplace(Copy(Data, P + 4, E - P - 4), Crlf, '', [rfReplaceAll]));
+  Position := Pos('Content-Type: text/plain', Data);
+  if Position = 0 then Exit;
+  Position := Pos(Crlf + Crlf, Data, Position);
+  Finish := Pos(Crlf + '--', Data, Position);
+  if Finish = 0 then Finish := Length(Data) + 1;
+  Result := Str.FromBase64(StringReplace(Copy(Data, Position + 4, Finish - Position - 4), Crlf, '', [rfReplaceAll]));
 end;
 
 { ---------- TMailer ---------- }
 
 constructor TMailer.Create(const AName: string; const Settings: TMailConfig);
 var
-  C: Char;
+  Character: Char;
 begin
   InitCriticalSection(FLock);
   FName := AName;
@@ -906,8 +906,8 @@ begin
   else
     raise EMail.Create('Unknown mail encryption: ' + Settings.Encryption);
   end;
-  for C in Settings.EhloDomain do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '-', '.', '[', ']', ':']) then raise EMail.Create('Invalid MAIL_EHLO_DOMAIN');
+  for Character in Settings.EhloDomain do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '-', '.', '[', ']', ':']) then raise EMail.Create('Invalid MAIL_EHLO_DOMAIN');
   if Settings.FromAddress <> '' then CheckMailAddress(Settings.FromAddress);
   if Settings.AlwaysTo <> '' then CheckMailAddress(Settings.AlwaysTo);
 end;
@@ -918,151 +918,151 @@ begin
   inherited Destroy;
 end;
 
-function TMailer.MakeOutgoing(M: TMailable): TOutgoing;
+function TMailer.MakeOutgoing(Mailable: TMailable): TOutgoing;
 
-  procedure Add(const L: TMailAddresses);
+  procedure Add(const MailAddresses: TMailAddresses);
   var
     I, J: Integer;
     Seen: Boolean;
   begin
-    for I := 0 to High(L) do
+    for I := 0 to High(MailAddresses) do
     begin
       Seen := False;
       for J := 0 to High(Result.Recipients) do
-        if CompareText(Result.Recipients[J], L[I].Address) = 0 then Seen := True;
+        if CompareText(Result.Recipients[J], MailAddresses[I].Address) = 0 then Seen := True;
       if Seen then Continue;
       SetLength(Result.Recipients, Length(Result.Recipients) + 1);
-      Result.Recipients[High(Result.Recipients)] := L[I].Address;
+      Result.Recipients[High(Result.Recipients)] := MailAddresses[I].Address;
     end;
   end;
 
 begin
   Result := Default(TOutgoing);
-  M.Compose;
-  if M.FFrom.Address = '' then
+  Mailable.Compose;
+  if Mailable.FFrom.Address = '' then
   begin
-    M.FFrom.Address := FConfig.FromAddress;
-    M.FFrom.Name := FConfig.FromName;
+    Mailable.FFrom.Address := FConfig.FromAddress;
+    Mailable.FFrom.Name := FConfig.FromName;
   end;
   if FConfig.AlwaysTo <> '' then
   begin
-    SetLength(M.FTo, 1);
-    M.FTo[0].Address := FConfig.AlwaysTo;
-    M.FTo[0].Name := '';
-    M.FCc := nil;
-    M.FBcc := nil;
+    SetLength(Mailable.FTo, 1);
+    Mailable.FTo[0].Address := FConfig.AlwaysTo;
+    Mailable.FTo[0].Name := '';
+    Mailable.FCc := nil;
+    Mailable.FBcc := nil;
   end;
-  Result.Data := M.Render;
-  Result.From := M.FFrom.Address;
-  Add(M.FTo);
-  Add(M.FCc);
-  Add(M.FBcc);
+  Result.Data := Mailable.Render;
+  Result.From := Mailable.FFrom.Address;
+  Add(Mailable.FTo);
+  Add(Mailable.FCc);
+  Add(Mailable.FBcc);
 end;
 
-procedure TMailer.Smtp(const M: TOutgoing);
+procedure TMailer.Smtp(const Outgoing: TOutgoing);
 var
-  S: TSmtp;
+  NewSmtp: TSmtp;
 begin
-  S := TSmtp.Create;
+  NewSmtp := TSmtp.Create;
   try
-    S.Run(FConfig, M);
+    NewSmtp.Run(FConfig, Outgoing);
   finally
-    S.Free;
+    NewSmtp.Free;
   end;
 end;
 
-procedure TMailer.Keep(const M: TOutgoing; const Cls, Subj: string; Queued: Boolean);
+procedure TMailer.Keep(const Outgoing: TOutgoing; const Cls, Subj: string; Queued: Boolean);
 begin
   EnterCriticalSection(FLock);
   SetLength(FSent, Length(FSent) + 1);
   FSent[High(FSent)].MailableClass := Cls;
   FSent[High(FSent)].Subject := Subj;
   FSent[High(FSent)].Queued := Queued;
-  FSent[High(FSent)].Message := M;
+  FSent[High(FSent)].Message := Outgoing;
   LeaveCriticalSection(FLock);
 end;
 
-procedure TMailer.Deliver(const M: TOutgoing; const Cls, Subj: string; Queued: Boolean);
+procedure TMailer.Deliver(const Outgoing: TOutgoing; const Cls, Subj: string; Queued: Boolean);
 begin
   case FConfig.Transport of
-    'smtp': Smtp(M);
-    'array': Keep(M, Cls, Subj, Queued);
+    'smtp': Smtp(Outgoing);
+    'array': Keep(Outgoing, Cls, Subj, Queued);
   else
     { the text may contain password links: debug only, and this transport is for development }
-    Log.Debug('Email to ' + string.Join(', ', M.Recipients) + ': ' + Subj, ['text', PlainOf(M.Data)]);
+    Log.Debug('Email to ' + string.Join(', ', Outgoing.Recipients) + ': ' + Subj, ['text', PlainOf(Outgoing.Data)]);
   end;
 end;
 
-procedure TMailer.Send(M: TMailable);
+procedure TMailer.Send(Mailable: TMailable);
 var
-  O: TOutgoing;
+  Outgoing: TOutgoing;
 begin
-  O := MakeOutgoing(M);
-  Deliver(O, M.ClassName, M.FSubject, False);
+  Outgoing := MakeOutgoing(Mailable);
+  Deliver(Outgoing, Mailable.ClassName, Mailable.FSubject, False);
 end;
 
-procedure TMailer.Later(DelaySeconds: Int64; M: TMailable; const QueueName: string);
+procedure TMailer.Later(DelaySeconds: Int64; Mailable: TMailable; const QueueName: string);
 var
-  O: TOutgoing;
-  W: TJsonWriter;
+  Outgoing: TOutgoing;
+  Writer: TJsonWriter;
   I: Integer;
 begin
-  O := MakeOutgoing(M);
+  Outgoing := MakeOutgoing(Mailable);
   if (MailQueueHook = nil) or (FConfig.Transport = 'array') then
   begin
-    Deliver(O, M.ClassName, M.FSubject, True);
+    Deliver(Outgoing, Mailable.ClassName, Mailable.FSubject, True);
     Exit;
   end;
   { the message goes in finished: the job does not depend on objects from the request }
-  W.Buf := '';
-  W.Len := 0;
-  W.Add('{"mailer":');
-  W.Text(FName);
-  W.Add(',"class":');
-  W.Text(M.ClassName);
-  W.Add(',"subject":');
-  W.Text(M.FSubject);
-  W.Add(',"from":');
-  W.Text(O.From);
-  W.Add(',"to":[');
-  for I := 0 to High(O.Recipients) do
+  Writer.Buf := '';
+  Writer.Len := 0;
+  Writer.Add('{"mailer":');
+  Writer.Text(FName);
+  Writer.Add(',"class":');
+  Writer.Text(Mailable.ClassName);
+  Writer.Add(',"subject":');
+  Writer.Text(Mailable.FSubject);
+  Writer.Add(',"from":');
+  Writer.Text(Outgoing.From);
+  Writer.Add(',"to":[');
+  for I := 0 to High(Outgoing.Recipients) do
   begin
-    if I > 0 then W.Ch(',');
-    W.Text(O.Recipients[I]);
+    if I > 0 then Writer.Ch(',');
+    Writer.Text(Outgoing.Recipients[I]);
   end;
-  W.Add('],"data":');
-  W.Text(O.Data);
-  W.Ch('}');
-  MailQueueHook(W.Done, QueueName, DelaySeconds);
+  Writer.Add('],"data":');
+  Writer.Text(Outgoing.Data);
+  Writer.Ch('}');
+  MailQueueHook(Writer.Done, QueueName, DelaySeconds);
 end;
 
-procedure TMailer.Queue(M: TMailable; const QueueName: string);
+procedure TMailer.Queue(Mailable: TMailable; const QueueName: string);
 begin
-  Later(0, M, QueueName);
+  Later(0, Mailable, QueueName);
 end;
 
 procedure TMailer.SendPayload(const Payload: string);
 var
-  J, L: TJson;
-  O: TOutgoing;
+  Json, List: TJson;
+  Outgoing: TOutgoing;
   I: Integer;
 begin
   BeginScope;
   try
-    J := ParseJson(Payload);
-    O.From := Arr.GetString(J, 'from');
-    CheckMailAddress(O.From);
-    O.Data := Arr.GetString(J, 'data');
-    L := Arr.Get(J, 'to');
-    if (L = nil) or (L.Count = 0) then raise EMail.Create('Email without a recipient');
-    O.Recipients := nil;
-    SetLength(O.Recipients, L.Count);
-    for I := 0 to L.Count - 1 do
+    Json := ParseJson(Payload);
+    Outgoing.From := Arr.GetString(Json, 'from');
+    CheckMailAddress(Outgoing.From);
+    Outgoing.Data := Arr.GetString(Json, 'data');
+    List := Arr.Get(Json, 'to');
+    if (List = nil) or (List.Count = 0) then raise EMail.Create('Email without a recipient');
+    Outgoing.Recipients := nil;
+    SetLength(Outgoing.Recipients, List.Count);
+    for I := 0 to List.Count - 1 do
     begin
-      O.Recipients[I] := L[I].AsString;
-      CheckMailAddress(O.Recipients[I]);
+      Outgoing.Recipients[I] := List[I].AsString;
+      CheckMailAddress(Outgoing.Recipients[I]);
     end;
-    Mailer(Arr.GetString(J, 'mailer')).Deliver(O, Arr.GetString(J, 'class'), Arr.GetString(J, 'subject'), False);
+    Mailer(Arr.GetString(Json, 'mailer')).Deliver(Outgoing, Arr.GetString(Json, 'class'), Arr.GetString(Json, 'subject'), False);
   finally
     EndScope;
   end;
@@ -1070,11 +1070,11 @@ end;
 
 procedure TMailer.Raw(const Address, Subject, Text: string);
 var
-  M: TMailable;
+  Mailable: TMailable;
 begin
   Scope;
-  M := TMailable.Create;
-  Send(M.ToAddress(Address).Subject(Subject).Text(Text));
+  Mailable := TMailable.Create;
+  Send(Mailable.ToAddress(Address).Subject(Subject).Text(Text));
 end;
 
 function TMailer.ToAddress(const Address, Name: string): TPendingMail;
@@ -1114,19 +1114,19 @@ end;
 procedure TMailer.AddMailer(const AName: string; const Settings: TMailConfig);
 var
   I: Integer;
-  M: TMailer;
+  NewMailer: TMailer;
 begin
-  M := TMailer.Create(AName, Settings);
+  NewMailer := TMailer.Create(AName, Settings);
   for I := 0 to High(Mailers) do
     if Mailers[I].FName = AName then
     begin
-      if Default_ = Mailers[I] then Default_ := M;
+      if Default_ = Mailers[I] then Default_ := NewMailer;
       Mailers[I].Free;
-      Mailers[I] := M;
+      Mailers[I] := NewMailer;
       Exit;
     end;
   SetLength(Mailers, Length(Mailers) + 1);
-  Mailers[High(Mailers)] := M;
+  Mailers[High(Mailers)] := NewMailer;
 end;
 
 procedure TMailer.SetDefault(const AName: string);
@@ -1136,39 +1136,39 @@ end;
 
 procedure TMailer.ConfigureFromEnv;
 var
-  C: TMailConfig;
+  Settings: TMailConfig;
   Chosen: string;
 begin
-  C := DefaultMailConfig('smtp');
-  C.Host := EnvStr('MAIL_HOST', C.Host);
-  C.Port := EnvInt('MAIL_PORT', C.Port);
-  C.Username := EnvStr('MAIL_USERNAME');
-  C.Password := EnvStr('MAIL_PASSWORD');
-  C.Encryption := LowerCase(EnvStr('MAIL_SCHEME', EnvStr('MAIL_ENCRYPTION')));
-  if (C.Encryption = 'smtp') or (C.Encryption = 'starttls') then C.Encryption := '';
-  if (C.Encryption = 'ssl') or ((C.Encryption = '') and (C.Port = 465)) then C.Encryption := 'smtps';
-  C.EhloDomain := EnvStr('MAIL_EHLO_DOMAIN', Str.BetweenFirst(EnvStr('APP_URL', 'http://localhost') + '/', '://', '/'));
-  C.EhloDomain := Str.Before(C.EhloDomain, ':');
-  C.FromAddress := EnvStr('MAIL_FROM_ADDRESS', C.FromAddress);
-  C.FromName := EnvStr('MAIL_FROM_NAME', C.FromName);
-  C.AlwaysTo := EnvStr('MAIL_ALWAYS_TO');
+  Settings := DefaultMailConfig('smtp');
+  Settings.Host := EnvStr('MAIL_HOST', Settings.Host);
+  Settings.Port := EnvInt('MAIL_PORT', Settings.Port);
+  Settings.Username := EnvStr('MAIL_USERNAME');
+  Settings.Password := EnvStr('MAIL_PASSWORD');
+  Settings.Encryption := LowerCase(EnvStr('MAIL_SCHEME', EnvStr('MAIL_ENCRYPTION')));
+  if (Settings.Encryption = 'smtp') or (Settings.Encryption = 'starttls') then Settings.Encryption := '';
+  if (Settings.Encryption = 'ssl') or ((Settings.Encryption = '') and (Settings.Port = 465)) then Settings.Encryption := 'smtps';
+  Settings.EhloDomain := EnvStr('MAIL_EHLO_DOMAIN', Str.BetweenFirst(EnvStr('APP_URL', 'http://localhost') + '/', '://', '/'));
+  Settings.EhloDomain := Str.Before(Settings.EhloDomain, ':');
+  Settings.FromAddress := EnvStr('MAIL_FROM_ADDRESS', Settings.FromAddress);
+  Settings.FromName := EnvStr('MAIL_FROM_NAME', Settings.FromName);
+  Settings.AlwaysTo := EnvStr('MAIL_ALWAYS_TO');
   Chosen := EnvStr('MAIL_MAILER', 'log');
-  AddMailer('smtp', C);
-  C.Transport := 'log';
-  AddMailer('log', C);
-  C.Transport := 'array';
-  AddMailer('array', C);
+  AddMailer('smtp', Settings);
+  Settings.Transport := 'log';
+  AddMailer('log', Settings);
+  Settings.Transport := 'array';
+  AddMailer('array', Settings);
   Default_.SetDefault(Chosen);
 end;
 
 procedure TMailer.Fake;
 var
-  C: TMailConfig;
+  Settings: TMailConfig;
 begin
   Unfake;
-  C := Default_.FConfig;
-  C.Transport := 'array';
-  Faked := TMailer.Create('fake', C);
+  Settings := Default_.FConfig;
+  Settings.Transport := 'array';
+  Faked := TMailer.Create('fake', Settings);
 end;
 
 procedure TMailer.Unfake;
@@ -1260,31 +1260,31 @@ begin
   Result := Self;
 end;
 
-procedure TPendingMail.Fill(M: TMailable);
+procedure TPendingMail.Fill(Mailable: TMailable);
 var
   I: Integer;
 begin
-  for I := 0 to High(FTo) do M.ToAddress(FTo[I].Address, FTo[I].Name);
-  for I := 0 to High(FCc) do M.Cc(FCc[I].Address, FCc[I].Name);
-  for I := 0 to High(FBcc) do M.Bcc(FBcc[I].Address, FBcc[I].Name);
+  for I := 0 to High(FTo) do Mailable.ToAddress(FTo[I].Address, FTo[I].Name);
+  for I := 0 to High(FCc) do Mailable.Cc(FCc[I].Address, FCc[I].Name);
+  for I := 0 to High(FBcc) do Mailable.Bcc(FBcc[I].Address, FBcc[I].Name);
 end;
 
-procedure TPendingMail.Send(M: TMailable);
+procedure TPendingMail.Send(Mailable: TMailable);
 begin
-  Fill(M);
-  FMailer.Send(M);
+  Fill(Mailable);
+  FMailer.Send(Mailable);
 end;
 
-procedure TPendingMail.Queue(M: TMailable; const QueueName: string);
+procedure TPendingMail.Queue(Mailable: TMailable; const QueueName: string);
 begin
-  Fill(M);
-  FMailer.Queue(M, QueueName);
+  Fill(Mailable);
+  FMailer.Queue(Mailable, QueueName);
 end;
 
-procedure TPendingMail.Later(DelaySeconds: Int64; M: TMailable; const QueueName: string);
+procedure TPendingMail.Later(DelaySeconds: Int64; Mailable: TMailable; const QueueName: string);
 begin
-  Fill(M);
-  FMailer.Later(DelaySeconds, M, QueueName);
+  Fill(Mailable);
+  FMailer.Later(DelaySeconds, Mailable, QueueName);
 end;
 
 procedure FreeAll;

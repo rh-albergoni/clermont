@@ -49,14 +49,14 @@ type
     FOut: string;
     FOutLen: Integer;
     FTls: Boolean;
-    procedure Put(const S: string);
+    procedure Put(const Text: string);
     procedure Fill;
     function ReadLine: string;
     function ReadReply(Depth: Integer): TRedisReply;
     function StillOpen: Boolean;
   public
     Broken: Boolean;
-    constructor Create(const C: TRedisConfig);
+    constructor Create(const Settings: TRedisConfig);
     destructor Destroy; override;
     procedure Add(const Args: array of string);
     procedure Send;
@@ -82,10 +82,10 @@ type
     FFirst, FLast: PRedisWaiter;
     FConfigured: Boolean;
     function Acquire: TRedisConn;
-    procedure Release(C: TRedisConn);
-    procedure Leave(C: TRedisConn);
+    procedure Release(AConnection: TRedisConn);
+    procedure Leave(Conn: TRedisConn);
     function Connect: TRedisConn;
-    function K(const Key: string): string;
+    function FullKey(const Key: string): string;
     function WithKeys(const Cmd: string; const Names: array of string): TStringArray;
     function KeyValues(const Cmd, Key: string; const Values: array of string): TRedisReply;
     function Blocking(const Cmd: string; const Names: array of string; Seconds: Integer; out Key, Value: string): Boolean;
@@ -93,14 +93,14 @@ type
     constructor Create;
     destructor Destroy; override;
     { call at boot }
-    procedure Configure(const C: TRedisConfig);
+    procedure Configure(const Settings: TRedisConfig);
     { REDIS_URL or REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD, REDIS_DB, REDIS_PREFIX, REDIS_TLS, REDIS_POOL }
     procedure ConfigureFromEnv;
     procedure Disconnect;
     { another connection configured with AddConnection }
     function Connection(const Name: string): TRedis;
     { already configured; the registry takes ownership }
-    procedure AddConnection(const Name: string; const C: TRedisConfig);
+    procedure AddConnection(const Name: string; const Settings: TRedisConfig);
 
     { any command, exactly as written (no prefix): Redis.Command(['LRANGE', 'list', '0', '-1']) }
     function Command(const Args: array of string): TRedisReply;
@@ -195,7 +195,7 @@ type
 function Redis: TRedis;
 function DefaultRedisConfig: TRedisConfig;
 { redis://user:password@host:6379/0 and rediss:// (TLS) }
-procedure ParseRedisUrl(const Url: string; var C: TRedisConfig);
+procedure ParseRedisUrl(const Url: string; var Settings: TRedisConfig);
 
 implementation
 
@@ -230,73 +230,73 @@ begin
   Result.BackoffMs := 100;
 end;
 
-function UrlDecode(const S: string): string;
+function UrlDecode(const Text: string): string;
 var
-  I, V: Integer;
+  Index, Value: Integer;
 begin
   Result := '';
-  I := 1;
-  while I <= Length(S) do
+  Index := 1;
+  while Index <= Length(Text) do
   begin
-    if (S[I] = '%') and TryStrToInt('$' + Copy(S, I + 1, 2), V) then
+    if (Text[Index] = '%') and TryStrToInt('$' + Copy(Text, Index + 1, 2), Value) then
     begin
-      Result := Result + Chr(V);
-      Inc(I, 2);
+      Result := Result + Chr(Value);
+      Inc(Index, 2);
     end
     else
-      Result := Result + S[I];
-    Inc(I);
+      Result := Result + Text[Index];
+    Inc(Index);
   end;
 end;
 
-procedure ParseRedisUrl(const Url: string; var C: TRedisConfig);
+procedure ParseRedisUrl(const Url: string; var Settings: TRedisConfig);
 var
-  S, Auth: string;
-  P: Integer;
+  Host, Auth: string;
+  Position: Integer;
 begin
-  S := Url;
-  P := Pos('://', S);
-  if P = 0 then raise ERedis.Create('Invalid REDIS_URL');
-  case LowerCase(Copy(S, 1, P - 1)) of
-    'rediss', 'tls': if C.Tls = '' then C.Tls := 'require';
+  Host := Url;
+  Position := Pos('://', Host);
+  if Position = 0 then raise ERedis.Create('Invalid REDIS_URL');
+  case LowerCase(Copy(Host, 1, Position - 1)) of
+    'rediss', 'tls': if Settings.Tls = '' then Settings.Tls := 'require';
     'redis', 'tcp': ;
   else
     raise ERedis.Create('Invalid REDIS_URL');
   end;
-  S := Copy(S, P + 3, MaxInt);
-  P := Pos('?', S);
-  if P > 0 then
+  Host := Copy(Host, Position + 3, MaxInt);
+  Position := Pos('?', Host);
+  if Position > 0 then
   begin
-    if Copy(S, P + 1, 9) = 'database=' then C.Database := StrToInt(Copy(S, P + 10, MaxInt));
-    S := Copy(S, 1, P - 1);
+    if Copy(Host, Position + 1, 9) = 'database=' then Settings.Database := StrToInt(Copy(Host, Position + 10, MaxInt));
+    Host := Copy(Host, 1, Position - 1);
   end;
-  P := Pos('/', S);
-  if P > 0 then
+  Position := Pos('/', Host);
+  if Position > 0 then
   begin
-    if P < Length(S) then C.Database := StrToInt(Copy(S, P + 1, MaxInt));
-    S := Copy(S, 1, P - 1);
+    if Position < Length(Host) then Settings.Database := StrToInt(Copy(Host, Position + 1, MaxInt));
+    Host := Copy(Host, 1, Position - 1);
   end;
-  P := LastDelimiter('@', S);
-  if P > 0 then
+  Position := LastDelimiter('@', Host);
+  if Position > 0 then
   begin
-    Auth := Copy(S, 1, P - 1);
-    S := Copy(S, P + 1, MaxInt);
-    P := Pos(':', Auth);
-    if P > 0 then
+    Auth := Copy(Host, 1, Position - 1);
+    Host := Copy(Host, Position + 1, MaxInt);
+    Position := Pos(':', Auth);
+    if Position > 0 then
     begin
-      C.Username := UrlDecode(Copy(Auth, 1, P - 1));
-      C.Password := UrlDecode(Copy(Auth, P + 1, MaxInt));
+      Settings.Username := UrlDecode(Copy(Auth, 1, Position - 1));
+      Settings.Password := UrlDecode(Copy(Auth, Position + 1, MaxInt));
     end
     else
-      C.Password := UrlDecode(Auth);
+      Settings.Password := UrlDecode(Auth);
   end;
-  P := LastDelimiter(':', S);
-  if (P > 0) and (S[Length(S)] <> ']') then
+  Position := LastDelimiter(':', Host);
+  if (Position > 0) and (Host[Length(Host)] <> ']') then
   begin
-    C.Port := StrToInt(Copy(S, P + 1, MaxInt));
-    S := Copy(S, 1, P - 1);
+    Settings.Port := StrToInt(Copy(Host, Position + 1, MaxInt));
+    Host := Copy(Host, 1, Position - 1);
   end;
-  if S <> '' then C.Host := S;
+  if Host <> '' then Settings.Host := Host;
 end;
 
 { TRedisReply }
@@ -333,48 +333,48 @@ end;
 
 { TRedisConn }
 
-constructor TRedisConn.Create(const C: TRedisConfig);
+constructor TRedisConn.Create(const Settings: TRedisConfig);
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 
   procedure Check(const What: string);
   begin
-    if R.Kind = rkError then raise ERedis.Create('Redis refused ' + What + ': ' + R.Text);
+    if Reply.Kind = rkError then raise ERedis.Create('Redis refused ' + What + ': ' + Reply.Text);
   end;
 
 begin
   Broken := True;
   try
-    if (C.Host <> '') and (C.Host[1] = '/') then
-      FSock := TCrtSocket.Open(C.Host, '', nlUnix, C.ConnectTimeoutMs)
+    if (Settings.Host <> '') and (Settings.Host[1] = '/') then
+      FSock := TCrtSocket.Open(Settings.Host, '', nlUnix, Settings.ConnectTimeoutMs)
     else
-      FSock := TCrtSocket.Open(C.Host, IntToStr(C.Port), nlTcp, C.ConnectTimeoutMs);
-    FSock.SendTimeout := C.TimeoutMs;
-    FSock.ReceiveTimeout := C.TimeoutMs;
-    if C.Tls <> '' then
+      FSock := TCrtSocket.Open(Settings.Host, IntToStr(Settings.Port), nlTcp, Settings.ConnectTimeoutMs);
+    FSock.SendTimeout := Settings.TimeoutMs;
+    FSock.ReceiveTimeout := Settings.TimeoutMs;
+    if Settings.Tls <> '' then
     begin
-      if (C.Tls <> 'require') and (C.Tls <> 'insecure') then
-        raise ERedis.Create('Invalid TLS option for Redis: ' + C.Tls);
-      FSock.TLS.IgnoreCertificateErrors := C.Tls = 'insecure';
-      FSock.TLS.CACertificatesFile := C.CaFile;
+      if (Settings.Tls <> 'require') and (Settings.Tls <> 'insecure') then
+        raise ERedis.Create('Invalid TLS option for Redis: ' + Settings.Tls);
+      FSock.TLS.IgnoreCertificateErrors := Settings.Tls = 'insecure';
+      FSock.TLS.CACertificatesFile := Settings.CaFile;
       FSock.DoTlsAfter(cstaConnect);
       FTls := True;
     end;
   except
     on E: ERedis do raise;
-    on E: Exception do raise ERedisLost.Create('Failed to connect to Redis at ' + C.Host + ': ' + E.Message);
+    on E: Exception do raise ERedisLost.Create('Failed to connect to Redis at ' + Settings.Host + ': ' + E.Message);
   end;
   Broken := False;
-  if C.Password <> '' then
+  if Settings.Password <> '' then
   begin
-    if C.Username <> '' then R := Call(['AUTH', C.Username, C.Password])
-    else R := Call(['AUTH', C.Password]);
+    if Settings.Username <> '' then Reply := Call(['AUTH', Settings.Username, Settings.Password])
+    else Reply := Call(['AUTH', Settings.Password]);
     Check('the authentication');
   end;
-  if C.Database <> 0 then
+  if Settings.Database <> 0 then
   begin
-    R := Call(['SELECT', IntToStr(C.Database)]);
-    Check('database ' + IntToStr(C.Database));
+    Reply := Call(['SELECT', IntToStr(Settings.Database)]);
+    Check('database ' + IntToStr(Settings.Database));
   end;
 end;
 
@@ -390,11 +390,11 @@ begin
   Result := FSock.SockIsDefined and (FPos >= FLen) and SocketAlive(FSock.RawSocket, FTls);
 end;
 
-procedure TRedisConn.Put(const S: string);
+procedure TRedisConn.Put(const Text: string);
 begin
-  if FOutLen + Length(S) > Length(FOut) then SetLength(FOut, (FOutLen + Length(S)) * 2 + 256);
-  if S <> '' then Move(S[1], FOut[FOutLen + 1], Length(S));
-  Inc(FOutLen, Length(S));
+  if FOutLen + Length(Text) > Length(FOut) then SetLength(FOut, (FOutLen + Length(Text)) * 2 + 256);
+  if Text <> '' then Move(Text[1], FOut[FOutLen + 1], Length(Text));
+  Inc(FOutLen, Length(Text));
 end;
 
 procedure TRedisConn.Add(const Args: array of string);
@@ -412,11 +412,11 @@ end;
 
 procedure TRedisConn.Send;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := FOutLen;
+  Count := FOutLen;
   FOutLen := 0;
-  if not FSock.TrySndLow(Pointer(FOut), N) then
+  if not FSock.TrySndLow(Pointer(FOut), Count) then
   begin
     Broken := True;
     raise ERedisLost.Create('The Redis connection dropped while sending');
@@ -439,31 +439,31 @@ end;
 
 function TRedisConn.ReadLine: string;
 var
-  I: Integer;
+  Index: Integer;
   Part: string;
 begin
   Result := '';
   repeat
     if FPos >= FLen then Fill;
-    I := FPos;
-    while (I < FLen) and (FIn[I] <> #10) do Inc(I);
-    SetString(Part, PChar(@FIn[FPos]), I - FPos);
+    Index := FPos;
+    while (Index < FLen) and (FIn[Index] <> #10) do Inc(Index);
+    SetString(Part, PChar(@FIn[FPos]), Index - FPos);
     Result := Result + Part;
-    FPos := I + 1;
+    FPos := Index + 1;
     if Length(Result) > 1024 * 1024 then
     begin
       Broken := True;
       raise ERedisLost.Create('Invalid reply from Redis');
     end;
-  until I < FLen;
+  until Index < FLen;
   if (Result <> '') and (Result[Length(Result)] = #13) then SetLength(Result, Length(Result) - 1);
 end;
 
 function TRedisConn.ReadReply(Depth: Integer): TRedisReply;
 var
-  L: string;
-  N, Got, I: Int64;
-  C: Char;
+  Line: string;
+  Count, Got, Index: Int64;
+  Character: Char;
 
   procedure Bad;
   begin
@@ -473,62 +473,62 @@ var
 
 begin
   Result := Default(TRedisReply);
-  L := ReadLine;
-  if (L = '') or (Depth > 32) then Bad;
-  C := L[1];
-  Delete(L, 1, 1);
-  N := 0;
-  if (C in [':', '$', '*']) and not TryStrToInt64(L, N) then Bad;
-  case C of
+  Line := ReadLine;
+  if (Line = '') or (Depth > 32) then Bad;
+  Character := Line[1];
+  Delete(Line, 1, 1);
+  Count := 0;
+  if (Character in [':', '$', '*']) and not TryStrToInt64(Line, Count) then Bad;
+  case Character of
     '+':
       begin
         Result.Kind := rkString;
-        Result.Text := L;
+        Result.Text := Line;
       end;
     '-':
       begin
         Result.Kind := rkError;
-        Result.Text := L;
+        Result.Text := Line;
       end;
     ':':
       begin
         Result.Kind := rkInt;
-        Result.Int := N;
+        Result.Int := Count;
       end;
     '$':
       begin
-        if N < 0 then Exit;
-        if N > 1024 * 1024 * 1024 then Bad;
+        if Count < 0 then Exit;
+        if Count > 1024 * 1024 * 1024 then Bad;
         Result.Kind := rkString;
-        SetLength(Result.Text, N);
+        SetLength(Result.Text, Count);
         Got := 0;
-        while Got < N do
+        while Got < Count do
         begin
           if FPos >= FLen then Fill;
-          I := FLen - FPos;
-          if I > N - Got then I := N - Got;
-          Move(FIn[FPos], Result.Text[Got + 1], I);
-          Inc(Got, I);
-          Inc(FPos, I);
+          Index := FLen - FPos;
+          if Index > Count - Got then Index := Count - Got;
+          Move(FIn[FPos], Result.Text[Got + 1], Index);
+          Inc(Got, Index);
+          Inc(FPos, Index);
         end;
         if ReadLine <> '' then Bad;
       end;
     '*':
       begin
-        if N < 0 then Exit;
+        if Count < 0 then Exit;
         Result.Kind := rkArray;
         { grows as data arrives: a bogus size does not allocate everything at once }
-        I := 0;
-        while I < N do
+        Index := 0;
+        while Index < Count do
         begin
-          if I = Length(Result.Items) then
+          if Index = Length(Result.Items) then
           begin
-            Got := I * 2 + 16;
-            if Got > N then Got := N;
+            Got := Index * 2 + 16;
+            if Got > Count then Got := Count;
             SetLength(Result.Items, Got);
           end;
-          Result.Items[I] := ReadReply(Depth + 1);
-          Inc(I);
+          Result.Items[Index] := ReadReply(Depth + 1);
+          Inc(Index);
         end;
       end;
   else
@@ -560,11 +560,11 @@ begin
   inherited Destroy;
 end;
 
-procedure TRedis.Configure(const C: TRedisConfig);
+procedure TRedis.Configure(const Settings: TRedisConfig);
 begin
   if FOpen > FIdleCount then raise ERedis.Create('Configure Redis before using it');
   Disconnect;
-  FConfig := C;
+  FConfig := Settings;
   if FConfig.MaxConns < 1 then FConfig.MaxConns := 1;
   SetLength(FIdle, FConfig.MaxConns);
   FConfigured := True;
@@ -572,42 +572,42 @@ end;
 
 procedure TRedis.ConfigureFromEnv;
 var
-  C: TRedisConfig;
+  Settings: TRedisConfig;
 begin
-  C := DefaultRedisConfig;
-  C.Host := EnvStr('REDIS_HOST', C.Host);
-  C.Port := EnvInt('REDIS_PORT', C.Port);
-  C.Username := EnvStr('REDIS_USERNAME');
-  C.Password := EnvStr('REDIS_PASSWORD');
-  C.Database := EnvInt('REDIS_DB', 0);
-  C.Tls := EnvStr('REDIS_TLS');
-  if EnvStr('REDIS_SCHEME') = 'tls' then C.Tls := 'require';
-  C.CaFile := EnvStr('REDIS_CA_FILE');
-  C.MaxConns := EnvInt('REDIS_POOL', C.MaxConns);
-  C.MaxRetries := EnvInt('REDIS_MAX_RETRIES', C.MaxRetries);
-  C.BackoffMs := EnvInt('REDIS_BACKOFF_BASE', C.BackoffMs);
-  C.Prefix := EnvStr('REDIS_PREFIX', Str.Slug(EnvStr('APP_NAME', 'clermont')) + '-database-');
-  if EnvStr('REDIS_URL') <> '' then ParseRedisUrl(EnvStr('REDIS_URL'), C);
-  Configure(C);
+  Settings := DefaultRedisConfig;
+  Settings.Host := EnvStr('REDIS_HOST', Settings.Host);
+  Settings.Port := EnvInt('REDIS_PORT', Settings.Port);
+  Settings.Username := EnvStr('REDIS_USERNAME');
+  Settings.Password := EnvStr('REDIS_PASSWORD');
+  Settings.Database := EnvInt('REDIS_DB', 0);
+  Settings.Tls := EnvStr('REDIS_TLS');
+  if EnvStr('REDIS_SCHEME') = 'tls' then Settings.Tls := 'require';
+  Settings.CaFile := EnvStr('REDIS_CA_FILE');
+  Settings.MaxConns := EnvInt('REDIS_POOL', Settings.MaxConns);
+  Settings.MaxRetries := EnvInt('REDIS_MAX_RETRIES', Settings.MaxRetries);
+  Settings.BackoffMs := EnvInt('REDIS_BACKOFF_BASE', Settings.BackoffMs);
+  Settings.Prefix := EnvStr('REDIS_PREFIX', Str.Slug(EnvStr('APP_NAME', 'clermont')) + '-database-');
+  if EnvStr('REDIS_URL') <> '' then ParseRedisUrl(EnvStr('REDIS_URL'), Settings);
+  Configure(Settings);
   { the cache lives in another database }
-  C.Database := EnvInt('REDIS_CACHE_DB', 1);
-  AddConnection('cache', C);
+  Settings.Database := EnvInt('REDIS_CACHE_DB', 1);
+  AddConnection('cache', Settings);
 end;
 
-procedure TRedis.AddConnection(const Name: string; const C: TRedisConfig);
+procedure TRedis.AddConnection(const Name: string; const Settings: TRedisConfig);
 var
   I: Integer;
 begin
   for I := 0 to High(Others) do
     if Others[I].Name = Name then
     begin
-      Others[I].Redis.Configure(C);
+      Others[I].Redis.Configure(Settings);
       Exit;
     end;
   SetLength(Others, Length(Others) + 1);
   Others[High(Others)].Name := Name;
   Others[High(Others)].Redis := TRedis.Create;
-  Others[High(Others)].Redis.Configure(C);
+  Others[High(Others)].Redis.Configure(Settings);
 end;
 
 function TRedis.Connection(const Name: string): TRedis;
@@ -622,27 +622,27 @@ end;
 
 procedure TRedis.Disconnect;
 var
-  C: TRedisConn;
+  Idle: TRedisConn;
 begin
   repeat
-    C := nil;
+    Idle := nil;
     EnterCriticalSection(FLock);
     if FIdleCount > 0 then
     begin
       Dec(FIdleCount);
-      C := FIdle[FIdleCount];
+      Idle := FIdle[FIdleCount];
       Dec(FOpen);
     end;
     LeaveCriticalSection(FLock);
-    C.Free;
-  until C = nil;
+    Idle.Free;
+  until Idle = nil;
 end;
 
 function TRedis.Connect: TRedisConn;
 var
-  I, Wait: Integer;
+  Index, Wait: Integer;
 begin
-  I := 0;
+  Index := 0;
   Wait := FConfig.BackoffMs;
   repeat
     Result := nil;
@@ -650,32 +650,32 @@ begin
       Exit(TRedisConn.Create(FConfig));
     except
       on E: ERedisLost do
-        if I >= FConfig.MaxRetries then raise;
+        if Index >= FConfig.MaxRetries then raise;
     end;
     Sleep(Wait div 2 + Random(Wait div 2 + 1));
     if Wait < 1000 then Wait := Wait * 2;
-    Inc(I);
+    Inc(Index);
   until False;
 end;
 
 { a slot opened up: it goes to whoever has waited longest }
-procedure TRedis.Leave(C: TRedisConn);
+procedure TRedis.Leave(Conn: TRedisConn);
 var
-  W: PRedisWaiter;
+  RedisWaiter: PRedisWaiter;
 begin
   EnterCriticalSection(FLock);
-  W := FFirst;
-  if W <> nil then
+  RedisWaiter := FFirst;
+  if RedisWaiter <> nil then
   begin
-    FFirst := W^.Next;
+    FFirst := RedisWaiter^.Next;
     if FFirst = nil then FLast := nil;
-    W^.Conn := C;
-    W^.Granted := True;
-    RTLEventSetEvent(W^.Event);
+    RedisWaiter^.Conn := Conn;
+    RedisWaiter^.Granted := True;
+    RTLEventSetEvent(RedisWaiter^.Event);
   end
-  else if C <> nil then
+  else if Conn <> nil then
   begin
-    FIdle[FIdleCount] := C;
+    FIdle[FIdleCount] := Conn;
     Inc(FIdleCount);
   end
   else
@@ -683,16 +683,16 @@ begin
   LeaveCriticalSection(FLock);
 end;
 
-procedure TRedis.Release(C: TRedisConn);
+procedure TRedis.Release(AConnection: TRedisConn);
 begin
-  if C.Broken then FreeAndNil(C);
-  Leave(C);
+  if AConnection.Broken then FreeAndNil(AConnection);
+  Leave(AConnection);
 end;
 
 function TRedis.Acquire: TRedisConn;
 var
-  W: TRedisWaiter;
-  P, Before: PRedisWaiter;
+  RedisWaiter: TRedisWaiter;
+  CurrentRedisWaiter, Before: PRedisWaiter;
 begin
   if not FConfigured then raise ERedis.Create('Redis is not configured: call Redis.ConfigureFromEnv');
   Result := nil;
@@ -710,29 +710,29 @@ begin
   end
   else
   begin
-    W := Default(TRedisWaiter);
-    W.Event := RTLEventCreate;
-    if FLast = nil then FFirst := @W else FLast^.Next := @W;
-    FLast := @W;
+    RedisWaiter := Default(TRedisWaiter);
+    RedisWaiter.Event := RTLEventCreate;
+    if FLast = nil then FFirst := @RedisWaiter else FLast^.Next := @RedisWaiter;
+    FLast := @RedisWaiter;
     LeaveCriticalSection(FLock);
-    RTLEventWaitFor(W.Event, FConfig.PoolTimeoutMs);
+    RTLEventWaitFor(RedisWaiter.Event, FConfig.PoolTimeoutMs);
     EnterCriticalSection(FLock);
-    if not W.Granted then
+    if not RedisWaiter.Granted then
     begin
       Before := nil;
-      P := FFirst;
-      while P <> @W do
+      CurrentRedisWaiter := FFirst;
+      while CurrentRedisWaiter <> @RedisWaiter do
       begin
-        Before := P;
-        P := P^.Next;
+        Before := CurrentRedisWaiter;
+        CurrentRedisWaiter := CurrentRedisWaiter^.Next;
       end;
-      if Before = nil then FFirst := W.Next else Before^.Next := W.Next;
-      if FLast = @W then FLast := Before;
+      if Before = nil then FFirst := RedisWaiter.Next else Before^.Next := RedisWaiter.Next;
+      if FLast = @RedisWaiter then FLast := Before;
     end;
     LeaveCriticalSection(FLock);
-    RTLEventDestroy(W.Event);
-    if not W.Granted then raise ERedisBusy.Create('All Redis connections are busy');
-    Result := W.Conn;
+    RTLEventDestroy(RedisWaiter.Event);
+    if not RedisWaiter.Granted then raise ERedisBusy.Create('All Redis connections are busy');
+    Result := RedisWaiter.Conn;
   end;
   if (Result <> nil) and not Result.StillOpen then FreeAndNil(Result);
   if Result = nil then
@@ -759,20 +759,20 @@ end;
 
 function TRedis.Command(const Args: array of string): TRedisReply;
 var
-  C: TRedisConn;
+  Conn: TRedisConn;
 begin
   CheckCommand(Args);
-  C := Acquire;
+  Conn := Acquire;
   try
-    Result := C.Call(Args);
+    Result := Conn.Call(Args);
   finally
-    Release(C);
+    Release(Conn);
   end;
   { only the command name: the values may be secret }
   if Result.Kind = rkError then raise ERedis.Create(Args[0] + ': ' + Result.Text);
 end;
 
-function TRedis.K(const Key: string): string;
+function TRedis.FullKey(const Key: string): string;
 begin
   Result := FConfig.Prefix + Key;
 end;
@@ -784,20 +784,20 @@ begin
   Result := nil;
   SetLength(Result, Length(Names) + 1);
   Result[0] := Cmd;
-  for I := 0 to High(Names) do Result[I + 1] := K(Names[I]);
+  for I := 0 to High(Names) do Result[I + 1] := FullKey(Names[I]);
 end;
 
 function TRedis.KeyValues(const Cmd, Key: string; const Values: array of string): TRedisReply;
 var
-  A: TStringArray;
+  Items: TStringArray;
   I: Integer;
 begin
-  A := nil;
-  SetLength(A, Length(Values) + 2);
-  A[0] := Cmd;
-  A[1] := K(Key);
-  for I := 0 to High(Values) do A[I + 2] := Values[I];
-  Result := Command(A);
+  Items := nil;
+  SetLength(Items, Length(Values) + 2);
+  Items[0] := Cmd;
+  Items[1] := FullKey(Key);
+  for I := 0 to High(Values) do Items[I + 2] := Values[I];
+  Result := Command(Items);
 end;
 
 function TRedis.Pipeline: TRedisPipeline;
@@ -815,29 +815,29 @@ end;
 
 function TRedis.Eval(const Script: string; const Names, Args: array of string): TRedisReply;
 var
-  A: TStringArray;
-  C: TRedisConn;
+  Items: TStringArray;
+  Conn: TRedisConn;
   I: Integer;
 begin
-  A := nil;
-  SetLength(A, 3 + Length(Names) + Length(Args));
-  A[0] := 'EVALSHA';
-  A[1] := Sha1(Script);
-  A[2] := IntToStr(Length(Names));
-  for I := 0 to High(Names) do A[3 + I] := K(Names[I]);
-  for I := 0 to High(Args) do A[3 + Length(Names) + I] := Args[I];
-  C := Acquire;
+  Items := nil;
+  SetLength(Items, 3 + Length(Names) + Length(Args));
+  Items[0] := 'EVALSHA';
+  Items[1] := Sha1(Script);
+  Items[2] := IntToStr(Length(Names));
+  for I := 0 to High(Names) do Items[3 + I] := FullKey(Names[I]);
+  for I := 0 to High(Args) do Items[3 + Length(Names) + I] := Args[I];
+  Conn := Acquire;
   try
-    Result := C.Call(A);
+    Result := Conn.Call(Items);
     { the script did not even start: safe to send again }
     if (Result.Kind = rkError) and (Copy(Result.Text, 1, 8) = 'NOSCRIPT') then
     begin
-      A[0] := 'EVAL';
-      A[1] := Script;
-      Result := C.Call(A);
+      Items[0] := 'EVAL';
+      Items[1] := Script;
+      Result := Conn.Call(Items);
     end;
   finally
-    Release(C);
+    Release(Conn);
   end;
   if Result.Kind = rkError then raise ERedis.Create('EVAL: ' + Result.Text);
 end;
@@ -849,11 +849,11 @@ end;
 
 function TRedis.TryGet(const Key: string; out Value: string): Boolean;
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 begin
-  R := Command(['GET', K(Key)]);
-  Result := not R.IsNull;
-  Value := R.Text;
+  Reply := Command(['GET', FullKey(Key)]);
+  Result := not Reply.IsNull;
+  Value := Reply.Text;
 end;
 
 function TRedis.Get(const Key: string): string;
@@ -863,23 +863,23 @@ end;
 
 procedure TRedis.Put(const Key, Value: string; Seconds: Int64);
 begin
-  if Seconds > 0 then Command(['SET', K(Key), Value, 'EX', IntToStr(Seconds)])
-  else Command(['SET', K(Key), Value]);
+  if Seconds > 0 then Command(['SET', FullKey(Key), Value, 'EX', IntToStr(Seconds)])
+  else Command(['SET', FullKey(Key), Value]);
 end;
 
 function TRedis.SetNx(const Key, Value: string; Seconds: Int64): Boolean;
 begin
-  if Seconds > 0 then Result := not Command(['SET', K(Key), Value, 'EX', IntToStr(Seconds), 'NX']).IsNull
-  else Result := not Command(['SET', K(Key), Value, 'NX']).IsNull;
+  if Seconds > 0 then Result := not Command(['SET', FullKey(Key), Value, 'EX', IntToStr(Seconds), 'NX']).IsNull
+  else Result := not Command(['SET', FullKey(Key), Value, 'NX']).IsNull;
 end;
 
 function TRedis.GetDel(const Key: string; out Value: string): Boolean;
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 begin
-  R := Eval('local v = redis.call(''GET'', KEYS[1]) if v then redis.call(''DEL'', KEYS[1]) end return v', [Key], []);
-  Result := not R.IsNull;
-  Value := R.Text;
+  Reply := Eval('local v = redis.call(''GET'', KEYS[1]) if v then redis.call(''DEL'', KEYS[1]) end return v', [Key], []);
+  Result := not Reply.IsNull;
+  Value := Reply.Text;
 end;
 
 function TRedis.MGet(const Names: array of string): TRedisReply;
@@ -889,7 +889,7 @@ end;
 
 function TRedis.Del(const Key: string): Int64;
 begin
-  Result := Command(['DEL', K(Key)]).Int;
+  Result := Command(['DEL', FullKey(Key)]).Int;
 end;
 
 function TRedis.Del(const Names: array of string): Int64;
@@ -900,67 +900,67 @@ end;
 
 function TRedis.Exists(const Key: string): Boolean;
 begin
-  Result := Command(['EXISTS', K(Key)]).Int > 0;
+  Result := Command(['EXISTS', FullKey(Key)]).Int > 0;
 end;
 
 function TRedis.Expire(const Key: string; Seconds: Int64): Boolean;
 begin
-  Result := Command(['EXPIRE', K(Key), IntToStr(Seconds)]).Int = 1;
+  Result := Command(['EXPIRE', FullKey(Key), IntToStr(Seconds)]).Int = 1;
 end;
 
 function TRedis.Persist(const Key: string): Boolean;
 begin
-  Result := Command(['PERSIST', K(Key)]).Int = 1;
+  Result := Command(['PERSIST', FullKey(Key)]).Int = 1;
 end;
 
 function TRedis.Ttl(const Key: string): Int64;
 begin
-  Result := Command(['TTL', K(Key)]).Int;
+  Result := Command(['TTL', FullKey(Key)]).Int;
 end;
 
 function TRedis.Incr(const Key: string; By: Int64): Int64;
 begin
-  Result := Command(['INCRBY', K(Key), IntToStr(By)]).Int;
+  Result := Command(['INCRBY', FullKey(Key), IntToStr(By)]).Int;
 end;
 
 function TRedis.Decr(const Key: string; By: Int64): Int64;
 begin
-  Result := Command(['DECRBY', K(Key), IntToStr(By)]).Int;
+  Result := Command(['DECRBY', FullKey(Key), IntToStr(By)]).Int;
 end;
 
 { the prefix goes into the SCAN pattern as plain text }
-function EscapeGlob(const S: string): string;
+function EscapeGlob(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
+  for Character in Text do
   begin
-    if C in ['*', '?', '[', ']', '\', '^', '-'] then Result := Result + '\';
-    Result := Result + C;
+    if Character in ['*', '?', '[', ']', '\', '^', '-'] then Result := Result + '\';
+    Result := Result + Character;
   end;
 end;
 
 function TRedis.Keys(const Pattern: string): TStringArray;
 var
   Cursor: string;
-  R: TRedisReply;
-  I, N: Integer;
+  Reply: TRedisReply;
+  I, Count: Integer;
 begin
   Result := nil;
-  N := 0;
+  Count := 0;
   Cursor := '0';
   repeat
-    R := Command(['SCAN', Cursor, 'MATCH', EscapeGlob(FConfig.Prefix) + Pattern, 'COUNT', '1000']);
-    Cursor := R.Items[0].Text;
-    for I := 0 to High(R.Items[1].Items) do
+    Reply := Command(['SCAN', Cursor, 'MATCH', EscapeGlob(FConfig.Prefix) + Pattern, 'COUNT', '1000']);
+    Cursor := Reply.Items[0].Text;
+    for I := 0 to High(Reply.Items[1].Items) do
     begin
-      if N = Length(Result) then SetLength(Result, N * 2 + 64);
-      Result[N] := Copy(R.Items[1].Items[I].Text, Length(FConfig.Prefix) + 1, MaxInt);
-      Inc(N);
+      if Count = Length(Result) then SetLength(Result, Count * 2 + 64);
+      Result[Count] := Copy(Reply.Items[1].Items[I].Text, Length(FConfig.Prefix) + 1, MaxInt);
+      Inc(Count);
     end;
   until Cursor = '0';
-  SetLength(Result, N);
+  SetLength(Result, Count);
 end;
 
 procedure TRedis.FlushDb;
@@ -970,17 +970,17 @@ end;
 
 function TRedis.HGet(const Key, Field: string): string;
 begin
-  Result := Command(['HGET', K(Key), Field]).Text;
+  Result := Command(['HGET', FullKey(Key), Field]).Text;
 end;
 
 function TRedis.HSet(const Key, Field, Value: string): Int64;
 begin
-  Result := Command(['HSET', K(Key), Field, Value]).Int;
+  Result := Command(['HSET', FullKey(Key), Field, Value]).Int;
 end;
 
 function TRedis.HGetAll(const Key: string): TStringArray;
 begin
-  Result := Command(['HGETALL', K(Key)]).AsStrings;
+  Result := Command(['HGETALL', FullKey(Key)]).AsStrings;
 end;
 
 function TRedis.HDel(const Key: string; const Fields: array of string): Int64;
@@ -990,12 +990,12 @@ end;
 
 function TRedis.HExists(const Key, Field: string): Boolean;
 begin
-  Result := Command(['HEXISTS', K(Key), Field]).Int = 1;
+  Result := Command(['HEXISTS', FullKey(Key), Field]).Int = 1;
 end;
 
 function TRedis.HIncrBy(const Key, Field: string; By: Int64): Int64;
 begin
-  Result := Command(['HINCRBY', K(Key), Field, IntToStr(By)]).Int;
+  Result := Command(['HINCRBY', FullKey(Key), Field, IntToStr(By)]).Int;
 end;
 
 function TRedis.LPush(const Key: string; const Values: array of string): Int64;
@@ -1010,47 +1010,47 @@ end;
 
 function TRedis.LPop(const Key: string; out Value: string): Boolean;
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 begin
-  R := Command(['LPOP', K(Key)]);
-  Value := R.Text;
-  Result := not R.IsNull;
+  Reply := Command(['LPOP', FullKey(Key)]);
+  Value := Reply.Text;
+  Result := not Reply.IsNull;
 end;
 
 function TRedis.RPop(const Key: string; out Value: string): Boolean;
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
 begin
-  R := Command(['RPOP', K(Key)]);
-  Value := R.Text;
-  Result := not R.IsNull;
+  Reply := Command(['RPOP', FullKey(Key)]);
+  Value := Reply.Text;
+  Result := not Reply.IsNull;
 end;
 
 function TRedis.Blocking(const Cmd: string; const Names: array of string; Seconds: Integer; out Key, Value: string): Boolean;
 var
-  A: TStringArray;
-  C: TRedisConn;
-  R: TRedisReply;
+  Items: TStringArray;
+  Conn: TRedisConn;
+  Reply: TRedisReply;
 begin
   Key := '';
   Value := '';
   if Seconds < 1 then raise ERedis.Create('Specify how many seconds to wait');
-  A := WithKeys(Cmd, Names);
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := IntToStr(Seconds);
-  C := Acquire;
+  Items := WithKeys(Cmd, Names);
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := IntToStr(Seconds);
+  Conn := Acquire;
   try
-    C.FSock.ReceiveTimeout := Seconds * 1000 + FConfig.TimeoutMs;
-    R := C.Call(A);
-    C.FSock.ReceiveTimeout := FConfig.TimeoutMs;
+    Conn.FSock.ReceiveTimeout := Seconds * 1000 + FConfig.TimeoutMs;
+    Reply := Conn.Call(Items);
+    Conn.FSock.ReceiveTimeout := FConfig.TimeoutMs;
   finally
-    Release(C);
+    Release(Conn);
   end;
-  if R.Kind = rkError then raise ERedis.Create(Cmd + ': ' + R.Text);
-  Result := Length(R.Items) = 2;
+  if Reply.Kind = rkError then raise ERedis.Create(Cmd + ': ' + Reply.Text);
+  Result := Length(Reply.Items) = 2;
   if not Result then Exit;
-  Key := Copy(R.Items[0].Text, Length(FConfig.Prefix) + 1, MaxInt);
-  Value := R.Items[1].Text;
+  Key := Copy(Reply.Items[0].Text, Length(FConfig.Prefix) + 1, MaxInt);
+  Value := Reply.Items[1].Text;
 end;
 
 function TRedis.BLPop(const Names: array of string; Seconds: Integer; out Key, Value: string): Boolean;
@@ -1065,17 +1065,17 @@ end;
 
 function TRedis.LRange(const Key: string; Start, Stop: Int64): TStringArray;
 begin
-  Result := Command(['LRANGE', K(Key), IntToStr(Start), IntToStr(Stop)]).AsStrings;
+  Result := Command(['LRANGE', FullKey(Key), IntToStr(Start), IntToStr(Stop)]).AsStrings;
 end;
 
 function TRedis.LLen(const Key: string): Int64;
 begin
-  Result := Command(['LLEN', K(Key)]).Int;
+  Result := Command(['LLEN', FullKey(Key)]).Int;
 end;
 
 function TRedis.LRem(const Key: string; Count: Int64; const Value: string): Int64;
 begin
-  Result := Command(['LREM', K(Key), IntToStr(Count), Value]).Int;
+  Result := Command(['LREM', FullKey(Key), IntToStr(Count), Value]).Int;
 end;
 
 function TRedis.SAdd(const Key: string; const Members: array of string): Int64;
@@ -1090,31 +1090,31 @@ end;
 
 function TRedis.SMembers(const Key: string): TStringArray;
 begin
-  Result := Command(['SMEMBERS', K(Key)]).AsStrings;
+  Result := Command(['SMEMBERS', FullKey(Key)]).AsStrings;
 end;
 
 function TRedis.SIsMember(const Key, Member: string): Boolean;
 begin
-  Result := Command(['SISMEMBER', K(Key), Member]).Int = 1;
+  Result := Command(['SISMEMBER', FullKey(Key), Member]).Int = 1;
 end;
 
 function TRedis.SCard(const Key: string): Int64;
 begin
-  Result := Command(['SCARD', K(Key)]).Int;
+  Result := Command(['SCARD', FullKey(Key)]).Int;
 end;
 
-function ScoreText(V: Double): string;
+function ScoreText(Number: Double): string;
 var
-  F: TFormatSettings;
+  Settings: TFormatSettings;
 begin
-  F := DefaultFormatSettings;
-  F.DecimalSeparator := '.';
-  Result := FloatToStrF(V, ffGeneral, 17, 0, F);
+  Settings := DefaultFormatSettings;
+  Settings.DecimalSeparator := '.';
+  Result := FloatToStrF(Number, ffGeneral, 17, 0, Settings);
 end;
 
 function TRedis.ZAdd(const Key: string; Score: Double; const Member: string): Int64;
 begin
-  Result := Command(['ZADD', K(Key), ScoreText(Score), Member]).Int;
+  Result := Command(['ZADD', FullKey(Key), ScoreText(Score), Member]).Int;
 end;
 
 function TRedis.ZRem(const Key: string; const Members: array of string): Int64;
@@ -1124,41 +1124,41 @@ end;
 
 function TRedis.ZRange(const Key: string; Start, Stop: Int64): TStringArray;
 begin
-  Result := Command(['ZRANGE', K(Key), IntToStr(Start), IntToStr(Stop)]).AsStrings;
+  Result := Command(['ZRANGE', FullKey(Key), IntToStr(Start), IntToStr(Stop)]).AsStrings;
 end;
 
 function TRedis.ZRangeByScore(const Key, Min, Max: string; Limit: Integer): TStringArray;
 begin
   if Limit > 0 then
-    Result := Command(['ZRANGEBYSCORE', K(Key), Min, Max, 'LIMIT', '0', IntToStr(Limit)]).AsStrings
+    Result := Command(['ZRANGEBYSCORE', FullKey(Key), Min, Max, 'LIMIT', '0', IntToStr(Limit)]).AsStrings
   else
-    Result := Command(['ZRANGEBYSCORE', K(Key), Min, Max]).AsStrings;
+    Result := Command(['ZRANGEBYSCORE', FullKey(Key), Min, Max]).AsStrings;
 end;
 
 function TRedis.ZRemRangeByScore(const Key, Min, Max: string): Int64;
 begin
-  Result := Command(['ZREMRANGEBYSCORE', K(Key), Min, Max]).Int;
+  Result := Command(['ZREMRANGEBYSCORE', FullKey(Key), Min, Max]).Int;
 end;
 
 function TRedis.ZCard(const Key: string): Int64;
 begin
-  Result := Command(['ZCARD', K(Key)]).Int;
+  Result := Command(['ZCARD', FullKey(Key)]).Int;
 end;
 
 function TRedis.ZScore(const Key, Member: string; out Score: Double): Boolean;
 var
-  R: TRedisReply;
+  Reply: TRedisReply;
   Code: Integer;
 begin
-  R := Command(['ZSCORE', K(Key), Member]);
+  Reply := Command(['ZSCORE', FullKey(Key), Member]);
   Score := 0;
-  Result := not R.IsNull;
-  if Result then Val(R.Text, Score, Code);
+  Result := not Reply.IsNull;
+  if Result then Val(Reply.Text, Score, Code);
 end;
 
 function TRedis.Publish(const Channel, Message: string): Int64;
 begin
-  Result := Command(['PUBLISH', K(Channel), Message]).Int;
+  Result := Command(['PUBLISH', FullKey(Channel), Message]).Int;
 end;
 
 { TRedisPipeline }
@@ -1177,7 +1177,7 @@ end;
 
 function TRedisPipeline.Key(const Name: string): string;
 begin
-  Result := FRedis.K(Name);
+  Result := FRedis.FullKey(Name);
 end;
 
 function TRedisPipeline.Put(const Name, Value: string; Seconds: Int64): TRedisPipeline;
@@ -1208,42 +1208,42 @@ end;
 
 function TRedisPipeline.Execute: TRedisReplies;
 var
-  C: TRedisConn;
+  Connection: TRedisConn;
   I: Integer;
-  R: TRedisReply;
+  Reply: TRedisReply;
   Failed: string;
 begin
   Result := nil;
   if FCount = 0 then Exit;
   Failed := '';
   SetLength(Result, FCount);
-  C := FRedis.Acquire;
+  Connection := FRedis.Acquire;
   try
-    C.Broken := True;
-    if FMulti then C.Add(['MULTI']);
-    for I := 0 to FCount - 1 do C.Add(FCommands[I]);
-    if FMulti then C.Add(['EXEC']);
-    C.Send;
-    if FMulti then R := C.ReadReply(0);
+    Connection.Broken := True;
+    if FMulti then Connection.Add(['MULTI']);
+    for I := 0 to FCount - 1 do Connection.Add(FCommands[I]);
+    if FMulti then Connection.Add(['EXEC']);
+    Connection.Send;
+    if FMulti then Reply := Connection.ReadReply(0);
     for I := 0 to FCount - 1 do
     begin
-      Result[I] := C.ReadReply(0);
+      Result[I] := Connection.ReadReply(0);
       if (Result[I].Kind = rkError) and (Failed = '') then Failed := FCommands[I][0] + ': ' + Result[I].Text;
     end;
     if FMulti then
     begin
-      R := C.ReadReply(0);
-      if (R.Kind = rkArray) and (Length(R.Items) = FCount) then
+      Reply := Connection.ReadReply(0);
+      if (Reply.Kind = rkArray) and (Length(Reply.Items) = FCount) then
         for I := 0 to FCount - 1 do
         begin
-          Result[I] := R.Items[I];
+          Result[I] := Reply.Items[I];
           if (Result[I].Kind = rkError) and (Failed = '') then Failed := FCommands[I][0] + ': ' + Result[I].Text;
         end
-      else if Failed = '' then Failed := 'EXEC: ' + R.Text;
+      else if Failed = '' then Failed := 'EXEC: ' + Reply.Text;
     end;
-    C.Broken := False;
+    Connection.Broken := False;
   finally
-    FRedis.Release(C);
+    FRedis.Release(Connection);
     FCommands := nil;
     FCount := 0;
   end;

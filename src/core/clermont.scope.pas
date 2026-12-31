@@ -131,13 +131,13 @@ end;
 
 class function TManaged.NewInstance: TObject;
 var
-  S: TScope;
+  Scope: TScope;
 begin
-  S := State.Current;
-  if S = nil then
+  Scope := State.Current;
+  if Scope = nil then
     Exit(inherited NewInstance);
-  Result := InitInstance(S.Alloc(InstanceSize));
-  S.Link(TManaged(Result));
+  Result := InitInstance(Scope.Alloc(InstanceSize));
+  Scope.Link(TManaged(Result));
 end;
 
 procedure TManaged.FreeInstance;
@@ -167,16 +167,16 @@ end;
 
 destructor TScope.Destroy;
 var
-  C: PChunk;
+  Chunk: PChunk;
   Error: ShortString;
 begin
   Clear(Error);
   FSpare.Free;
   while FChunks <> nil do
   begin
-    C := FChunks;
-    FChunks := C^.Next;
-    FreeMem(C);
+    Chunk := FChunks;
+    FChunks := Chunk^.Next;
+    FreeMem(Chunk);
   end;
   inherited Destroy;
   if Error <> '' then RaiseError(Error);
@@ -184,7 +184,7 @@ end;
 
 procedure TScope.AddChunk(MinSize: PtrUInt);
 var
-  C: PChunk;
+  Chunk: PChunk;
   Size: PtrUInt;
 begin
   Size := FirstChunk;
@@ -195,11 +195,11 @@ begin
   end;
   if Size < MinSize + HeaderSize then
     Size := MinSize + HeaderSize;
-  GetMem(C, Size);
-  C^.Size := Size;
-  C^.Used := HeaderSize;
-  C^.Next := FChunks;
-  FChunks := C;
+  GetMem(Chunk, Size);
+  Chunk^.Size := Size;
+  Chunk^.Used := HeaderSize;
+  Chunk^.Next := FChunks;
+  FChunks := Chunk;
 end;
 
 function TScope.Alloc(Size: PtrUInt): Pointer;
@@ -269,7 +269,7 @@ procedure TScope.Clear(out Error: ShortString);
 var
   Failed: TManaged;
   Ext: TObject;
-  C: PChunk;
+  Chunk: PChunk;
 begin
   Error := '';
   Bag := nil;
@@ -302,10 +302,10 @@ begin
   { keeps one block for reuse }
   while (FChunks <> nil) and (FChunks^.Next <> nil) do
   begin
-    C := FChunks;
-    FChunks := C^.Next;
-    {$ifdef CLERMONT_DEBUG}FillChar((Pointer(C) + HeaderSize)^, C^.Size - HeaderSize, $F1);{$endif}
-    FreeMem(C);
+    Chunk := FChunks;
+    FChunks := Chunk^.Next;
+    {$ifdef CLERMONT_DEBUG}FillChar((Pointer(Chunk) + HeaderSize)^, Chunk^.Size - HeaderSize, $F1);{$endif}
+    FreeMem(Chunk);
   end;
   if FChunks <> nil then
   begin
@@ -317,44 +317,44 @@ end;
 
 procedure BeginScope;
 var
-  T: PThreadState;
-  S, P: TScope;
+  ThreadState: PThreadState;
+  Scope, Parent: TScope;
 begin
-  T := @State;
-  P := T^.Current;
-  if (P <> nil) and (P.FSpare <> nil) then
+  ThreadState := @State;
+  Parent := ThreadState^.Current;
+  if (Parent <> nil) and (Parent.FSpare <> nil) then
   begin
-    S := P.FSpare;
-    P.FSpare := nil;
+    Scope := Parent.FSpare;
+    Parent.FSpare := nil;
   end
-  else if (P = nil) and (T^.SpareRoot <> nil) then
+  else if (Parent = nil) and (ThreadState^.SpareRoot <> nil) then
   begin
-    S := T^.SpareRoot;
-    T^.SpareRoot := nil;
+    Scope := ThreadState^.SpareRoot;
+    ThreadState^.SpareRoot := nil;
   end
   else
-    S := TScope.Create;
-  {$ifdef CLERMONT_DEBUG}S.FThread := GetCurrentThreadId;{$endif}
-  S.FParent := P;
-  T^.Current := S;
+    Scope := TScope.Create;
+  {$ifdef CLERMONT_DEBUG}Scope.FThread := GetCurrentThreadId;{$endif}
+  Scope.FParent := Parent;
+  ThreadState^.Current := Scope;
 end;
 
 { closes the current one. No strings and no try: this path runs on every request }
 procedure CloseOne(out Error: ShortString);
 var
-  T: PThreadState;
-  S: TScope;
+  ThreadState: PThreadState;
+  Scope: TScope;
 begin
-  T := @State;
-  S := T^.Current;
-  S.Clear(Error);
-  T^.Current := S.FParent;
-  if (S.FParent <> nil) and (S.FParent.FSpare = nil) then
-    S.FParent.FSpare := S
-  else if (S.FParent = nil) and (T^.SpareRoot = nil) then
-    T^.SpareRoot := S
+  ThreadState := @State;
+  Scope := ThreadState^.Current;
+  Scope.Clear(Error);
+  ThreadState^.Current := Scope.FParent;
+  if (Scope.FParent <> nil) and (Scope.FParent.FSpare = nil) then
+    Scope.FParent.FSpare := Scope
+  else if (Scope.FParent = nil) and (ThreadState^.SpareRoot = nil) then
+    ThreadState^.SpareRoot := Scope
   else
-    S.Free;
+    Scope.Free;
 end;
 
 procedure EndScope;
@@ -370,12 +370,12 @@ end;
 procedure CloseScopes(Target: TScope; out Error: ShortString);
 var
   One: ShortString;
-  S: TScope;
+  Scope: TScope;
 begin
   Error := '';
   repeat
-    S := State.Current;
-    if (S = nil) or (S = Target) then Exit;
+    Scope := State.Current;
+    if (Scope = nil) or (Scope = Target) then Exit;
     CloseOne(One);
     if Error = '' then Error := One;
   until False;
@@ -391,11 +391,11 @@ end;
 
 function SwitchScope(Target: TScope): TScope;
 var
-  T: PThreadState;
+  ThreadState: PThreadState;
 begin
-  T := @State;
-  Result := T^.Current;
-  T^.Current := Target;
+  ThreadState := @State;
+  Result := ThreadState^.Current;
+  ThreadState^.Current := Target;
 end;
 
 procedure ReleaseThreadScope;

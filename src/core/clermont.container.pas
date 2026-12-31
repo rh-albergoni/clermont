@@ -86,16 +86,16 @@ type
     procedure DropPending(Mark: Integer);
     function Add(Abstract, Concrete: TClass; Factory: TFactory; Life: TLifetime): TBinding;
     function Save(Old: TBinding; Abstract, Concrete: TClass; Factory: TFactory; Life: TLifetime): TBinding;
-    function ConcretePlan(B: TBinding): PInjectPlan;
+    function ConcretePlan(Binding: TBinding): PInjectPlan;
     function AddIntf(const Guid: TGUID; Concrete: TClass; Factory: TFactory; Life: TLifetime): TBinding;
-    function FindClass(C: TClass): TBinding;
+    function FindClass(ClassRef: TClass): TBinding;
     function FindIntf(const Guid: TGUID): TBinding;
-    function BuildPlan(C: TClass; const Path: string): PInjectPlan;
+    function BuildPlan(ClassRef: TClass; const Path: string): PInjectPlan;
     procedure CheckCaptive(Plan: PInjectPlan; const Owner: string);
-    function Build(C: TClass; Plan: PInjectPlan): TObject;
-    function Resolve(B: TBinding): TObject;
-    function ResolveScoped(B: TBinding): TObject;
-    function ResolveSingleton(B: TBinding): TObject;
+    function Build(ClassRef: TClass; Plan: PInjectPlan): TObject;
+    function Resolve(Binding: TBinding): TObject;
+    function ResolveScoped(Binding: TBinding): TObject;
+    function ResolveSingleton(Binding: TBinding): TObject;
     procedure MakeInto(Info: PTypeInfo; out Dest);
   public
     constructor Create;
@@ -123,13 +123,13 @@ type
 
     { App.Make<TCustomerService>, App.Make<IPayment> }
     generic function Make<T>: T;
-    function MakeClass(C: TClass): TObject;
-    function Bound(C: TClass): Boolean; overload;
+    function MakeClass(ClassRef: TClass): TObject;
+    function Bound(ClassRef: TClass): Boolean; overload;
     function Bound(const Intf: TGUID): Boolean; overload;
     { fills in the published properties of an existing object }
     procedure Inject(Obj: TObject; Plan: PInjectPlan = nil);
     { plan of the class. Valid as long as the container exists }
-    function PlanOf(C: TClass): PInjectPlan;
+    function PlanOf(ClassRef: TClass): PInjectPlan;
     { checks all bindings; an error here is better than an error during a request }
     procedure CheckAll;
     { the object will be freed together with the container, in reverse order }
@@ -138,13 +138,13 @@ type
     procedure Release;
     { ---- tests ---- Restore goes back to the bindings in Snapshot and frees the singletons created after it }
     function Snapshot: TContainerState;
-    procedure Restore(const S: TContainerState);
+    procedure Restore(const State: TContainerState);
   end;
 
 { app container }
 function Container: TContainer;
-{ C becomes the app container, with everything already registered }
-procedure UseContainer(C: TContainer);
+{ Container becomes the app container, with everything already registered }
+procedure UseContainer(Container: TContainer);
 { Starts a new "request" for the Scoped objects. Returns the previous bag, for EndLifetime }
 function BeginLifetime: TManaged;
 procedure EndLifetime(Previous: TManaged);
@@ -167,40 +167,40 @@ begin
   Result := Main;
 end;
 
-procedure UseContainer(C: TContainer);
+procedure UseContainer(Container: TContainer);
 var
   Old: TContainer;
   I: Integer;
 begin
   Old := Main;
-  C.FBindings := Old.FBindings;
+  Container.FBindings := Old.FBindings;
   Old.FBindings := nil;
-  C.FPlans := Old.FPlans;
+  Container.FPlans := Old.FPlans;
   Old.FPlans := nil;
-  for I := 0 to Old.FOwned.Count - 1 do C.FOwned.Add(Old.FOwned[I]);
+  for I := 0 to Old.FOwned.Count - 1 do Container.FOwned.Add(Old.FOwned[I]);
   Old.FOwned.Clear;
-  Main := C;
+  Main := Container;
   Old.Free;
 end;
 
 function BeginLifetime: TManaged;
 var
   Bag: TScopedBag;
-  S: TScope;
+  CurrentScope: TScope;
 begin
-  S := Scope;
-  Result := S.Bag;
+  CurrentScope := Scope;
+  Result := CurrentScope.Bag;
   Bag := TScopedBag.Create;
-  Bag.FHome := S;
-  S.Bag := Bag;
+  Bag.FHome := CurrentScope;
+  CurrentScope.Bag := Bag;
 end;
 
 procedure EndLifetime(Previous: TManaged);
 var
-  S: TScope;
+  Scope: TScope;
 begin
-  S := CurrentScope;
-  if S <> nil then S.Bag := Previous;
+  Scope := CurrentScope;
+  if Scope <> nil then Scope.Bag := Previous;
 end;
 
 { TInjectable }
@@ -253,18 +253,18 @@ end;
 
 destructor TContainer.Destroy;
 var
-  B: TBinding;
-  P: PInjectPlan;
+  Binding: TBinding;
+  InjectPlan: PInjectPlan;
 begin
   Release;
   FOwned.Free;
   FPending.Free;
-  for B in FBindings do B.Free;
+  for Binding in FBindings do Binding.Free;
   while FPlans <> nil do
   begin
-    P := FPlans;
-    FPlans := P^.Next;
-    Dispose(P);
+    InjectPlan := FPlans;
+    FPlans := InjectPlan^.Next;
+    Dispose(InjectPlan);
   end;
   DoneCriticalSection(FLock);
   inherited Destroy;
@@ -309,35 +309,35 @@ begin
   raise EContainer.Create('Dependency registered only during a test that has already ended');
 end;
 
-procedure TContainer.Restore(const S: TContainerState);
+procedure TContainer.Restore(const State: TContainerState);
 var
   I: Integer;
-  B: TBinding;
+  Binding: TBinding;
   Obj: TObject;
 begin
   for I := 0 to High(FBindings) do
   begin
-    B := FBindings[I];
-    B.FInstance := nil;
-    B.FPlan := nil;
-    if I <= High(S.Bindings) then
+    Binding := FBindings[I];
+    Binding.FInstance := nil;
+    Binding.FPlan := nil;
+    if I <= High(State.Bindings) then
     begin
-      B.FAbstract := S.Bindings[I].Abstract;
-      B.FConcrete := S.Bindings[I].Concrete;
-      B.FFactory := S.Bindings[I].Factory;
-      B.FLifetime := S.Bindings[I].Lifetime;
-      B.FInstance := S.Bindings[I].Instance;
-      B.FPlan := S.Bindings[I].Plan;
+      Binding.FAbstract := State.Bindings[I].Abstract;
+      Binding.FConcrete := State.Bindings[I].Concrete;
+      Binding.FFactory := State.Bindings[I].Factory;
+      Binding.FLifetime := State.Bindings[I].Lifetime;
+      Binding.FInstance := State.Bindings[I].Instance;
+      Binding.FPlan := State.Bindings[I].Plan;
       Continue;
     end;
     { new binding: plans already built may point to it, so it stays, but as if it did not exist }
-    B.FLifetime := ltTransient;
-    B.FFactory := nil;
-    B.FConcrete := nil;
-    if (B.FAbstract <> nil) and B.FAbstract.InheritsFrom(TInjectable) then B.FConcrete := B.FAbstract
-    else B.FFactory := @Unregistered;
+    Binding.FLifetime := ltTransient;
+    Binding.FFactory := nil;
+    Binding.FConcrete := nil;
+    if (Binding.FAbstract <> nil) and Binding.FAbstract.InheritsFrom(TInjectable) then Binding.FConcrete := Binding.FAbstract
+    else Binding.FFactory := @Unregistered;
   end;
-  while FOwned.Count > S.Owned do
+  while FOwned.Count > State.Owned do
   begin
     Obj := TObject(FOwned.Last);
     FOwned.Delete(FOwned.Count - 1);
@@ -345,12 +345,12 @@ begin
   end;
 end;
 
-function TContainer.FindClass(C: TClass): TBinding;
+function TContainer.FindClass(ClassRef: TClass): TBinding;
 var
   I: Integer;
 begin
   for I := High(FBindings) downto 0 do
-    if FBindings[I].FAbstract = C then Exit(FBindings[I]);
+    if FBindings[I].FAbstract = ClassRef then Exit(FBindings[I]);
   Result := nil;
 end;
 
@@ -367,7 +367,7 @@ end;
   using the new one. This is what lets tests swap a dependency for a fake. }
 function TContainer.Save(Old: TBinding; Abstract, Concrete: TClass; Factory: TFactory; Life: TLifetime): TBinding;
 var
-  P: PInjectPlan;
+  InjectPlan: PInjectPlan;
   I: Integer;
 begin
   if (Concrete <> nil) and not Concrete.InheritsFrom(TInjectable) then
@@ -392,12 +392,12 @@ begin
     Result.FPlan := nil;
     if Abstract <> nil then
     begin
-      P := FPlans;
-      while P <> nil do
+      InjectPlan := FPlans;
+      while InjectPlan <> nil do
       begin
-        for I := 0 to High(P^.Items) do
-          if P^.Items[I].Cls = Abstract then P^.Items[I].Binding := Result;
-        P := P^.Next;
+        for I := 0 to High(InjectPlan^.Items) do
+          if InjectPlan^.Items[I].Cls = Abstract then InjectPlan^.Items[I].Binding := Result;
+        InjectPlan := InjectPlan^.Next;
       end;
     end;
   finally
@@ -419,12 +419,12 @@ begin
   Result.FIsInterface := True;
 end;
 
-function TContainer.ConcretePlan(B: TBinding): PInjectPlan;
+function TContainer.ConcretePlan(Binding: TBinding): PInjectPlan;
 begin
-  Result := B.FPlan;
+  Result := Binding.FPlan;
   if Result <> nil then Exit;
-  Result := PlanOf(B.FConcrete);
-  B.FPlan := Result;
+  Result := PlanOf(Binding.FConcrete);
+  Binding.FPlan := Result;
 end;
 
 procedure TContainer.Bind(Abstract, Concrete: TClass);
@@ -494,26 +494,26 @@ end;
 
 procedure TContainer.Instance(Abstract: TClass; Obj: TObject);
 var
-  B: TBinding;
+  Binding: TBinding;
 begin
   if not (Obj is Abstract) then
     raise EContainer.CreateFmt('%s does not inherit from %s', [Obj.ClassName, Abstract.ClassName]);
   Own(Obj);
-  B := Add(Abstract, nil, nil, ltTransient);
-  B.FInstance := Obj;
-  B.FLifetime := ltSingleton;
+  Binding := Add(Abstract, nil, nil, ltTransient);
+  Binding.FInstance := Obj;
+  Binding.FLifetime := ltSingleton;
 end;
 
 procedure TContainer.Instance(const Intf: TGUID; Obj: TObject);
 var
-  B: TBinding;
+  Binding: TBinding;
 begin
   if Obj.GetInterfaceEntry(Intf) = nil then
     raise EContainer.CreateFmt('%s does not implement the registered interface', [Obj.ClassName]);
   Own(Obj);
-  B := AddIntf(Intf, nil, nil, ltTransient);
-  B.FInstance := Obj;
-  B.FLifetime := ltSingleton;
+  Binding := AddIntf(Intf, nil, nil, ltTransient);
+  Binding.FInstance := Obj;
+  Binding.FLifetime := ltSingleton;
 end;
 
 procedure TContainer.Own(Obj: TObject);
@@ -548,46 +548,46 @@ begin
   end;
 end;
 
-function TContainer.Bound(C: TClass): Boolean;
+function TContainer.Bound(ClassRef: TClass): Boolean;
 var
-  B: TBinding;
+  Binding: TBinding;
 begin
-  B := FindClass(C);
-  Result := (B <> nil) and (B.FFactory <> @Unregistered);
+  Binding := FindClass(ClassRef);
+  Result := (Binding <> nil) and (Binding.FFactory <> @Unregistered);
 end;
 
 function TContainer.Bound(const Intf: TGUID): Boolean;
 var
-  B: TBinding;
+  Binding: TBinding;
 begin
-  B := FindIntf(Intf);
-  Result := (B <> nil) and (B.FFactory <> @Unregistered);
+  Binding := FindIntf(Intf);
+  Result := (Binding <> nil) and (Binding.FFactory <> @Unregistered);
 end;
 
 { ---------- plans ---------- }
 
 { lock-free read: a published plan never changes or leaves the list }
-function TContainer.PlanOf(C: TClass): PInjectPlan;
+function TContainer.PlanOf(ClassRef: TClass): PInjectPlan;
 begin
   Result := FPlans;
   while Result <> nil do
   begin
-    if Result^.Cls = C then Exit;
+    if Result^.Cls = ClassRef then Exit;
     Result := Result^.Next;
   end;
   EnterCriticalSection(FLock);
   try
-    Result := BuildPlan(C, '');
+    Result := BuildPlan(ClassRef, '');
   finally
     LeaveCriticalSection(FLock);
   end;
 end;
 
-function TContainer.BuildPlan(C: TClass; const Path: string): PInjectPlan;
+function TContainer.BuildPlan(ClassRef: TClass; const Path: string): PInjectPlan;
 var
   Props: PPropList;
-  I, N, K: Integer;
-  P: PPropInfo;
+  I, Count, Index: Integer;
+  Prop: PPropInfo;
   Here: string;
   Item: TInjectItem;
   Plan: PInjectPlan;
@@ -595,46 +595,46 @@ begin
   Result := FPlans;
   while Result <> nil do
   begin
-    if Result^.Cls = C then Exit;
+    if Result^.Cls = ClassRef then Exit;
     Result := Result^.Next;
   end;
-  if Path = '' then Here := C.ClassName else Here := Path + ' -> ' + C.ClassName;
-  if Pos(' ' + C.ClassName + ' ', ' ' + StringReplace(Path, ' -> ', '  ', [rfReplaceAll]) + ' ') > 0 then
+  if Path = '' then Here := ClassRef.ClassName else Here := Path + ' -> ' + ClassRef.ClassName;
+  if Pos(' ' + ClassRef.ClassName + ' ', ' ' + StringReplace(Path, ' -> ', '  ', [rfReplaceAll]) + ' ') > 0 then
     raise EContainer.Create('Circular dependency: ' + Here);
 
   New(Plan);
   try
-    Plan^.Cls := C;
+    Plan^.Cls := ClassRef;
     Plan^.Next := nil;
     Props := nil;
-    N := 0;
-    if C.ClassInfo <> nil then N := GetPropList(PTypeInfo(C.ClassInfo), Props);
+    Count := 0;
+    if ClassRef.ClassInfo <> nil then Count := GetPropList(PTypeInfo(ClassRef.ClassInfo), Props);
     try
-      K := 0;
-      for I := 0 to N - 1 do
+      Index := 0;
+      for I := 0 to Count - 1 do
       begin
-        P := Props^[I];
-        if not (P^.PropType^.Kind in [tkClass, tkInterface]) or (P^.SetProc = nil) then Continue;
+        Prop := Props^[I];
+        if not (Prop^.PropType^.Kind in [tkClass, tkInterface]) or (Prop^.SetProc = nil) then Continue;
         Item := Default(TInjectItem);
-        Item.Info := P;
+        Item.Info := Prop;
         Item.Offset := -1;
-        if ((P^.PropProcs shr 2) and 3) = ptField then Item.Offset := PtrInt(P^.SetProc);
-        if P^.PropType^.Kind = tkInterface then
+        if ((Prop^.PropProcs shr 2) and 3) = ptField then Item.Offset := PtrInt(Prop^.SetProc);
+        if Prop^.PropType^.Kind = tkInterface then
         begin
           Item.IsInterface := True;
-          Item.Binding := FindIntf(GetTypeData(P^.PropType)^.GUID);
+          Item.Binding := FindIntf(GetTypeData(Prop^.PropType)^.GUID);
           if Item.Binding = nil then
-            raise EContainer.CreateFmt('%s.%s: interface %s was not registered (App.Bind)', [Here, P^.Name, P^.PropType^.Name]);
+            raise EContainer.CreateFmt('%s.%s: interface %s was not registered (App.Bind)', [Here, Prop^.Name, Prop^.PropType^.Name]);
         end
         else
         begin
-          Item.Cls := GetTypeData(P^.PropType)^.ClassType;
+          Item.Cls := GetTypeData(Prop^.PropType)^.ClassType;
           Item.Binding := FindClass(Item.Cls);
           if (Item.Binding = nil) and not Item.Cls.InheritsFrom(TInjectable) then
           begin
-            if C.InheritsFrom(TInjectable) and TInjectableClass(C).HoldsData then Continue;
+            if ClassRef.InheritsFrom(TInjectable) and TInjectableClass(ClassRef).HoldsData then Continue;
             raise EContainer.CreateFmt('%s.%s: %s was not registered (App.Bind) and does not inherit from TInjectable',
-              [Here, P^.Name, Item.Cls.ClassName]);
+              [Here, Prop^.Name, Item.Cls.ClassName]);
           end;
         end;
         if Item.Binding <> nil then
@@ -643,9 +643,9 @@ begin
         end
         else
           Item.Plan := BuildPlan(Item.Cls, Here);
-        SetLength(Plan^.Items, K + 1);
-        Plan^.Items[K] := Item;
-        Inc(K);
+        SetLength(Plan^.Items, Index + 1);
+        Plan^.Items[Index] := Item;
+        Inc(Index);
       end;
     finally
       if Props <> nil then FreeMem(Props);
@@ -664,40 +664,40 @@ end;
 procedure TContainer.CheckCaptive(Plan: PInjectPlan; const Owner: string);
 var
   I: Integer;
-  B, Next: TBinding;
+  Binding, Next: TBinding;
 begin
   for I := 0 to High(Plan^.Items) do
   begin
-    B := Plan^.Items[I].Binding;
-    if B = nil then
+    Binding := Plan^.Items[I].Binding;
+    if Binding = nil then
     begin
       CheckCaptive(Plan^.Items[I].Plan, Owner);
       Continue;
     end;
-    if B.FLifetime = ltScoped then
-      raise EContainer.CreateFmt('The singleton %s depends on %s, which only lives for one request', [Owner, B.Title]);
-    if (B.FLifetime <> ltTransient) or (B.FConcrete = nil) then Continue;
+    if Binding.FLifetime = ltScoped then
+      raise EContainer.CreateFmt('The singleton %s depends on %s, which only lives for one request', [Owner, Binding.Title]);
+    if (Binding.FLifetime <> ltTransient) or (Binding.FConcrete = nil) then Continue;
     { same detour as Resolve: the concrete class may have its own binding }
     Next := nil;
-    if B.FConcrete <> B.FAbstract then Next := FindClass(B.FConcrete);
+    if Binding.FConcrete <> Binding.FAbstract then Next := FindClass(Binding.FConcrete);
     if (Next <> nil) and (Next.FLifetime = ltSingleton) then Continue;
     if (Next <> nil) and (Next.FLifetime = ltScoped) then
       raise EContainer.CreateFmt('The singleton %s depends on %s, which only lives for one request', [Owner, Next.Title]);
-    CheckCaptive(PlanOf(B.FConcrete), Owner);
+    CheckCaptive(PlanOf(Binding.FConcrete), Owner);
   end;
 end;
 
 procedure TContainer.CheckAll;
 var
   I: Integer;
-  B: TBinding;
+  Binding: TBinding;
 begin
   for I := 0 to High(FBindings) do
   begin
-    B := FBindings[I];
-    if B.FConcrete = nil then Continue;
-    PlanOf(B.FConcrete);
-    if B.FLifetime = ltSingleton then CheckCaptive(PlanOf(B.FConcrete), B.Title);
+    Binding := FBindings[I];
+    if Binding.FConcrete = nil then Continue;
+    PlanOf(Binding.FConcrete);
+    if Binding.FLifetime = ltSingleton then CheckCaptive(PlanOf(Binding.FConcrete), Binding.Title);
   end;
 end;
 
@@ -729,27 +729,27 @@ begin
   if Obj is TInjectable then TInjectable(Obj).Injected;
 end;
 
-function TContainer.Build(C: TClass; Plan: PInjectPlan): TObject;
+function TContainer.Build(ClassRef: TClass; Plan: PInjectPlan): TObject;
 begin
-  Result := TInjectableClass(C).Create;
+  Result := TInjectableClass(ClassRef).Create;
   { no scope only happens inside a singleton: it lives as long as the singleton }
   if CurrentScope = nil then OwnNew(Result);
   Inject(Result, Plan);
 end;
 
-function TContainer.ResolveScoped(B: TBinding): TObject;
+function TContainer.ResolveScoped(Binding: TBinding): TObject;
 var
-  S, Home, Old: TScope;
+  Parent, Home, Old: TScope;
   Bag: TScopedBag;
   Previous: TScope;
 begin
   Home := nil;
-  S := Scope;
-  while S <> nil do
+  Parent := Scope;
+  while Parent <> nil do
   begin
-    Home := S;
-    if S.Bag <> nil then Break;
-    S := S.Parent;
+    Home := Parent;
+    if Parent.Bag <> nil then Break;
+    Parent := Parent.Parent;
   end;
   if Home.Bag = nil then
   begin
@@ -761,39 +761,39 @@ begin
     end;
   end;
   Bag := TScopedBag(Home.Bag);
-  if B.FIndex >= Length(Bag.FItems) then SetLength(Bag.FItems, Length(FBindings));
-  Result := Bag.FItems[B.FIndex];
+  if Binding.FIndex >= Length(Bag.FItems) then SetLength(Bag.FItems, Length(FBindings));
+  Result := Bag.FItems[Binding.FIndex];
   if Result <> nil then Exit;
   { created in the request scope, even when asked for from an inner scope }
   Previous := SwitchScope(Bag.FHome);
   try
-    Result := Build(B.FConcrete, ConcretePlan(B));
+    Result := Build(Binding.FConcrete, ConcretePlan(Binding));
   finally
     SwitchScope(Previous);
   end;
-  Bag.FItems[B.FIndex] := Result;
+  Bag.FItems[Binding.FIndex] := Result;
 end;
 
-function TContainer.ResolveSingleton(B: TBinding): TObject;
+function TContainer.ResolveSingleton(Binding: TBinding): TObject;
 var
   Previous: TScope;
   Mark: Integer;
 begin
   EnterCriticalSection(FLock);
   try
-    Result := B.FInstance;
+    Result := Binding.FInstance;
     if Result <> nil then Exit;
     Mark := FPending.Count;
     Previous := SwitchScope(nil);
     try
-      if Assigned(B.FFactory) then
+      if Assigned(Binding.FFactory) then
       begin
-        Result := B.FFactory();
-        if Result = nil then raise EContainer.CreateFmt('The function that creates %s returned nil', [B.Title]);
+        Result := Binding.FFactory();
+        if Result = nil then raise EContainer.CreateFmt('The function that creates %s returned nil', [Binding.Title]);
         OwnNew(Result);
       end
       else
-        Result := Build(B.FConcrete, ConcretePlan(B));
+        Result := Build(Binding.FConcrete, ConcretePlan(Binding));
     except
       { without this, each retry (e.g. database down) would leave another object behind until the app ends }
       DropPending(Mark);
@@ -803,64 +803,64 @@ begin
     SwitchScope(Previous);
     FPending.Count := Mark;
     WriteBarrier;
-    B.FInstance := Result;
+    Binding.FInstance := Result;
   finally
     LeaveCriticalSection(FLock);
   end;
 end;
 
-function TContainer.Resolve(B: TBinding): TObject;
+function TContainer.Resolve(Binding: TBinding): TObject;
 var
   Next: TBinding;
 begin
-  if B.FInstance <> nil then Exit(B.FInstance);
+  if Binding.FInstance <> nil then Exit(Binding.FInstance);
   { abstract -> concrete, and the concrete class has its own binding }
-  if (B.FConcrete <> nil) and (B.FConcrete <> B.FAbstract) and (B.FLifetime = ltTransient) then
+  if (Binding.FConcrete <> nil) and (Binding.FConcrete <> Binding.FAbstract) and (Binding.FLifetime = ltTransient) then
   begin
-    Next := FindClass(B.FConcrete);
+    Next := FindClass(Binding.FConcrete);
     if Next <> nil then Exit(Resolve(Next));
   end;
-  case B.FLifetime of
-    ltSingleton: Result := ResolveSingleton(B);
-    ltScoped: Result := ResolveScoped(B);
+  case Binding.FLifetime of
+    ltSingleton: Result := ResolveSingleton(Binding);
+    ltScoped: Result := ResolveScoped(Binding);
   else
-    if Assigned(B.FFactory) then
+    if Assigned(Binding.FFactory) then
     begin
-      Result := B.FFactory();
-      if Result = nil then raise EContainer.CreateFmt('The function that creates %s returned nil', [B.Title]);
+      Result := Binding.FFactory();
+      if Result = nil then raise EContainer.CreateFmt('The function that creates %s returned nil', [Binding.Title]);
       if CurrentScope = nil then OwnNew(Result)
       else if not (Result is TManaged) then Scope.Own(Result);
     end
     else
-      Result := Build(B.FConcrete, ConcretePlan(B));
+      Result := Build(Binding.FConcrete, ConcretePlan(Binding));
   end;
 end;
 
-function TContainer.MakeClass(C: TClass): TObject;
+function TContainer.MakeClass(ClassRef: TClass): TObject;
 var
-  B: TBinding;
+  Binding: TBinding;
 begin
-  B := FindClass(C);
-  if (B = nil) and not C.InheritsFrom(TInjectable) then
-    raise EContainer.CreateFmt('%s is not registered (App.Bind) and does not descend from TInjectable', [C.ClassName]);
+  Binding := FindClass(ClassRef);
+  if (Binding = nil) and not ClassRef.InheritsFrom(TInjectable) then
+    raise EContainer.CreateFmt('%s is not registered (App.Bind) and does not descend from TInjectable', [ClassRef.ClassName]);
   { outside a scope the object would have no owner }
-  if (B = nil) or (B.FInstance = nil) and (B.FLifetime <> ltSingleton) then Scope;
-  if B <> nil then Result := Resolve(B) else Result := Build(C, PlanOf(C));
+  if (Binding = nil) or (Binding.FInstance = nil) and (Binding.FLifetime <> ltSingleton) then Scope;
+  if Binding <> nil then Result := Resolve(Binding) else Result := Build(ClassRef, PlanOf(ClassRef));
 end;
 
 procedure TContainer.MakeInto(Info: PTypeInfo; out Dest);
 var
-  B: TBinding;
+  Binding: TBinding;
   Obj: TObject;
 begin
   case Info^.Kind of
     tkClass: PPointer(@Dest)^ := MakeClass(GetTypeData(Info)^.ClassType);
     tkInterface:
       begin
-        B := FindIntf(GetTypeData(Info)^.GUID);
-        if B = nil then raise EContainer.CreateFmt('Interface %s is not registered (App.Bind)', [Info^.Name]);
-        if (B.FInstance = nil) and (B.FLifetime <> ltSingleton) then Scope;
-        Obj := Resolve(B);
+        Binding := FindIntf(GetTypeData(Info)^.GUID);
+        if Binding = nil then raise EContainer.CreateFmt('Interface %s is not registered (App.Bind)', [Info^.Name]);
+        if (Binding.FInstance = nil) and (Binding.FLifetime <> ltSingleton) then Scope;
+        Obj := Resolve(Binding);
         if not Obj.GetInterface(GetTypeData(Info)^.GUID, Dest) then
           raise EContainer.CreateFmt('%s does not implement %s', [Obj.ClassName, Info^.Name]);
       end;

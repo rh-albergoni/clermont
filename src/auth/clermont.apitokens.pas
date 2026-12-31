@@ -79,7 +79,7 @@ type
     { ExpiresAt in the application time zone; 0 = no date of its own }
     function CreateToken(User: TAuthenticatable; const Name: string; const Abilities: array of string;
       ExpiresAt: TDateTime = 0): TNewAccessToken;
-    { query of the user's tokens: Tokens(U).Get, Tokens(U).Where('name', 'mobile').Delete, Tokens(U).Delete }
+    { query of the user's tokens: Tokens(User).Get, Tokens(User).Where('name', 'mobile').Delete, Tokens(User).Delete }
     function Tokens(User: TAuthenticatable): TTokenQuery;
     { new secret: prefix + 40 letters and numbers + crc32b }
     function GenerateTokenString: string;
@@ -135,10 +135,10 @@ end;
 
 function CurrentAccessTokenOf(User: TAuthenticatable): TPersonalAccessToken;
 var
-  T: TObject;
+  Instance: TObject;
 begin
-  T := Auth.CredentialOf(User);
-  if T is TPersonalAccessToken then Result := TPersonalAccessToken(T) else Result := nil;
+  Instance := Auth.CredentialOf(User);
+  if Instance is TPersonalAccessToken then Result := TPersonalAccessToken(Instance) else Result := nil;
 end;
 
 { ---------- TPersonalAccessToken ---------- }
@@ -154,13 +154,13 @@ end;
 
 class function TPersonalAccessToken.FindToken(const PlainText: string): TPersonalAccessToken;
 var
-  P, I: Integer;
+  Position, I: Integer;
   Hashed: string;
 begin
   Result := nil;
   if (PlainText = '') or (Length(PlainText) > 512) then Exit;
-  P := Pos('|', PlainText);
-  if P = 0 then
+  Position := Pos('|', PlainText);
+  if Position = 0 then
   begin
     { old format, without the id }
     Hashed := Sha256Hex(PlainText);
@@ -168,27 +168,27 @@ begin
   end
   else
   begin
-    if (P = 1) or (P > 20) or (P = Length(PlainText)) then Exit;
-    for I := 1 to P - 1 do
+    if (Position = 1) or (Position > 20) or (Position = Length(PlainText)) then Exit;
+    for I := 1 to Position - 1 do
       if not (PlainText[I] in ['0'..'9']) then Exit;
-    Hashed := Sha256Hex(Copy(PlainText, P + 1, MaxInt));
-    Result := Find(Copy(PlainText, 1, P - 1));
+    Hashed := Sha256Hex(Copy(PlainText, Position + 1, MaxInt));
+    Result := Find(Copy(PlainText, 1, Position - 1));
   end;
   if (Result <> nil) and not HashEquals(Result.FToken, Hashed) then Result := nil;
 end;
 
 function TPersonalAccessToken.Can(const Ability: string): Boolean;
 var
-  J: TJson;
+  Json: TJson;
 begin
   Result := False;
   if FAbilities = nil then Exit;
   if FAbilities.Kind <> jkArray then Exit;
-  J := FAbilities.First;
-  while J <> nil do
+  Json := FAbilities.First;
+  while Json <> nil do
   begin
-    if (J.Kind = jkString) and ((J.Text = '*') or (J.Text = Ability)) then Exit(True);
-    J := J.Next;
+    if (Json.Kind = jkString) and ((Json.Text = '*') or (Json.Text = Ability)) then Exit(True);
+    Json := Json.Next;
   end;
 end;
 
@@ -208,10 +208,10 @@ end;
 
 function TPersonalAccessToken.Tokenable: TAuthenticatable;
 var
-  P: TUserProvider;
+  Provider: TUserProvider;
 begin
-  P := Auth.ProviderByMorph(FTokenableType);
-  if P = nil then Result := nil else Result := P.FindById(FTokenableId);
+  Provider := Auth.ProviderByMorph(FTokenableType);
+  if Provider = nil then Result := nil else Result := Provider.FindById(FTokenableId);
 end;
 
 { ---------- TApiTokensGuard ---------- }
@@ -219,35 +219,35 @@ end;
 function TApiTokensGuard.Retrieve(Request: TRequest): TAuthenticatable;
 var
   Plain: string;
-  T: TPersonalAccessToken;
-  P: TUserProvider;
+  Token: TPersonalAccessToken;
+  Source: TUserProvider;
   Valid: Boolean;
-  Q: TTokenQuery;
+  TokenQuery: TTokenQuery;
   Moment: TDateTime;
 begin
   Result := nil;
   if Instance.FFrom <> nil then Plain := Instance.FFrom(Request) else Plain := Request.BearerToken;
   if Plain = '' then Exit;
-  T := TPersonalAccessToken.FindToken(Plain);
-  if T = nil then Exit;
-  P := Auth.ProviderByMorph(T.FTokenableType);
-  Valid := (P <> nil) and not T.IsExpired and (not Restricted or (P = Provider));
-  if Instance.FCheck <> nil then Valid := Instance.FCheck(T, Valid);
-  if not Valid or (P = nil) then Exit;
-  Result := P.FindById(T.FTokenableId);
+  Token := TPersonalAccessToken.FindToken(Plain);
+  if Token = nil then Exit;
+  Source := Auth.ProviderByMorph(Token.FTokenableType);
+  Valid := (Source <> nil) and not Token.IsExpired and (not Restricted or (Source = Provider));
+  if Instance.FCheck <> nil then Valid := Instance.FCheck(Token, Valid);
+  if not Valid or (Source = nil) then Exit;
+  Result := Source.FindById(Token.FTokenableId);
   if Result = nil then Exit;
-  Remember(Result, T, 'token:' + IntToStr(T.FId));
+  Remember(Result, Token, 'token:' + IntToStr(Token.FId));
 
   if not Instance.FTrack then Exit;
   Moment := AppNow();
-  if T.FLastUsedAt.HasValue and (Instance.FInterval > 0) and
-    (T.FLastUsedAt.Value > Moment - Instance.FInterval / 86400) then Exit;
-  Q := TPersonalAccessToken.Query;
-  Q.DoWhereKey(T.FId);
+  if Token.FLastUsedAt.HasValue and (Instance.FInterval > 0) and
+    (Token.FLastUsedAt.Value > Moment - Instance.FInterval / 86400) then Exit;
+  TokenQuery := TPersonalAccessToken.Query;
+  TokenQuery.DoWhereKey(Token.FId);
   { several requests at once: only the first one saves }
   if Instance.FInterval > 0 then
-    if T.FLastUsedAt.HasValue then Q.Where('last_used_at', T.FLastUsedAt.Value) else Q.WhereNull('last_used_at');
-  Q.Update(['last_used_at', Moment]);
+    if Token.FLastUsedAt.HasValue then TokenQuery.Where('last_used_at', Token.FLastUsedAt.Value) else TokenQuery.WhereNull('last_used_at');
+  TokenQuery.Update(['last_used_at', Moment]);
 end;
 
 { ---------- TApiTokens ---------- }
@@ -279,52 +279,52 @@ end;
 function TApiTokens.CreateToken(User: TAuthenticatable; const Name: string; const Abilities: array of string;
   ExpiresAt: TDateTime): TNewAccessToken;
 var
-  T: TPersonalAccessToken;
-  P: TUserProvider;
+  Token: TPersonalAccessToken;
+  Provider: TUserProvider;
   Secret, Id: string;
 begin
-  P := Auth.ProviderOf(User);
-  Id := P.GetAuthIdentifier(User);
+  Provider := Auth.ProviderOf(User);
+  Id := Provider.GetAuthIdentifier(User);
   if (Id = '') or (Id = '0') then raise EAuth.Create('CreateToken: save the user first');
   Secret := GenerateTokenString;
-  T := TPersonalAccessToken.Create;
-  T.FTokenableType := P.MorphType;
-  T.FTokenableId := Id;
-  T.FName := Name;
-  T.FToken := Sha256Hex(Secret);
-  T.FAbilities := AbilityList(Abilities);
-  if ExpiresAt <> 0 then T.FExpiresAt := ExpiresAt;
-  if not T.Save then raise EAuth.Create('CreateToken: the save was canceled');
+  Token := TPersonalAccessToken.Create;
+  Token.FTokenableType := Provider.MorphType;
+  Token.FTokenableId := Id;
+  Token.FName := Name;
+  Token.FToken := Sha256Hex(Secret);
+  Token.FAbilities := AbilityList(Abilities);
+  if ExpiresAt <> 0 then Token.FExpiresAt := ExpiresAt;
+  if not Token.Save then raise EAuth.Create('CreateToken: the save was canceled');
   Result := TNewAccessToken.Create;
-  Result.FAccessToken := T;
-  Result.FPlainText := IntToStr(T.FId) + '|' + Secret;
+  Result.FAccessToken := Token;
+  Result.FPlainText := IntToStr(Token.FId) + '|' + Secret;
 end;
 
 function TApiTokens.Tokens(User: TAuthenticatable): TTokenQuery;
 var
-  P: TUserProvider;
+  Provider: TUserProvider;
   Id: string;
 begin
-  P := Auth.ProviderOf(User);
-  Id := P.GetAuthIdentifier(User);
+  Provider := Auth.ProviderOf(User);
+  Id := Provider.GetAuthIdentifier(User);
   if Id = '' then raise EAuth.Create('Tokens: user has no key');
-  Result := TPersonalAccessToken.Where('tokenable_type', P.MorphType).Where('tokenable_id', Id);
+  Result := TPersonalAccessToken.Where('tokenable_type', Provider.MorphType).Where('tokenable_id', Id);
 end;
 
 function TApiTokens.ActingAs(User: TAuthenticatable; const Abilities: array of string; const Guard: string): TAuthenticatable;
 var
-  T: TPersonalAccessToken;
-  G: TGuard;
+  Token: TPersonalAccessToken;
+  Checker: TGuard;
 begin
-  T := TPersonalAccessToken.Create;
-  T.FAbilities := AbilityList(Abilities);
-  G := Auth.Guard(Guard);
-  G.SetUser(User);
-  Auth.ShouldUse(G);
-  Result := G.User();
+  Token := TPersonalAccessToken.Create;
+  Token.FAbilities := AbilityList(Abilities);
+  Checker := Auth.Guard(Guard);
+  Checker.SetUser(User);
+  Auth.ShouldUse(Checker);
+  Result := Checker.User();
   { otherwise the route that returns the user itself would respond with 201 }
   if Result is TModelBase then TModelBase(Result).WasRecentlyCreated := False;
-  Auth.SetCredential(Result, T, 'acting');
+  Auth.SetCredential(Result, Token, 'acting');
 end;
 
 function TApiTokens.PruneExpired(Hours: Integer): Int64;
@@ -352,11 +352,11 @@ end;
 
 function RequireToken(Request: TRequest): TPersonalAccessToken;
 var
-  U: TAuthenticatable;
+  User: TAuthenticatable;
 begin
   Result := nil;
-  U := Request.User();
-  if U <> nil then Result := CurrentAccessTokenOf(U);
+  User := Request.User();
+  if User <> nil then Result := CurrentAccessTokenOf(User);
   if Result = nil then raise EAuthentication.Create;
 end;
 
@@ -367,23 +367,23 @@ end;
 
 class function TCheckAbilities.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
-  T: TPersonalAccessToken;
-  S: string;
+  Token: TPersonalAccessToken;
+  Date: string;
 begin
-  T := RequireToken(Request);
-  for S in Params do
-    if T.Cant(Trim(S)) then MissingAbility;
+  Token := RequireToken(Request);
+  for Date in Params do
+    if Token.Cant(Trim(Date)) then MissingAbility;
   Result := nil;
 end;
 
 class function TCheckForAnyAbility.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
-  T: TPersonalAccessToken;
-  S: string;
+  Token: TPersonalAccessToken;
+  Date: string;
 begin
-  T := RequireToken(Request);
-  for S in Params do
-    if T.Can(Trim(S)) then Exit(nil);
+  Token := RequireToken(Request);
+  for Date in Params do
+    if Token.Can(Trim(Date)) then Exit(nil);
   MissingAbility;
   Result := nil;
 end;

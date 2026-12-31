@@ -23,7 +23,7 @@ type
   private
     FName: string;
   public
-    constructor Create(const S: string); reintroduce; overload;
+    constructor Create(const Text: string); reintroduce; overload;
     procedure Handle; override;
   published
     property Name: string read FName write FName;
@@ -88,11 +88,11 @@ end;
 
 procedure TCreateThings.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('things');
-  T.Id;
-  T.Str('name');
+  Table := Schema.Create('things');
+  Table.Id;
+  Table.Str('name');
 end;
 
 procedure TCreateThings.Down;
@@ -100,14 +100,14 @@ begin
   Schema.DropIfExists('things');
 end;
 
-procedure Thing(const S: string);
+procedure Thing(const Text: string);
 begin
-  Db.Execute('INSERT INTO things (name) VALUES (?)', [S]);
+  Db.Execute('INSERT INTO things (name) VALUES (?)', [Text]);
 end;
 
-constructor TSave.Create(const S: string);
+constructor TSave.Create(const Text: string);
 begin
-  FName := S;
+  FName := Text;
 end;
 
 procedure TSave.Handle;
@@ -115,33 +115,33 @@ begin
   Thing(Name);
 end;
 
-procedure Listen(E: TEvent);
+procedure Listen(Event: TEvent);
 begin
   Inc(Heard);
 end;
 
-procedure Paid(E: TEvent);
+procedure Paid(Event: TEvent);
 begin
   Inc(PaidCount);
 end;
 
 { guard: the X-Person header says who it is }
-function ThroughHeader(R: TRequest): TAuthenticatable;
+function ThroughHeader(Request: TRequest): TAuthenticatable;
 var
-  P: TPerson;
+  Person: TPerson;
 begin
-  if R.Header('X-Person') = '' then Exit(nil);
-  P := TPerson.Create;
-  P.Id := R.Header('X-Person');
-  Result := P;
+  if Request.Header('X-Person') = '' then Exit(nil);
+  Person := TPerson.Create;
+  Person.Id := Request.Header('X-Person');
+  Result := Person;
 end;
 
-function Eu(R: TRequest): TObject;
+function Eu(Request: TRequest): TObject;
 begin
   if Auth.Guest then Result := Obj(['eu', 'nobody']) else Result := Obj(['eu', TPerson(Auth.User).Id]);
 end;
 
-function Postpone(R: TRequest): TObject;
+function Postpone(Request: TRequest): TObject;
 begin
   TSave.Create('postponed').DispatchAfterResponse;
   Result := Obj(['already', Db.Scalar('SELECT COUNT(*) FROM things').AsInt]);
@@ -187,13 +187,13 @@ end;
 
 procedure TGoodState.TestC1ActingAs;
 var
-  P: TPerson;
+  Person: TPerson;
 begin
-  P := TPerson.Create;
-  P.Id := '7';
-  ActingAs(P);
+  Person := TPerson.Create;
+  Person.Id := '7';
+  ActingAs(Person);
   AssertTrue(Auth.Check, 'Auth.User in the test itself');
-  AssertSame(P, Auth.User);
+  AssertSame(Person, Auth.User);
   GetJson('/eu').AssertJsonPath('eu', '7');
   GetJson('/eu').AssertJsonPath('eu', '7');
 end;
@@ -206,11 +206,11 @@ end;
 
 procedure TGoodState.TestC3Guest;
 var
-  P: TPerson;
+  Person: TPerson;
 begin
-  P := TPerson.Create;
-  P.Id := '7';
-  ActingAs(P);
+  Person := TPerson.Create;
+  Person.Id := '7';
+  ActingAs(Person);
   ActingAsGuest;
   AssertTrue(Auth.Guest);
   GetJson('/eu').AssertJsonPath('eu', 'nobody');
@@ -264,15 +264,15 @@ end;
 
 procedure TGoodDatabase.TestC1AfterCommit;
 var
-  T: TTransaction;
+  Transaction: TTransaction;
 begin
   PaidCount := 0;
-  T := Db.BeginTransaction;
+  Transaction := Db.BeginTransaction;
   TSave.Create('commit').AfterCommit.Dispatch;
   TPaidThing.Create.Dispatch;
   AssertDatabaseEmpty('things');
   AssertEquals(0, PaidCount);
-  T.Commit;
+  Transaction.Commit;
   AssertDatabaseCount('things', 1);
   AssertEquals(1, PaidCount);
   Db.BeginTransaction;
@@ -288,12 +288,12 @@ end;
 
 procedure TGoodDatabase.TestD1UniqueWithRollback;
 var
-  T: TTransaction;
+  Transaction: TTransaction;
 begin
-  T := Db.BeginTransaction;
+  Transaction := Db.BeginTransaction;
   TSaveOne.Create('one').AfterCommit.Dispatch;
   AssertEquals('', TSaveOne.Create('one').AfterCommit.Dispatch, 'an identical one is already there');
-  T.Rollback;
+  Transaction.Rollback;
   AssertNotEquals('', TSaveOne.Create('one').AfterCommit.Dispatch, 'the rollback releases the lock right away');
   AssertDatabaseCount('things', 1);
 end;
@@ -392,15 +392,15 @@ end;
 
 function Run(const Filter: string; Leaks: Boolean = False): Integer;
 var
-  O: TRunOptions;
+  Options: TRunOptions;
   Target: TConsoleOutput;
 begin
-  O := Default(TRunOptions);
-  O.Filter := Filter;
-  O.Leaks := Leaks;
+  Options := Default(TRunOptions);
+  Options.Filter := Filter;
+  Options.Leaks := Leaks;
   Target := TConsoleOutput.Create(True);
   try
-    Result := RunTests(O, Target);
+    Result := RunTests(Options, Target);
     Output := Target.Text;
   finally
     Target.Free;

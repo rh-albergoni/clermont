@@ -11,17 +11,17 @@ type
   TEnter = class(TMiddleware) function Handle(Request: TRequest; Next: TNext): TResponse; override; end;
 var
   Failures: Integer = 0;
-  R: TResponse;
+  Reply: TResponse;
   Folder: string;
 
 function TUser.GetRouteKey: string; begin Result := Id; end;
 function TEnter.Handle(Request: TRequest; Next: TNext): TResponse;
-var U: TUser;
+var User: TUser;
 begin
-  if Request.Header('X-User') <> '' then begin U := TUser.Create; U.Id := Request.Header('X-User'); Request.SetUser(U); end;
+  if Request.Header('X-User') <> '' then begin User := TUser.Create; User.Id := Request.Header('X-User'); Request.SetUser(User); end;
   Result := Next(Request);
 end;
-procedure T(const Name: string; Right: Boolean; const Extra: string = '');
+procedure Check(const Name: string; Right: Boolean; const Extra: string = '');
 begin
   if Right then WriteLn('ok    ', Name) else begin WriteLn('FAILURE ', Name, '  ', Extra); Inc(Failures); end;
 end;
@@ -49,50 +49,50 @@ begin
   Route.Post('/validate', Validate).Middleware('locale');
   Route.Get('/locale', Pong).Middleware('locale');
 end;
-procedure Mw(M: TMiddlewareConfig);
+procedure Mw(Config: TMiddlewareConfig);
 begin
-  M.Alias('logIn', TEnter);
-  M.PrependToPriorityList(TSubstituteBindings, TEnter); { after the throttle }
-  M.Priority([TEnter, TMiddlewareClass(M.Find('throttle')), TSubstituteBindings]);
+  Config.Alias('logIn', TEnter);
+  Config.PrependToPriorityList(TSubstituteBindings, TEnter); { after the throttle }
+  Config.Priority([TEnter, TMiddlewareClass(Config.Find('throttle')), TSubstituteBindings]);
 end;
 procedure Ask(const Url: string; const Hdr: array of string; const Method: string = 'GET');
 begin
-  R := App.Handle(Method, Url, '', Hdr);
+  Reply := App.Handle(Method, Url, '', Hdr);
 end;
 procedure Tests;
-var S: string; I, Cod: Integer;
+var Text: string; I, Cod: Integer;
 begin
   for I := 1 to 3 do Ask('/three', []);
-  T('throttle:3,1 allows 3', (R.Status = 200) and (R.GetHeader('X-RateLimit-Limit') = '3') and (R.GetHeader('X-RateLimit-Remaining') = '0'), R.Headers);
+  Check('throttle:3,1 allows 3', (Reply.Status = 200) and (Reply.GetHeader('X-RateLimit-Limit') = '3') and (Reply.GetHeader('X-RateLimit-Remaining') = '0'), Reply.Headers);
   Ask('/three', []);
-  T('the fourth = 429 with Retry-After', (R.Status = 429) and (StrToIntDef(R.GetHeader('Retry-After'), 0) in [1..60]) and (R.Content = '{"message":"Too many requests. Try again in a moment."}'), R.Content + R.Headers);
-  Ask('/user', []); T('guest 1', R.Status = 200, R.Content); Ask('/user', []); T('guest ran out', R.Status = 429);
-  Ask('/user', ['X-User', '5']); Ask('/user', ['X-User', '5']); T('a user has their own limit', R.Status = 200, R.Content);
-  Ask('/user', ['X-User', '5']); T('user ran out', R.Status = 429); Ask('/user', ['X-User', '6']); T('another user is not limited', R.Status = 200);
-  Ask('/api', []); Ask('/api', []); T('named limiter', R.Status = 200, R.Content); Ask('/api', []); T('named ran out', R.Status = 429);
-  Ask('/api', ['X-Vip', '1']); T('Limit.None', R.Status = 200);
-  Ask('/own', []); Ask('/own', []); T('custom response', (R.Status = 429) and (R.Content = '{"full":true}'), R.Content);
-  Ask('/nolimiter', []); T('unknown limiter = 500, does not let it through', R.Status = 500);
-  Ask('/unguarded', []); T('no throttle, no header', R.GetHeader('X-RateLimit-Limit') = '');
+  Check('the fourth = 429 with Retry-After', (Reply.Status = 429) and (StrToIntDef(Reply.GetHeader('Retry-After'), 0) in [1..60]) and (Reply.Content = '{"message":"Too many requests. Try again in a moment."}'), Reply.Content + Reply.Headers);
+  Ask('/user', []); Check('guest 1', Reply.Status = 200, Reply.Content); Ask('/user', []); Check('guest ran out', Reply.Status = 429);
+  Ask('/user', ['X-User', '5']); Ask('/user', ['X-User', '5']); Check('a user has their own limit', Reply.Status = 200, Reply.Content);
+  Ask('/user', ['X-User', '5']); Check('user ran out', Reply.Status = 429); Ask('/user', ['X-User', '6']); Check('another user is not limited', Reply.Status = 200);
+  Ask('/api', []); Ask('/api', []); Check('named limiter', Reply.Status = 200, Reply.Content); Ask('/api', []); Check('named ran out', Reply.Status = 429);
+  Ask('/api', ['X-Vip', '1']); Check('Limit.None', Reply.Status = 200);
+  Ask('/own', []); Ask('/own', []); Check('custom response', (Reply.Status = 429) and (Reply.Content = '{"full":true}'), Reply.Content);
+  Ask('/nolimiter', []); Check('unknown limiter = 500, does not let it through', Reply.Status = 500);
+  Ask('/unguarded', []); Check('no throttle, no header', Reply.GetHeader('X-RateLimit-Limit') = '');
 
   Ask('/error', []); Log.FlushAll;
-  S := ReadFile(StoragePath('logs/clermont.log'));
-  T('error went to the log file', (R.Status = 500) and (Pos('testing.ERROR: Exception: blew up {id}', S) > 0) and (Pos('[GET error]', S) > 0), S);
-  Ask('/dup', []); T('duplicate = 409 translated', (R.Status = 409) and (R.Content = '{"message":"Duplicate record."}'), R.Content);
+  Text := ReadFile(StoragePath('logs/clermont.log'));
+  Check('error went to the log file', (Reply.Status = 500) and (Pos('testing.ERROR: Exception: blew up {id}', Text) > 0) and (Pos('[GET error]', Text) > 0), Text);
+  Ask('/dup', []); Check('duplicate = 409 translated', (Reply.Status = 409) and (Reply.Content = '{"message":"Duplicate record."}'), Reply.Content);
   Ask('/validate', ['Accept-Language', 'en-US,pt;q=0.5'], 'POST');
-  T('validation in the locale of the client', Pos('is required', R.Content) > 0, R.Content);
-  T('  Content-Language', (R.GetHeader('Content-Language') = 'en') and (R.GetHeader('Vary') = 'Accept-Language'), R.Headers);
-  Ask('/locale', ['Accept-Language', 'xx']); T('unknown locale falls back to the default', R.GetHeader('Content-Language') = 'en', R.Headers);
+  Check('validation in the locale of the client', Pos('is required', Reply.Content) > 0, Reply.Content);
+  Check('  Content-Language', (Reply.GetHeader('Content-Language') = 'en') and (Reply.GetHeader('Vary') = 'Accept-Language'), Reply.Headers);
+  Ask('/locale', ['Accept-Language', 'xx']); Check('unknown locale falls back to the default', Reply.GetHeader('Content-Language') = 'en', Reply.Headers);
 
-  T('date with a time zone becomes app time', FormatDateTime('dd hh:nn', MakeRequest('GET', '/?d=2026-07-02T01:30:00Z', '', []).Date('d')) = '01 22:30');
-  T('  offset', FormatDateTime('dd hh:nn', MakeRequest('GET', '/?d=2026-07-02T01:30:00%2B02:00', '', []).Date('d')) = '01 20:30');
-  Cache.Put('a', 5, 60); T('cache', Integer(Cache.Get('a')) = 5);
-  T('prefix from the project folder', Pos(BasePath, Storage.Path('x')) = 1, Storage.Path('x'));
-  T('database commands in Clermont', Cli.Has('migrate') and Cli.Has('db:seed') and Cli.Has('migrate:rollback'));
-  Cod := Cli.Call('migrate:status', [], S); T('no database: clear error, code 1', (Cod = 1) and (Pos('atabase', S) > 0), S);
-  try Cli.Call('migrate', ['--crooked'], S); T('wrong option', False); except on E: EConsole do T('wrong option', Pos('--crooked', E.Message) > 0); end;
-  Cod := Cli.Call('lang:publish', [], S); T('lang:publish', (Cod = 0) and FileExists(BasePath('lang/pt_BR/http.json')) and FileExists(BasePath('lang/en/validation.json')), S);
-  Cod := Cli.Call('lang:publish', [], S); T('lang:publish does not replace existing files', Pos('0 file', S) = 1, S);
+  Check('date with a time zone becomes app time', FormatDateTime('dd hh:nn', MakeRequest('GET', '/?d=2026-07-02T01:30:00Z', '', []).Date('d')) = '01 22:30');
+  Check('  offset', FormatDateTime('dd hh:nn', MakeRequest('GET', '/?d=2026-07-02T01:30:00%2B02:00', '', []).Date('d')) = '01 20:30');
+  Cache.Put('a', 5, 60); Check('cache', Integer(Cache.Get('a')) = 5);
+  Check('prefix from the project folder', Pos(BasePath, Storage.Path('x')) = 1, Storage.Path('x'));
+  Check('database commands in Clermont', Cli.Has('migrate') and Cli.Has('db:seed') and Cli.Has('migrate:rollback'));
+  Cod := Cli.Call('migrate:status', [], Text); Check('no database: clear error, code 1', (Cod = 1) and (Pos('atabase', Text) > 0), Text);
+  try Cli.Call('migrate', ['--crooked'], Text); Check('wrong option', False); except on E: EConsole do Check('wrong option', Pos('--crooked', E.Message) > 0); end;
+  Cod := Cli.Call('lang:publish', [], Text); Check('lang:publish', (Cod = 0) and FileExists(BasePath('lang/pt_BR/http.json')) and FileExists(BasePath('lang/en/validation.json')), Text);
+  Cod := Cli.Call('lang:publish', [], Text); Check('lang:publish does not replace existing files', Pos('0 file', Text) = 1, Text);
 end;
 begin
   Folder := GetTempDir + 'test_prov_' + IntToStr(GetProcessID);
@@ -103,12 +103,12 @@ begin
   RateLimiter.Define('api', ApiLimit); RateLimiter.Define('own', CustomLimit);
   App.WithRouting(nil, nil, '/up', 'api', Routes).WithMiddleware(Mw);
   App.Boot;
-  T('numbers and dates in the app locale', (Number.Currency(1234.5) = '$1,234.50') and (Carbon.Now.SubDays(3).DiffForHumans = '3 days ago'), Number.Currency(1234.5));
+  Check('numbers and dates in the app locale', (Number.Currency(1234.5) = '$1,234.50') and (Carbon.Now.SubDays(3).DiffForHumans = '3 days ago'), Number.Currency(1234.5));
   BeginScope;
-  Cache.Put('a', 1); Cache.Put('b', 2); T('cache:forget', (Cli.Call('cache:forget', ['a']) = 0) and not Cache.Has('a') and Cache.Has('b'));
-  T('cache:clear', (Cli.Call('cache:clear') = 0) and not Cache.Has('b'));
-  Cache.Tags(['x']).Put('c', 1); Cache.Put('d', 1); T('cache:clear --tags', (Cli.Call('cache:clear', ['--tags=x']) = 0) and not Cache.Tags(['x']).Has('c') and Cache.Has('d'));
-  try Cli.Call('cache:clear', ['nothing']); T('missing cache', False); except on E: EConsole do T('missing cache', Pos('nothing', E.Message) > 0); end; Cache.Flush;
+  Cache.Put('a', 1); Cache.Put('b', 2); Check('cache:forget', (Cli.Call('cache:forget', ['a']) = 0) and not Cache.Has('a') and Cache.Has('b'));
+  Check('cache:clear', (Cli.Call('cache:clear') = 0) and not Cache.Has('b'));
+  Cache.Tags(['x']).Put('c', 1); Cache.Put('d', 1); Check('cache:clear --tags', (Cli.Call('cache:clear', ['--tags=x']) = 0) and not Cache.Tags(['x']).Has('c') and Cache.Has('d'));
+  try Cli.Call('cache:clear', ['nothing']); Check('missing cache', False); except on E: EConsole do Check('missing cache', Pos('nothing', E.Message) > 0); end; Cache.Flush;
   EndScope;
   BeginScope; Tests; EndScope;
   App.Shutdown;

@@ -90,16 +90,16 @@ end;
 
 procedure TMakeListener.Prepare;
 var
-  E: string;
+  Event: string;
 begin
-  E := Option('event');
-  if E = '' then Fail('Provide the event: --event=OrderCreated (its type is part of the class)');
-  if (Length(E) > 1) and (E[1] = 'T') and (E[2] in ['A'..'Z']) then System.Delete(E, 1, 1);
-  E := StudlyCase(E);
-  if not ValidName(E) then Fail('Invalid event name: ' + Option('event'));
-  if FindUnit(E) = '' then Fail('Event ' + E + ' not found: create it first with make:event ' + E);
-  Replace('eventUnit', E);
-  Replace('event', 'T' + E);
+  Event := Option('event');
+  if Event = '' then Fail('Provide the event: --event=OrderCreated (its type is part of the class)');
+  if (Length(Event) > 1) and (Event[1] = 'T') and (Event[2] in ['A'..'Z']) then System.Delete(Event, 1, 1);
+  Event := StudlyCase(Event);
+  if not ValidName(Event) then Fail('Invalid event name: ' + Option('event'));
+  if FindUnit(Event) = '' then Fail('Event ' + Event + ' not found: create it first with make:event ' + Event);
+  Replace('eventUnit', Event);
+  Replace('event', 'T' + Event);
 end;
 
 function TMakeNotification.CommandName: string; begin Result := 'make:notification'; end;

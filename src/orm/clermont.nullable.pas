@@ -18,9 +18,9 @@ type
     FType: Pointer;
     function GetValue: T;
   public
-    class operator := (const V: T): TNullable;
+    class operator := (const Item: T): TNullable;
     { nil only }
-    class operator := (P: Pointer): TNullable;
+    class operator := (Address: Pointer): TNullable;
     function IsNull: Boolean; inline;
     function HasValue: Boolean; inline;
     function ValueOr(const Default: T): T;
@@ -41,16 +41,16 @@ type
 
 implementation
 
-class operator TNullable.:= (const V: T): TNullable;
+class operator TNullable.:= (const Item: T): TNullable;
 begin
-  Result.FValue := V;
+  Result.FValue := Item;
   Result.FHas := True;
   Result.FType := TypeInfo(T);
 end;
 
-class operator TNullable.:= (P: Pointer): TNullable;
+class operator TNullable.:= (Address: Pointer): TNullable;
 begin
-  if P <> nil then raise EConvertError.Create('TNullable accepts one value or nil');
+  if Address <> nil then raise EConvertError.Create('TNullable accepts one value or nil');
   Result := Default(TNullable);
 end;
 

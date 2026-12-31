@@ -35,11 +35,11 @@ type
 
   TOrderController = class(TApiController<TOrder, TRequest, TRequest>)
   public
-    function Index(R: TRequest): TObject; override;
-    function Store(R: TRequest): TObject; override;
-    function Show(P: TOrder): TObject; override;
-    function Update(R: TRequest; P: TOrder): TObject; override;
-    function Delete(P: TOrder): TObject; override;
+    function Index(ARequest: TRequest): TObject; override;
+    function Store(ARequest: TRequest): TObject; override;
+    function Show(Order: TOrder): TObject; override;
+    function Update(ARequest: TRequest; Order: TOrder): TObject; override;
+    function Delete(Order: TOrder): TObject; override;
   end;
 
   { no policy of its own: uses the TOrder one }
@@ -47,10 +47,10 @@ type
 
   TOtherController = class(TController)
   public
-    function Publish(P: TOrder): TObject;
-    function ByUser(R: TRequest; P: TOrder): TObject;
-    function Rule(R: TRequest): TObject;
-    function Nothing(R: TRequest): TObject;
+    function Publish(Order: TOrder): TObject;
+    function ByUser(ARequest: TRequest; Order: TOrder): TObject;
+    function Rule(ARequest: TRequest): TObject;
+    function Nothing(ARequest: TRequest): TObject;
   end;
 
 function TPlan.Allow(Total: Int64): Boolean;
@@ -110,30 +110,30 @@ begin
   Result := User = nil;
 end;
 
-function TOrderController.Index(R: TRequest): TObject; begin Result := Obj(['action', 'index']); end;
-function TOrderController.Store(R: TRequest): TObject; begin Result := Obj(['action', 'store']); end;
-function TOrderController.Show(P: TOrder): TObject; begin Result := P; end;
-function TOrderController.Update(R: TRequest; P: TOrder): TObject; begin Result := P; end;
-function TOrderController.Delete(P: TOrder): TObject; begin Result := nil; end;
+function TOrderController.Index(ARequest: TRequest): TObject; begin Result := Obj(['action', 'index']); end;
+function TOrderController.Store(ARequest: TRequest): TObject; begin Result := Obj(['action', 'store']); end;
+function TOrderController.Show(Order: TOrder): TObject; begin Result := Order; end;
+function TOrderController.Update(ARequest: TRequest; Order: TOrder): TObject; begin Result := Order; end;
+function TOrderController.Delete(Order: TOrder): TObject; begin Result := nil; end;
 
-function TOtherController.Publish(P: TOrder): TObject;
+function TOtherController.Publish(Order: TOrder): TObject;
 begin
-  Authorize('publish', P);
-  Result := P;
+  Authorize('publish', Order);
+  Result := Order;
 end;
 
-function TOtherController.ByUser(R: TRequest; P: TOrder): TObject;
+function TOtherController.ByUser(ARequest: TRequest; Order: TOrder): TObject;
 begin
-  Result := Obj(['update', R.User.Can('update', P), 'cannot', R.User.Cannot('update', P), 'create', R.User.Can('create', TOrder),
-    'move5', R.User.Can('move', [P, 5]), 'move50', R.User.Can('move', [P, 50]), 'any', R.User.CanAny(['update', 'move'], [P, 1])]);
+  Result := Obj(['update', ARequest.User.Can('update', Order), 'cannot', ARequest.User.Cannot('update', Order), 'create', ARequest.User.Can('create', TOrder),
+    'move5', ARequest.User.Can('move', [Order, 5]), 'move50', ARequest.User.Can('move', [Order, 50]), 'any', ARequest.User.CanAny(['update', 'move'], [Order, 1])]);
 end;
 
-function TOtherController.Rule(R: TRequest): TObject;
+function TOtherController.Rule(ARequest: TRequest): TObject;
 begin
-  Result := R.Validate(['category', 'required|can:use-category']);
+  Result := ARequest.Validate(['category', 'required|can:use-category']);
 end;
 
-function TOtherController.Nothing(R: TRequest): TObject;
+function TOtherController.Nothing(ARequest: TRequest): TObject;
 begin
   Result := nil;
 end;
@@ -191,19 +191,19 @@ end;
 
 procedure Routes;
 var
-  O: TOtherController;
+  Controller: TOtherController;
 begin
-  O := Route.Controller<TOtherController>;
+  Controller := Route.Controller<TOtherController>;
   Route.ApiResource('orders', TOrderController).Middleware('auth').AuthorizeResource(TOrder);
-  Route.Get<TOrder>('/orders/{order}/publish', O.Publish).Middleware('auth');
-  Route.Get<TRequest, TOrder>('/orders/{order}/can', O.ByUser).Middleware('auth');
-  Route.Get<TOrder>('/direct/{order}', O.Publish).Can('update', 'order').Middleware('auth');
-  Route.Get('/create', O.Nothing).Can('create', TOrder);
-  Route.Get('/create-child', O.Nothing).Can('create', TChildOrder);
-  Route.Get('/report', O.Nothing).Can('view-report');
-  Route.Get('/wrong/{x}', O.Nothing).Middleware('can:update,y');
-  Route.Get('/nomodel/{x}', O.Nothing).Middleware('can:update,x');
-  Route.Post('/rule', O.Rule).Middleware('auth');
+  Route.Get<TOrder>('/orders/{order}/publish', Controller.Publish).Middleware('auth');
+  Route.Get<TRequest, TOrder>('/orders/{order}/can', Controller.ByUser).Middleware('auth');
+  Route.Get<TOrder>('/direct/{order}', Controller.Publish).Can('update', 'order').Middleware('auth');
+  Route.Get('/create', Controller.Nothing).Can('create', TOrder);
+  Route.Get('/create-child', Controller.Nothing).Can('create', TChildOrder);
+  Route.Get('/report', Controller.Nothing).Can('view-report');
+  Route.Get('/wrong/{x}', Controller.Nothing).Middleware('can:update,y');
+  Route.Get('/nomodel/{x}', Controller.Nothing).Middleware('can:update,x');
+  Route.Post('/rule', Controller.Rule).Middleware('auth');
 end;
 
 function Status(const Method, Url, Token: string): Integer;
@@ -215,7 +215,7 @@ procedure Direct;
 var
   Anna, Beth, Boss: TUser;
   My, Hers: TOrder;
-  R: TAccessResponse;
+  Access: TAccessResponse;
 begin
   Anna := TUser.Where('email', 'anna@x.com').First;
   Beth := TUser.Where('email', 'beth@x.com').First;
@@ -223,67 +223,67 @@ begin
   My := TOrder.New(['user_id', Anna.Id, 'title', 'my']);
   Hers := TOrder.New(['user_id', Beth.Id, 'title', 'hers']);
 
-  T('a guest is always denied', Gate.Denies('update', My) and Gate.Denies('view-report') and Gate.Denies('without-type'));
-  T('guest when the policy allows it', Gate.Allows('peek', TOrder));
-  T('guest when the gate allows it', Gate.Allows('publicView'));
+  Check('a guest is always denied', Gate.Denies('update', My) and Gate.Denies('view-report') and Gate.Denies('without-type'));
+  Check('guest when the policy allows it', Gate.Allows('peek', TOrder));
+  Check('guest when the gate allows it', Gate.Allows('publicView'));
   Auth.SetUser(Anna);
-  T('policy: owner', Gate.Allows('update', My) and Gate.Denies('update', Hers));
-  T('policy: class', Gate.Allows('create', TOrder) and Gate.Allows('viewAny', TOrder) and Gate.Allows('view-any', TOrder));
-  T('a method not overridden denies', Gate.Denies('delete', My) and Gate.Denies('forceDelete', My));
-  T('an unknown ability denies', Gate.Denies('fly') and Gate.Denies('fly', My));
-  T('custom ability', Gate.Allows('publish', My));
-  R := Gate.Inspect('publish', Hers);
-  T('Inspect brings the message and the code', R.Denied and (R.Message = 'This order is not yours.') and (R.Code = 'owner'));
-  T('extra arguments and injection in the policy', Gate.Allows('move', [My, 10]) and Gate.Denies('move', [My, 11]));
-  T('typed define', Gate.Allows('edit', My) and Gate.Denies('edit', Hers));
-  T('policy beats the gate, and the gate covers what the policy lacks', Gate.Allows('only-in-gate', My));
-  T('Any, None, Check', Gate.Any(['delete', 'update'], [My]) and Gate.None(['delete', 'fly'], [My]) and
+  Check('policy: owner', Gate.Allows('update', My) and Gate.Denies('update', Hers));
+  Check('policy: class', Gate.Allows('create', TOrder) and Gate.Allows('viewAny', TOrder) and Gate.Allows('view-any', TOrder));
+  Check('a method not overridden denies', Gate.Denies('delete', My) and Gate.Denies('forceDelete', My));
+  Check('an unknown ability denies', Gate.Denies('fly') and Gate.Denies('fly', My));
+  Check('custom ability', Gate.Allows('publish', My));
+  Access := Gate.Inspect('publish', Hers);
+  Check('Inspect brings the message and the code', Access.Denied and (Access.Message = 'This order is not yours.') and (Access.Code = 'owner'));
+  Check('extra arguments and injection in the policy', Gate.Allows('move', [My, 10]) and Gate.Denies('move', [My, 11]));
+  Check('typed define', Gate.Allows('edit', My) and Gate.Denies('edit', Hers));
+  Check('policy beats the gate, and the gate covers what the policy lacks', Gate.Allows('only-in-gate', My));
+  Check('Any, None, Check', Gate.Any(['delete', 'update'], [My]) and Gate.None(['delete', 'fly'], [My]) and
     Gate.Check(['update', 'publish'], [My]) and not Gate.Check(['update', 'delete'], [My]) and not Gate.Check([], [My]));
-  T('ForUser', Gate.ForUser(Beth).Allows('update', Hers) and Gate.ForUser(nil).Denies('update', Hers) and (Auth.User = Anna));
-  T('policy Before', Gate.ForUser(Boss).Allows('update', Hers) and Gate.ForUser(Boss).Allows('publish', Hers));
-  T('policy Before does not invent abilities', Gate.ForUser(Boss).Denies('fly', Hers));
-  T('Gate.Before allows and blocks', Gate.ForUser(NewUser('super@x.com')).Allows('fly') and
+  Check('ForUser', Gate.ForUser(Beth).Allows('update', Hers) and Gate.ForUser(nil).Denies('update', Hers) and (Auth.User = Anna));
+  Check('policy Before', Gate.ForUser(Boss).Allows('update', Hers) and Gate.ForUser(Boss).Allows('publish', Hers));
+  Check('policy Before does not invent abilities', Gate.ForUser(Boss).Denies('fly', Hers));
+  Check('Gate.Before allows and blocks', Gate.ForUser(NewUser('super@x.com')).Allows('fly') and
     Gate.ForUser(NewUser('banned@x.com')).Denies('publicView'));
-  R := Gate.Inspect('nested', Hers);
-  T('Authorize inside a gate becomes the response', R.Denied and (R.Status = 402) and (R.Message = 'pay'));
-  T('Gate.After', Entries > 20, IntToStr(Entries));
-  T('a nil model denies', Gate.Denies('update', TOrder(nil)));
+  Access := Gate.Inspect('nested', Hers);
+  Check('Authorize inside a gate becomes the response', Access.Denied and (Access.Status = 402) and (Access.Message = 'pay'));
+  Check('Gate.After', Entries > 20, IntToStr(Entries));
+  Check('a nil model denies', Gate.Denies('update', TOrder(nil)));
 
   try
     Gate.Authorize('with-reason', Hers);
-    T('DenyWithStatus', False);
+    Check('DenyWithStatus', False);
   except
-    on E: EAuthorization do T('DenyWithStatus', (E.Status = 402) and (E.Message = 'pay'));
+    on E: EAuthorization do Check('DenyWithStatus', (E.Status = 402) and (E.Message = 'pay'));
   end;
   try
     Gate.Allows('update', TOrder);
-    T('class where the object is needed', False);
+    Check('class where the object is needed', False);
   except
-    on E: EGate do T('class where the object is needed', True);
+    on E: EGate do Check('class where the object is needed', True);
   end;
   try
     Gate.Allows('edit', Beth);
-    T('object of another class', False);
+    Check('object of another class', False);
   except
-    on E: EGate do T('object of another class', True);
+    on E: EGate do Check('object of another class', True);
   end;
   try
     Gate.ForUser(TCustomer.Create).Allows('update', My);
-    T('user of another class does not pass', False);
+    Check('user of another class does not pass', False);
   except
-    on E: EGate do T('user of another class does not pass', True);
+    on E: EGate do Check('user of another class does not pass', True);
   end;
   try
     Gate.Policy(TUser, TOrderPolicy);
-    T('policy on the wrong model', False);
+    Check('policy on the wrong model', False);
   except
-    on E: EGate do T('policy on the wrong model', True);
+    on E: EGate do Check('policy on the wrong model', True);
   end;
   try
     Gate.AllowIf(False, 'x');
-    T('AllowIf', False);
+    Check('AllowIf', False);
   except
-    on E: EAuthorization do T('AllowIf', E.Status = 403);
+    on E: EAuthorization do Check('AllowIf', E.Status = 403);
   end;
   Auth.Logout;
 end;
@@ -291,63 +291,63 @@ end;
 procedure Http_;
 var
   Anna, Beth: TUser;
-  A, B, My, Hers: string;
-  R: TResponse;
+  Left, Right, My, Hers: string;
+  Response: TResponse;
 begin
   Anna := TUser.Where('email', 'anna@x.com').First;
   Beth := TUser.Where('email', 'beth@x.com').First;
-  A := Anna.CreateToken('t').PlainTextToken;
-  B := Beth.CreateToken('t').PlainTextToken;
+  Left := Anna.CreateToken('t').PlainTextToken;
+  Right := Beth.CreateToken('t').PlainTextToken;
   My := IntToStr(TOrder.New(['user_id', Anna.Id, 'title', 'm']).Id);
   Hers := IntToStr(TOrder.New(['user_id', Beth.Id, 'title', 'd']).Id);
-  T('Can with a child class uses the parent policy', (Status('GET', '/api/create-child', A) = Status('GET', '/api/create', A)) and (Status('GET', '/api/create-child', A) < 300),
-    IntToStr(Status('GET', '/api/create-child', A)));
-  T('resource: guest 401', Status('GET', '/api/orders', '') = 401);
-  T('resource: index and store', (Status('GET', '/api/orders', A) = 200) and (Status('POST', '/api/orders', A) = 200));
-  T('resource: show by the owner', Status('GET', '/api/orders/' + My, A) = 200);
-  R := Ask('GET', '/api/orders/' + Hers, A);
-  T('show from another owner = 404', (R.Status = 404), R.Content);
-  T('same as the 404 of one that does not exist', StringReplace(R.Content, Hers, 'N', []) =
-    StringReplace(Ask('GET', '/api/orders/98765', A).Content, '98765', 'N', []), R.Content);
-  R := Ask('PUT', '/api/orders/' + Hers, A, '{}');
-  T('403 in the expected format', (R.Status = 403) and (R.Content = '{"message":"You are not allowed to do this."}'), R.Content);
-  T('update by the owner', Status('PUT', '/api/orders/' + My, A) = 200);
-  T('destroy without a method in the policy', Status('DELETE', '/api/orders/' + My, A) = 403);
-  R := Ask('GET', '/api/orders/' + My + '/publish', B);
-  T('Authorize in the controller, with a message', (R.Status = 403) and (Field(R, 'message') = 'This order is not yours.'), R.Content);
-  T('Authorize in the controller passes', Status('GET', '/api/orders/' + My + '/publish', A) = 200);
-  R := Ask('GET', '/api/orders/' + Hers + '/can', A);
-  T('User.Can', R.Content = '{"update":false,"cannot":true,"create":true,"move5":true,"move50":false,"any":true}', R.Content);
-  T('Route.Can before auth in the list: the order is fixed', (Status('GET', '/api/direct/' + My, A) = 200) and
-    (Status('GET', '/api/direct/' + My, B) = 403) and (Status('GET', '/api/direct/' + My, '') = 401));
-  T('Route.Can with a class', (Status('GET', '/api/create', A) = 204) and (Status('GET', '/api/create', '') = 403));
-  T('Route.Can without a model', Status('GET', '/api/report', A) = 403);
-  T('wrong parameter in can does not allow', Status('GET', '/api/wrong/1', A) = 500);
-  T('parameter without a bound model does not allow', Status('GET', '/api/nomodel/1', A) = 403);
-  T('can rule', (Ask('POST', '/api/rule', A, '{"category":7}').Status = 200) and
-    (Field(Ask('POST', '/api/rule', A, '{"category":8}'), 'errors.category.0') = 'You are not allowed to use this value in category.'));
+  Check('Can with a child class uses the parent policy', (Status('GET', '/api/create-child', Left) = Status('GET', '/api/create', Left)) and (Status('GET', '/api/create-child', Left) < 300),
+    IntToStr(Status('GET', '/api/create-child', Left)));
+  Check('resource: guest 401', Status('GET', '/api/orders', '') = 401);
+  Check('resource: index and store', (Status('GET', '/api/orders', Left) = 200) and (Status('POST', '/api/orders', Left) = 200));
+  Check('resource: show by the owner', Status('GET', '/api/orders/' + My, Left) = 200);
+  Response := Ask('GET', '/api/orders/' + Hers, Left);
+  Check('show from another owner = 404', (Response.Status = 404), Response.Content);
+  Check('same as the 404 of one that does not exist', StringReplace(Response.Content, Hers, 'N', []) =
+    StringReplace(Ask('GET', '/api/orders/98765', Left).Content, '98765', 'N', []), Response.Content);
+  Response := Ask('PUT', '/api/orders/' + Hers, Left, '{}');
+  Check('403 in the expected format', (Response.Status = 403) and (Response.Content = '{"message":"You are not allowed to do this."}'), Response.Content);
+  Check('update by the owner', Status('PUT', '/api/orders/' + My, Left) = 200);
+  Check('destroy without a method in the policy', Status('DELETE', '/api/orders/' + My, Left) = 403);
+  Response := Ask('GET', '/api/orders/' + My + '/publish', Right);
+  Check('Authorize in the controller, with a message', (Response.Status = 403) and (Field(Response, 'message') = 'This order is not yours.'), Response.Content);
+  Check('Authorize in the controller passes', Status('GET', '/api/orders/' + My + '/publish', Left) = 200);
+  Response := Ask('GET', '/api/orders/' + Hers + '/can', Left);
+  Check('User.Can', Response.Content = '{"update":false,"cannot":true,"create":true,"move5":true,"move50":false,"any":true}', Response.Content);
+  Check('Route.Can before auth in the list: the order is fixed', (Status('GET', '/api/direct/' + My, Left) = 200) and
+    (Status('GET', '/api/direct/' + My, Right) = 403) and (Status('GET', '/api/direct/' + My, '') = 401));
+  Check('Route.Can with a class', (Status('GET', '/api/create', Left) = 204) and (Status('GET', '/api/create', '') = 403));
+  Check('Route.Can without a model', Status('GET', '/api/report', Left) = 403);
+  Check('wrong parameter in can does not allow', Status('GET', '/api/wrong/1', Left) = 500);
+  Check('parameter without a bound model does not allow', Status('GET', '/api/nomodel/1', Left) = 403);
+  Check('can rule', (Ask('POST', '/api/rule', Left, '{"category":7}').Status = 200) and
+    (Field(Ask('POST', '/api/rule', Left, '{"category":8}'), 'errors.category.0') = 'You are not allowed to use this value in category.'));
 end;
 
 procedure Measurement;
 const
-  N = 20000;
+  Value = 20000;
 var
-  U: TUser;
-  P: TOrder;
+  User: TUser;
+  Order: TOrder;
   I: Integer;
-  D: Int64;
+  Days: Int64;
 begin
-  U := TUser.Where('email', 'anna@x.com').First;
-  P := TOrder.New(['user_id', U.Id, 'title', 'x']);
-  D := Micros;
-  for I := 1 to N do
+  User := TUser.Where('email', 'anna@x.com').First;
+  Order := TOrder.New(['user_id', User.Id, 'title', 'x']);
+  Days := Micros;
+  for I := 1 to Value do
   begin
     BeginScope;
-    U.Can('update', P);
+    User.Can('update', Order);
     EndScope;
   end;
-  D := Micros - D;
-  WriteLn('      User.Can with a policy: ', D * 1000 div N, ' ns');
+  Days := Micros - Days;
+  WriteLn('      User.Can with a policy: ', Days * 1000 div Value, ' ns');
 end;
 
 begin

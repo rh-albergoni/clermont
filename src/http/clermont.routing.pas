@@ -18,7 +18,7 @@ type
     FRequest: TRequest;
   public
     { single-action controller: Route.Post('/pay', TPayController) }
-    function Invoke(R: TRequest): TObject; virtual;
+    function Invoke(ARequest: TRequest): TObject; virtual;
     { middleware for all actions: Result := ['auth:tokens'] }
     class function Middleware: TStringArray; virtual;
     property Request: TRequest read FRequest;
@@ -27,9 +27,9 @@ type
 
   TAction = function(Request: TRequest): TObject of object;
   TPlainAction = function(Request: TRequest): TObject;
-  generic TAction1<A> = function(X: A): TObject of object;
-  generic TAction2<A, B> = function(X: A; Y: B): TObject of object;
-  generic TAction3<A, B, C> = function(X: A; Y: B; Z: C): TObject of object;
+  generic TAction1<A> = function(First: A): TObject of object;
+  generic TAction2<A, B> = function(First: A; Second: B): TObject of object;
+  generic TAction3<A, B, C> = function(First: A; Second: B; Third: C): TObject of object;
   TRouteGroupProc = procedure;
   { response when the model in the URL does not exist }
   TMissingFunc = function(Request: TRequest): TObject;
@@ -60,23 +60,23 @@ type
   { Only overridden methods become routes }
   generic TApiController<TModel, TStore, TUpdate: TObject> = class(TResourceController)
   public
-    function Index(R: TRequest): TObject; virtual;
-    function Store(R: TStore): TObject; virtual;
-    function Show(M: TModel): TObject; virtual;
-    function Update(R: TUpdate; M: TModel): TObject; virtual;
+    function Index(ARequest: TRequest): TObject; virtual;
+    function Store(AStore: TStore): TObject; virtual;
+    function Show(Model: TModel): TObject; virtual;
+    function Update(AUpdate: TUpdate; Model: TModel): TObject; virtual;
     { deletes; the route is named x.destroy }
-    function Delete(M: TModel): TObject; virtual;
+    function Delete(Model: TModel): TObject; virtual;
     procedure Describe(var List: TResourceActions); override;
   end;
 
   { Resource inside another: Route.ApiResource('customers.addresses', ...) }
   generic TNestedApiController<TParent, TModel, TStore, TUpdate: TObject> = class(TResourceController)
   public
-    function Index(R: TRequest; P: TParent): TObject; virtual;
-    function Store(R: TStore; P: TParent): TObject; virtual;
-    function Show(P: TParent; M: TModel): TObject; virtual;
-    function Update(R: TUpdate; P: TParent; M: TModel): TObject; virtual;
-    function Delete(P: TParent; M: TModel): TObject; virtual;
+    function Index(ARequest: TRequest; Parent: TParent): TObject; virtual;
+    function Store(AStore: TStore; Parent: TParent): TObject; virtual;
+    function Show(Parent: TParent; Model: TModel): TObject; virtual;
+    function Update(AUpdate: TUpdate; Parent: TParent; Model: TModel): TObject; virtual;
+    function Delete(Parent: TParent; Model: TModel): TObject; virtual;
     procedure Describe(var List: TResourceActions); override;
     class function ParentCount: Integer; override;
   end;
@@ -84,10 +84,10 @@ type
   { Single resource, with no id in the URL (profile, settings): Route.ApiSingleton('profile', ...) }
   generic TApiSingletonController<TStore, TUpdate: TObject> = class(TResourceController)
   public
-    function Show(R: TRequest): TObject; virtual;
-    function Store(R: TStore): TObject; virtual;
-    function Update(R: TUpdate): TObject; virtual;
-    function Delete(R: TRequest): TObject; virtual;
+    function Show(ARequest: TRequest): TObject; virtual;
+    function Store(AStore: TStore): TObject; virtual;
+    function Update(AUpdate: TUpdate): TObject; virtual;
+    function Delete(ARequest: TRequest): TObject; virtual;
     procedure Describe(var List: TResourceActions); override;
     class function IsSingleton: Boolean; override;
   end;
@@ -101,11 +101,11 @@ type
     FKind: TWhereKind;
     FList: TStringArray;
     FRegex: TRegex;
-    function TestText(P: PChar; Len: Integer): Boolean;
+    function TestText(Cursor: PChar; Len: Integer): Boolean;
   public
     constructor Create(const Param: string; Kind: TWhereKind; const Pattern: string; const List: array of string);
     destructor Destroy; override;
-    function Test(const S: TSlice): Boolean;
+    function Test(const Slice: TSlice): Boolean;
   end;
 
   TActionKind = (akMethod, akPlain, akInvoke, akRedirect, akNotFound, akNotAllowed, akOptions);
@@ -169,7 +169,7 @@ type
     FRequestClass: TRequestClass;
     FSteps: TMiddlewareSteps;
     FPlan: PInjectPlan;
-    procedure AddWhere(W: TWhere);
+    procedure AddWhere(Condition: TWhere);
     procedure ParsePath;
     function MatchHost(const Host: TSlice; var Values: TSlices): Boolean;
     function ParamIndex(const Name: string): Integer;
@@ -181,14 +181,14 @@ type
     constructor Create;
     destructor Destroy; override;
     { name for generating URLs. Inside a group with Name, the prefix is added }
-    function Name(const S: string): TRoute;
+    function Name(const Text: string): TRoute;
     { 'auth', 'throttle:60,1', group name }
-    function Middleware(const S: string): TRoute; overload;
+    function Middleware(const Text: string): TRoute; overload;
     function Middleware(const List: array of string): TRoute; overload;
-    function Middleware(C: TMiddlewareClass): TRoute; overload;
-    function Middleware(C: TMiddlewareClass; const Args: array of string): TRoute; overload;
+    function Middleware(AMiddleware: TMiddlewareClass): TRoute; overload;
+    function Middleware(AMiddleware: TMiddlewareClass; const Args: array of string): TRoute; overload;
     function WithoutMiddleware(const List: array of string): TRoute; overload;
-    function WithoutMiddleware(C: TMiddlewareClass): TRoute; overload;
+    function WithoutMiddleware(AMiddleware: TMiddlewareClass): TRoute; overload;
     { authorization (Clermont.Gate): Can('update', 'order') uses the model in the URL; Can('create', TOrder), the class }
     function Can(const Ability: string; const Param: string = ''): TRoute; overload;
     function Can(const Ability: string; Model: TClass): TRoute; overload;
@@ -200,7 +200,7 @@ type
     function WhereUuid(const Param: string): TRoute;
     function WhereUlid(const Param: string): TRoute;
     function WhereIn(const Param: string; const Values: array of string): TRoute;
-    function Domain(const S: string): TRoute;
+    function Domain(const Text: string): TRoute;
     { when the model does not exist, instead of the 404 }
     function Missing(Func: TMissingFunc): TRoute;
     { also finds soft-deleted records }
@@ -231,7 +231,7 @@ type
   public
     function Register(Verbs: TVerbs; const Path: string; const Action: TRouteAction): TRoute; virtual; abstract;
     { used by the generic versions }
-    function Typed(Verbs: TVerbs; const Path: string; const M: TMethod; const Args: array of TClass): TRoute;
+    function Typed(Verbs: TVerbs; const Path: string; const Method: TMethod; const Args: array of TClass): TRoute;
 
     function Get(const Path: string; Action: TAction): TRoute; overload;
     function Get(const Path: string; Action: TPlainAction): TRoute; overload;
@@ -286,8 +286,8 @@ type
     function Redirect(const Path, Target: string; Status: Integer = 302): TRoute;
     function PermanentRedirect(const Path, Target: string): TRoute;
 
-    function ApiResource(const Resource: string; C: TResourceControllerClass): TResourceRoutes; virtual; abstract;
-    function ApiSingleton(const Resource: string; C: TResourceControllerClass): TResourceRoutes; virtual; abstract;
+    function ApiResource(const Resource: string; Controller: TResourceControllerClass): TResourceRoutes; virtual; abstract;
+    function ApiSingleton(const Resource: string; Controller: TResourceControllerClass): TResourceRoutes; virtual; abstract;
   end;
 
   { Result of Route.Prefix(...), Route.Middleware(...) etc. }
@@ -296,21 +296,21 @@ type
     FAttr: TGroupAttributes;
   public
     function Register(Verbs: TVerbs; const Path: string; const Action: TRouteAction): TRoute; override;
-    function Prefix(const S: string): TRouteRegistrar;
+    function Prefix(const Text: string): TRouteRegistrar;
     { name prefix: 'admin.' }
-    function Name(const S: string): TRouteRegistrar;
-    function Middleware(const S: string): TRouteRegistrar; overload;
+    function Name(const Text: string): TRouteRegistrar;
+    function Middleware(const Text: string): TRouteRegistrar; overload;
     function Middleware(const List: array of string): TRouteRegistrar; overload;
-    function Middleware(C: TMiddlewareClass): TRouteRegistrar; overload;
+    function Middleware(AMiddleware: TMiddlewareClass): TRouteRegistrar; overload;
     function WithoutMiddleware(const List: array of string): TRouteRegistrar;
     { 'api.example.com' or '{account}.example.com' }
-    function Domain(const S: string): TRouteRegistrar;
+    function Domain(const Text: string): TRouteRegistrar;
     function Where(const Param, Pattern: string): TRouteRegistrar;
     function ScopeBindings: TRouteRegistrar;
     { Proc registers the group's routes }
     procedure Group(Proc: TRouteGroupProc);
-    function ApiResource(const Resource: string; C: TResourceControllerClass): TResourceRoutes; override;
-    function ApiSingleton(const Resource: string; C: TResourceControllerClass): TResourceRoutes; override;
+    function ApiResource(const Resource: string; Controller: TResourceControllerClass): TResourceRoutes; override;
+    function ApiSingleton(const Resource: string; Controller: TResourceControllerClass): TResourceRoutes; override;
   end;
 
   { Result of Route.ApiResource }
@@ -342,7 +342,7 @@ type
     { the child must belong to the parent. Pairs of parameter, lookup field: ['comment', 'slug'] }
     function Scoped(const Fields: array of string): TResourceRoutes;
     function Middleware(const List: array of string): TResourceRoutes; overload;
-    function Middleware(const S: string): TResourceRoutes; overload;
+    function Middleware(const Name: string): TResourceRoutes; overload;
     function MiddlewareFor(const Actions, List: array of string): TResourceRoutes;
     function WithoutMiddleware(const List: array of string): TResourceRoutes;
     function WithoutMiddlewareFor(const Actions, List: array of string): TResourceRoutes;
@@ -369,15 +369,15 @@ type
     procedure Sort(var List: TMiddlewareSteps);
   public
     { short name to use in routes: Alias('auth', TAuthenticate) }
-    procedure Alias(const Name: string; C: TMiddlewareClass);
+    procedure Alias(const Name: string; Middleware: TMiddlewareClass);
     function Find(const Name: string): TMiddlewareClass;
     { text that represents the class in the lists }
-    class function Spec(C: TMiddlewareClass; const Args: array of string): string;
+    class function Spec(Middleware: TMiddlewareClass; const Args: array of string): string;
     { ---- global: run on every request, even those that return 404 ---- }
-    procedure Append(C: TMiddlewareClass); overload;
-    procedure Append(const S: string); overload;
-    procedure Prepend(C: TMiddlewareClass);
-    procedure Remove(C: TMiddlewareClass);
+    procedure Append(Middleware: TMiddlewareClass); overload;
+    procedure Append(const Text: string); overload;
+    procedure Prepend(Middleware: TMiddlewareClass);
+    procedure Remove(Middleware: TMiddlewareClass);
     procedure Replace(Old, New: TMiddlewareClass);
     { ---- groups ---- }
     procedure Group(const GroupName: string; const Items: array of string);
@@ -388,9 +388,9 @@ type
     procedure Api(const Items: array of string);
     { ---- fixed order, whatever the order in the route ---- }
     procedure Priority(const List: array of TMiddlewareClass);
-    procedure AppendToPriorityList(C: TMiddlewareClass);
+    procedure AppendToPriorityList(Middleware: TMiddlewareClass);
     { goes right before Before; if that is not in the list, at the end }
-    procedure PrependToPriorityList(Before, C: TMiddlewareClass);
+    procedure PrependToPriorityList(Before, Middleware: TMiddlewareClass);
     { limits the api group: ThrottleApi uses the 'api' limiter; ThrottleApi('60,1') also works }
     procedure ThrottleApi(const Limiter: string = 'api');
     { IPs or ranges of the proxies, or '*' }
@@ -399,7 +399,7 @@ type
     procedure TrimStringsExcept(const Fields: array of string);
     function IsGroup(const Name: string): Boolean;
     { class used in .Can('create', TX): the middleware list only stores the name }
-    procedure RememberModel(C: TClass);
+    procedure RememberModel(ClassRef: TClass);
     function ModelByName(const AClassName: string): TClass;
     property Globals: TStringArray read FGlobal;
   end;
@@ -412,7 +412,7 @@ type
     FParam: TNode;
     FRoutes, FRest: array of TRoute;
     { fixed-text child, with the segment written in %XX }
-    function FindEncoded(P: PChar; Len: Integer): TNode;
+    function FindEncoded(Cursor: PChar; Len: Integer): TNode;
   public
     destructor Destroy; override;
   end;
@@ -446,36 +446,36 @@ type
     FPatterns: array of record Param, Pattern: string; end;
     FBinders: array of record Param: string; Cls: TBindableClass; Func: TBindFunc; end;
     FNotFound, FNotAllowed, FOptions: TRoute;
-    function Search(Node: TNode; P: PChar; Depth: Integer; V: TVerb; var M: TRouteMatch): Boolean;
-    function TryRoute(R: TRoute; Depth: Integer; V: TVerb; var M: TRouteMatch): Boolean;
-    procedure Insert(R: TRoute);
-    procedure CompileSteps(R: TRoute);
+    function Search(Node: TNode; Cursor: PChar; Depth: Integer; Verb: TVerb; var RouteMatch: TRouteMatch): Boolean;
+    function TryRoute(Route: TRoute; Depth: Integer; Verb: TVerb; var RouteMatch: TRouteMatch): Boolean;
+    procedure Insert(Route: TRoute);
+    procedure CompileSteps(Route: TRoute);
     function NewRegistrar: TRouteRegistrar;
-    function Prototype(C: TControllerClass): TController;
+    function Prototype(AController: TControllerClass): TController;
     procedure GroupWith(const Attr: TGroupAttributes; Proc: TRouteGroupProc);
   public
     constructor Create;
     destructor Destroy; override;
     function Register(Verbs: TVerbs; const Path: string; const Action: TRouteAction): TRoute; override;
-    function Prefix(const S: string): TRouteRegistrar;
-    function Name(const S: string): TRouteRegistrar;
-    function Middleware(const S: string): TRouteRegistrar; overload;
+    function Prefix(const Text: string): TRouteRegistrar;
+    function Name(const Text: string): TRouteRegistrar;
+    function Middleware(const Text: string): TRouteRegistrar; overload;
     function Middleware(const List: array of string): TRouteRegistrar; overload;
-    function Middleware(C: TMiddlewareClass): TRouteRegistrar; overload;
+    function Middleware(AMiddleware: TMiddlewareClass): TRouteRegistrar; overload;
     function WithoutMiddleware(const List: array of string): TRouteRegistrar;
-    function Domain(const S: string): TRouteRegistrar;
+    function Domain(const Text: string): TRouteRegistrar;
     function ScopeBindings: TRouteRegistrar;
     procedure Group(Proc: TRouteGroupProc);
-    { Object used only to point to the methods: C := Route.Controller<TStatusController>;
-      Route.Get('/status', C.Index). The constructor does not run; each request creates a new one }
+    { Object used only to point to the methods: Controller := Route.Controller<TStatusController>;
+      Route.Get('/status', Controller.Index). The constructor does not run; each request creates a new one }
     generic function Controller<T: TController>: T;
-    function MakePrototype(C: TControllerClass): TController;
-    function ApiResource(const Resource: string; C: TResourceControllerClass): TResourceRoutes; override;
-    function ApiSingleton(const Resource: string; C: TResourceControllerClass): TResourceRoutes; override;
+    function MakePrototype(AController: TControllerClass): TController;
+    function ApiResource(const Resource: string; AController: TResourceControllerClass): TResourceRoutes; override;
+    function ApiSingleton(const Resource: string; AController: TResourceControllerClass): TResourceRoutes; override;
     { rule for every parameter with this name }
     procedure Pattern(const Param, Regex: string);
     { binds the parameter to the model in any route; read it with Request.Model<TUser>('user') }
-    procedure Model(const Param: string; C: TBindableClass);
+    procedure Model(const Param: string; Bindable: TBindableClass);
     procedure Bind(const Param: string; Func: TBindFunc);
     function Has(const RouteName: string): Boolean;
     function FindByName(const RouteName: string): TRoute;
@@ -483,16 +483,16 @@ type
     { at boot: builds the tree, resolves middleware and reports errors. Can be repeated }
     procedure Prepare;
     { Runs it. Requires an open scope; the response lives in it }
-    procedure Dispatch(const Raw: TRawRequest; out D: TDispatched); overload;
+    procedure Dispatch(const Raw: TRawRequest; out Dispatched: TDispatched); overload;
     { used by the server: no copies }
-    procedure Dispatch(const AMethod, AUrl, AHeaders, AContent, AIp: RawUtf8; Https: Boolean; User: TAuthenticatable; out D: TDispatched); overload;
+    procedure Dispatch(const AMethod, AUrl, AHeaders, AContent, AIp: RawUtf8; Https: Boolean; User: TAuthenticatable; out Dispatched: TDispatched); overload;
     { runs the Terminate methods, if any }
-    procedure Finish(var D: TDispatched);
-    class function NeedsTerminate(const D: TDispatched): Boolean;
+    procedure Finish(var Dispatched: TDispatched);
+    class function NeedsTerminate(const Dispatched: TDispatched): Boolean;
     function Count: Integer;
-    function RouteAt(I: Integer): TRoute;
+    function RouteAt(Index: Integer): TRoute;
     { removes a registered route (tests). Call Prepare afterwards }
-    procedure Forget(R: TRoute);
+    procedure Forget(Route: TRoute);
   end;
 
   { ---- URLs ---- }
@@ -501,7 +501,7 @@ type
     FRoot: string;
     FKeys: array of RawByteString;
     function Build(const RouteName: string; const Pairs: array of TJsonValue): string;
-    function Sign(const S: string; const Key: RawByteString): string;
+    function Sign(const Text: string; const Key: RawByteString): string;
     function Signed(const Url: string): string;
   public
     { config app.url and app.key; called at boot }
@@ -524,7 +524,7 @@ type
 
 var
   { tests (WithoutMiddleware): True = skips the middleware }
-  SkipMiddleware: function(C: TMiddlewareClass): Boolean = nil;
+  SkipMiddleware: function(Middleware: TMiddlewareClass): Boolean = nil;
 
 function Route: TRouter;
 function Url: TUrlGenerator;
@@ -533,7 +533,7 @@ function Middlewares: TMiddlewareConfig;
 { applies the conversion rule for the controller's return value }
 function ToResponse(Value: TObject; Request: TRequest): TResponse;
 { 'customers' -> 'customer'; simple suffix rules }
-function Singular(const S: string): string;
+function Singular(const Text: string): string;
 
 implementation
 
@@ -571,102 +571,102 @@ end;
 
 { ---------- helpers ---------- }
 
-procedure Push(var A: TStringArray; const S: string);
+procedure Push(var Items: TStringArray; const Text: string);
 begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Text;
 end;
 
-procedure PushAll(var A: TStringArray; const List: array of string);
+procedure PushAll(var Items: TStringArray; const List: array of string);
 var
   I: Integer;
 begin
-  for I := 0 to High(List) do Push(A, List[I]);
+  for I := 0 to High(List) do Push(Items, List[I]);
 end;
 
-function InList(const S: string; const List: array of string): Boolean;
+function InList(const Text: string; const List: array of string): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(List) do
-    if CompareText(List[I], S) = 0 then Exit(True);
+    if CompareText(List[I], Text) = 0 then Exit(True);
   Result := False;
 end;
 
 { no leading, trailing or repeated slashes }
-function CleanPath(const S: string): string;
+function CleanPath(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
-    if (C <> '/') or ((Result <> '') and (Result[Length(Result)] <> '/')) then Result := Result + C;
+  for Character in Text do
+    if (Character <> '/') or ((Result <> '') and (Result[Length(Result)] <> '/')) then Result := Result + Character;
   if (Result <> '') and (Result[Length(Result)] = '/') then SetLength(Result, Length(Result) - 1);
 end;
 
-function JoinPath(const A, B: string): string;
+function JoinPath(const Left, Right: string): string;
 begin
-  Result := CleanPath(A + '/' + B);
+  Result := CleanPath(Left + '/' + Right);
 end;
 
-function SplitBy(const S: string; Sep: Char): TStringArray;
+function SplitBy(const Text: string; Sep: Char): TStringArray;
 var
   I, Start: Integer;
 begin
   Result := nil;
   Start := 1;
-  for I := 1 to Length(S) + 1 do
-    if (I > Length(S)) or (S[I] = Sep) then
+  for I := 1 to Length(Text) + 1 do
+    if (I > Length(Text)) or (Text[I] = Sep) then
     begin
-      Push(Result, Copy(S, Start, I - Start));
+      Push(Result, Copy(Text, Start, I - Start));
       Start := I + 1;
     end;
 end;
 
 { address of a class's virtual method, without creating an object: all it takes is something whose
   first field points to the VMT }
-function TerminateOf(C: TMiddlewareClass): CodePointer;
+function TerminateOf(Middleware: TMiddlewareClass): CodePointer;
 type
   TTerminate = procedure(Request: TRequest; Response: TResponse) of object;
 var
   Fake: Pointer;
-  M: TTerminate;
+  Terminating: TTerminate;
 begin
-  Fake := Pointer(C);
-  M := @TMiddleware(@Fake).Terminate;
-  Result := TMethod(M).Code;
+  Fake := Pointer(Middleware);
+  Terminating := @TMiddleware(@Fake).Terminate;
+  Result := TMethod(Terminating).Code;
 end;
 
-function Singular(const S: string): string;
+function Singular(const Text: string): string;
 
   function Ends(const Suffix: string): Boolean;
   begin
-    Result := (Length(S) > Length(Suffix) + 1) and (Copy(S, Length(S) - Length(Suffix) + 1, MaxInt) = Suffix);
+    Result := (Length(Text) > Length(Suffix) + 1) and (Copy(Text, Length(Text) - Length(Suffix) + 1, MaxInt) = Suffix);
   end;
 
-  function Cut(N: Integer; const Add: string): string;
+  function Cut(Count: Integer; const Add: string): string;
   begin
-    Result := Copy(S, 1, Length(S) - N) + Add;
+    Result := Copy(Text, 1, Length(Text) - Count) + Add;
   end;
 
 begin
   if Ends('ies') then Result := Cut(3, 'y')                        { categories }
   else if Ends('sses') or Ends('shes') or Ends('ches') or Ends('xes') then Result := Cut(2, '')
-  else if Ends('ss') or Ends('us') or Ends('is') then Result := S  { address, status, analysis }
+  else if Ends('ss') or Ends('us') or Ends('is') then Result := Text  { address, status, analysis }
   else if Ends('s') then Result := Cut(1, '')
-  else Result := S;
+  else Result := Text;
 end;
 
 function VerbsOf(const Methods: array of string): TVerbs;
 var
   I: Integer;
-  V: TVerb;
+  Verb: TVerb;
 begin
   Result := [];
   for I := 0 to High(Methods) do
   begin
-    if not ParseVerb(UpperCase(Methods[I]), V) then raise ERouting.Create('Unknown HTTP verb: ' + Methods[I]);
-    Include(Result, V);
+    if not ParseVerb(UpperCase(Methods[I]), Verb) then raise ERouting.Create('Unknown HTTP verb: ' + Methods[I]);
+    Include(Result, Verb);
   end;
 end;
 

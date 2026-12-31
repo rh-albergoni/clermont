@@ -21,24 +21,24 @@ type
   private
     FEnglish, FUnique: TFlag;
     FChance: Integer; { 0 = always; otherwise, 1 to 10001: chance of getting a value, in 1/10000, plus 1 }
-    function Pick(const A: array of string): string;
+    function Pick(const Items: array of string): string;
     { on each pass of the repeat: accepts the value, or asks for another because it was already used }
     function Accept(const Method, Value: string; var Tries: Integer): TFlag;
     function Skip: TFlag;
-    function Digits(N: Integer): string;
+    function Digits(Count: Integer): string;
     function Range(Min, Max: Int64): Int64;
     function RawFirst(Gender: TFakerGender): string;
     function RawLast: string;
     function RawName(Gender: TFakerGender): string;
     function RawUser: string;
-    function RawWords(N: Integer): string;
-    function RawSentence(N: Integer): string;
-    function RawParagraph(N: Integer): string;
+    function RawWords(Count: Integer): string;
+    function RawSentence(Count: Integer): string;
+    function RawParagraph(Count: Integer): string;
     function RawStreet: string;
     function RawPostcode: string;
     function RawPhone(Mobile: TFlag): string;
     function RawCompany: string;
-    function RawHex(N: Integer): string;
+    function RawHex(Count: Integer): string;
   public
     { ---- modifiers ---- }
     { does not repeat values from the same method; Reset forgets the ones already used. Error after 10000 attempts }
@@ -101,12 +101,12 @@ type
 
     { ---- lorem text ---- }
     function Word: string;
-    function Words(N: Integer = 3): string;
+    function Words(Count: Integer = 3): string;
     function Sentence(NbWords: Integer = 6): string;
-    function Sentences(N: Integer = 3): string;
+    function Sentences(Count: Integer = 3): string;
     function Paragraph(NbSentences: Integer = 3): string;
     { separated by a blank line }
-    function Paragraphs(N: Integer = 3): string;
+    function Paragraphs(Count: Integer = 3): string;
     { up to MaxChars bytes }
     function Text(MaxChars: Integer = 200): string;
 
@@ -139,11 +139,11 @@ type
     function Timezone: string;
 
     { ---- choice ---- }
-    function RandomElement(const A: array of string): string; overload;
-    function RandomElement(const A: array of Int64): Int64; overload;
-    { N elements without repeats }
-    function RandomElements(const A: array of string; N: Integer = 1): TStringArray;
-    function Shuffle(const A: array of string): TStringArray;
+    function RandomElement(const Items: array of string): string; overload;
+    function RandomElement(const Numbers: array of Int64): Int64; overload;
+    { Count elements without repeats }
+    function RandomElements(const Items: array of string; Count: Integer = 1): TStringArray;
+    function Shuffle(const Items: array of string): TStringArray;
     function RandomLetter: string;
 
     { ---- miscellaneous ---- }
@@ -210,21 +210,21 @@ begin
   {$pop}
 end;
 
-function Roll(N: QWord): QWord;
+function Roll(Count: QWord): QWord;
 begin
-  if N = 0 then Exit(NextRandom);
-  Result := NextRandom mod N;
+  if Count = 0 then Exit(NextRandom);
+  Result := NextRandom mod Count;
 end;
 
 function Fake(const Locale: string): TFaker;
 var
-  L: string;
+  Line: string;
 begin
   Result := Default(TFaker);
-  L := Locale;
-  if L = '' then L := FakerLocale;
-  if SameText(Copy(L, 1, 2), 'en') then Result.FEnglish := True
-  else if not SameText(Copy(L, 1, 2), 'pt') then raise EFaker.Create('Faker locale without data: ' + L);
+  Line := Locale;
+  if Line = '' then Line := FakerLocale;
+  if SameText(Copy(Line, 1, 2), 'en') then Result.FEnglish := True
+  else if not SameText(Copy(Line, 1, 2), 'pt') then raise EFaker.Create('Faker locale without data: ' + Line);
 end;
 
 { ---------- TFaker: base ---------- }
@@ -264,13 +264,13 @@ end;
 function TFaker.Accept(const Method, Value: string; var Tries: Integer): TFlag;
 var
   Key: string;
-  I: Integer;
+  Index: Integer;
 begin
   if not FUnique then Exit(True);
   Key := Method + ':' + Value;
   EnterCriticalSection(Lock);
   try
-    Result := not Seen.Find(Key, I);
+    Result := not Seen.Find(Key, Index);
     if Result then Seen.Add(Key);
   finally
     LeaveCriticalSection(Lock);
@@ -281,9 +281,9 @@ begin
     raise EFaker.Create('Unique.' + Method + ': ran out of unique values after ' + IntToStr(MaxTries) + ' attempts');
 end;
 
-function TFaker.Pick(const A: array of string): string;
+function TFaker.Pick(const Items: array of string): string;
 begin
-  Result := A[Roll(Length(A))];
+  Result := Items[Roll(Length(Items))];
 end;
 
 { without unique or optional, for internal use }
@@ -295,29 +295,29 @@ begin
   {$pop}
 end;
 
-function TFaker.Digits(N: Integer): string;
+function TFaker.Digits(Count: Integer): string;
 var
   I: Integer;
 begin
   Result := '';
-  SetLength(Result, N);
-  for I := 1 to N do Result[I] := Chr(48 + Roll(10));
+  SetLength(Result, Count);
+  for I := 1 to Count do Result[I] := Chr(48 + Roll(10));
 end;
 
 { without accents or spaces, for email and slug }
-function Ascii(const S: string): string;
+function Ascii(const Text: string): string;
 const
   From_: array[0..12] of string = ('á', 'à', 'â', 'ã', 'é', 'ê', 'í', 'ó', 'ô', 'õ', 'ú', 'ç', 'É');
   To_: array[0..12] of string = ('a', 'a', 'a', 'a', 'e', 'e', 'i', 'o', 'o', 'o', 'u', 'c', 'e');
 var
   I: Integer;
-  T: string;
+  Part: string;
 begin
-  T := S;
-  for I := 0 to High(From_) do T := StringReplace(T, From_[I], To_[I], [rfReplaceAll]);
+  Part := Text;
+  for I := 0 to High(From_) do Part := StringReplace(Part, From_[I], To_[I], [rfReplaceAll]);
   Result := '';
-  for I := 1 to Length(T) do
-    if T[I] in ['a'..'z', 'A'..'Z', '0'..'9'] then Result := Result + LowerCase(T[I]);
+  for I := 1 to Length(Part) do
+    if Part[I] in ['a'..'z', 'A'..'Z', '0'..'9'] then Result := Result + LowerCase(Part[I]);
 end;
 
 { ---------- values without unique/optional ---------- }
@@ -351,33 +351,33 @@ begin
   if Roll(4) > 0 then Result := Result + IntToStr(Roll(1000));
 end;
 
-function TFaker.RawWords(N: Integer): string;
+function TFaker.RawWords(Count: Integer): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 1 to N do
+  for I := 1 to Count do
   begin
     if I > 1 then Result := Result + ' ';
     Result := Result + Pick(Lorem);
   end;
 end;
 
-function TFaker.RawSentence(N: Integer): string;
+function TFaker.RawSentence(Count: Integer): string;
 begin
   { from 60% to 140% of the requested amount, like Faker }
-  N := Integer(Range((N * 6 + 9) div 10, N * 14 div 10));
-  if N < 1 then N := 1;
-  Result := RawWords(N) + '.';
+  Count := Integer(Range((Count * 6 + 9) div 10, Count * 14 div 10));
+  if Count < 1 then Count := 1;
+  Result := RawWords(Count) + '.';
   Result[1] := UpCase(Result[1]);
 end;
 
-function TFaker.RawParagraph(N: Integer): string;
+function TFaker.RawParagraph(Count: Integer): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 1 to N do
+  for I := 1 to Count do
   begin
     if I > 1 then Result := Result + ' ';
     Result := Result + RawSentence(6);
@@ -393,12 +393,12 @@ end;
 
 function TFaker.RawPostcode: string;
 var
-  S: string;
+  Content: string;
 begin
   if FEnglish then Exit(Digits(5));
   { range used by the Brazilian postal service: 01000-000 to 99999-999 }
-  S := IntToStr(100000000 + 1000000 + Int64(Roll(99000000)));
-  Result := Copy(S, 2, 5) + '-' + Copy(S, 7, 3);
+  Content := IntToStr(100000000 + 1000000 + Int64(Roll(99000000)));
+  Result := Copy(Content, 2, 5) + '-' + Copy(Content, 7, 3);
 end;
 
 function TFaker.RawPhone(Mobile: TFlag): string;
@@ -425,73 +425,73 @@ begin
   end;
 end;
 
-function TFaker.RawHex(N: Integer): string;
+function TFaker.RawHex(Count: Integer): string;
 const
   Hex: string = '0123456789abcdef';
 var
   I: Integer;
 begin
   Result := '';
-  SetLength(Result, N);
-  for I := 1 to N do Result[I] := Hex[1 + Roll(16)];
+  SetLength(Result, Count);
+  for I := 1 to Count do Result[I] := Hex[1 + Roll(16)];
 end;
 
 { ---------- documents ---------- }
 
 function CpfCheckDigits(const Base: string): string;
 var
-  S: string;
+  Text: string;
   I, K, Sum: Integer;
 begin
   if Length(Base) <> 9 then raise EFaker.Create('The CPF base has 9 digits');
-  S := Base;
+  Text := Base;
   for K := 1 to 2 do
   begin
     Sum := 0;
-    for I := 1 to Length(S) do Sum := Sum + (Ord(S[I]) - 48) * (Length(S) + 2 - I);
+    for I := 1 to Length(Text) do Sum := Sum + (Ord(Text[I]) - 48) * (Length(Text) + 2 - I);
     Sum := Sum * 10 mod 11;
     if Sum = 10 then Sum := 0;
-    S := S + Chr(48 + Sum);
+    Text := Text + Chr(48 + Sum);
   end;
-  Result := Copy(S, 10, 2);
+  Result := Copy(Text, 10, 2);
 end;
 
 function CnpjCheckDigits(const Base: string): string;
 var
-  S: string;
+  Text: string;
   I, K, Sum, Weight: Integer;
 begin
   if Length(Base) <> 12 then raise EFaker.Create('The CNPJ base has 12 positions');
-  S := Base;
+  Text := Base;
   for K := 1 to 2 do
   begin
     Sum := 0;
     Weight := 2;
     { a letter is worth its ASCII code minus 48: A = 17 }
-    for I := Length(S) downto 1 do
+    for I := Length(Text) downto 1 do
     begin
-      Sum := Sum + (Ord(S[I]) - 48) * Weight;
+      Sum := Sum + (Ord(Text[I]) - 48) * Weight;
       Inc(Weight);
       if Weight > 9 then Weight := 2;
     end;
     Sum := Sum mod 11;
-    if Sum < 2 then S := S + '0' else S := S + Chr(48 + 11 - Sum);
+    if Sum < 2 then Text := Text + '0' else Text := Text + Chr(48 + 11 - Sum);
   end;
-  Result := Copy(S, 13, 2);
+  Result := Copy(Text, 13, 2);
 end;
 
-function AllSame(const S: string): Boolean;
+function AllSame(const Text: string): Boolean;
 var
   I: Integer;
 begin
-  for I := 2 to Length(S) do
-    if S[I] <> S[1] then Exit(False);
+  for I := 2 to Length(Text) do
+    if Text[I] <> Text[1] then Exit(False);
   Result := True;
 end;
 
-function MaskCnpj(const S: string): string;
+function MaskCnpj(const Text: string): string;
 begin
-  Result := Copy(S, 1, 2) + '.' + Copy(S, 3, 3) + '.' + Copy(S, 6, 3) + '/' + Copy(S, 9, 4) + '-' + Copy(S, 13, 2);
+  Result := Copy(Text, 1, 2) + '.' + Copy(Text, 3, 3) + '.' + Copy(Text, 6, 3) + '/' + Copy(Text, 9, 4) + '-' + Copy(Text, 13, 2);
 end;
 
 { ---------- public ---------- }
@@ -532,18 +532,18 @@ end;
 function TFaker.Title(Gender: TFakerGender): string;
 var
   Tries: Integer;
-  G: TFakerGender;
+  FakerGender: TFakerGender;
 begin
   if Skip then Exit('');
   Tries := 0;
   repeat
-    G := Gender;
-    if G = fgAny then
-      if Roll(2) = 0 then G := fgMale else G := fgFemale;
+    FakerGender := Gender;
+    if FakerGender = fgAny then
+      if Roll(2) = 0 then FakerGender := fgMale else FakerGender := fgFemale;
     if FEnglish then
-      if G = fgMale then Result := 'Mr.' else Result := Pick(EnTitleFemale)
+      if FakerGender = fgMale then Result := 'Mr.' else Result := Pick(EnTitleFemale)
     else
-      if G = fgMale then Result := Pick(PtTitleMale) else Result := Pick(PtTitleFemale);
+      if FakerGender = fgMale then Result := Pick(PtTitleMale) else Result := Pick(PtTitleFemale);
   until Accept('Title', Result, Tries);
 end;
 
@@ -926,21 +926,21 @@ end;
 function TFaker.Address: string;
 var
   Tries: Integer;
-  I: Integer;
+  Index: Integer;
 begin
   if Skip then Exit('');
   Tries := 0;
   repeat
     if FEnglish then
     begin
-      I := Roll(Length(EnCity));
-      Result := IntToStr(1 + Roll(9999)) + ' ' + RawStreet + ', ' + EnCity[I] + ', ' + EnCityState[I] + ' ' + RawPostcode;
+      Index := Roll(Length(EnCity));
+      Result := IntToStr(1 + Roll(9999)) + ' ' + RawStreet + ', ' + EnCity[Index] + ', ' + EnCityState[Index] + ' ' + RawPostcode;
     end
     else
     begin
-      I := Roll(Length(PtCity));
+      Index := Roll(Length(PtCity));
       Result := RawPostcode + ', ' + RawStreet + ', ' + IntToStr(1 + Roll(9999)) + ', ' + Pick(PtArea) + ' ' + RawLast +
-        ', ' + PtCity[I] + ' - ' + PtCityState[I];
+        ', ' + PtCity[Index] + ' - ' + PtCityState[Index];
     end;
   until Accept('Address', Result, Tries);
 end;
@@ -967,14 +967,14 @@ begin
   until Accept('Word', Result, Tries);
 end;
 
-function TFaker.Words(N: Integer): string;
+function TFaker.Words(Count: Integer): string;
 var
   Tries: Integer;
 begin
   if Skip then Exit('');
   Tries := 0;
   repeat
-    Result := RawWords(N);
+    Result := RawWords(Count);
   until Accept('Words', Result, Tries);
 end;
 
@@ -989,14 +989,14 @@ begin
   until Accept('Sentence', Result, Tries);
 end;
 
-function TFaker.Sentences(N: Integer): string;
+function TFaker.Sentences(Count: Integer): string;
 var
   Tries: Integer;
 begin
   if Skip then Exit('');
   Tries := 0;
   repeat
-    Result := RawParagraph(N);
+    Result := RawParagraph(Count);
   until Accept('Sentences', Result, Tries);
 end;
 
@@ -1011,7 +1011,7 @@ begin
   until Accept('Paragraph', Result, Tries);
 end;
 
-function TFaker.Paragraphs(N: Integer): string;
+function TFaker.Paragraphs(Count: Integer): string;
 var
   Tries: Integer;
   I: Integer;
@@ -1020,7 +1020,7 @@ begin
   Tries := 0;
   repeat
     Result := RawParagraph(3);
-    for I := 2 to N do Result := Result + LineEnding + LineEnding + RawParagraph(3);
+    for I := 2 to Count do Result := Result + LineEnding + LineEnding + RawParagraph(3);
   until Accept('Paragraphs', Result, Tries);
 end;
 
@@ -1162,27 +1162,27 @@ begin
   until Accept('Timezone', Result, Tries);
 end;
 
-function TFaker.RandomElement(const A: array of string): string;
+function TFaker.RandomElement(const Items: array of string): string;
 var
   Tries: Integer;
 begin
   if Skip then Exit('');
   Tries := 0;
   repeat
-    if Length(A) = 0 then raise EFaker.Create('RandomElement of an empty list');
-    Result := Pick(A);
+    if Length(Items) = 0 then raise EFaker.Create('RandomElement of an empty list');
+    Result := Pick(Items);
   until Accept('RandomElement', Result, Tries);
 end;
 
-function TFaker.RandomElement(const A: array of Int64): Int64;
+function TFaker.RandomElement(const Numbers: array of Int64): Int64;
 var
   Tries: Integer;
 begin
   if Skip then Exit(0);
   Tries := 0;
   repeat
-    if Length(A) = 0 then raise EFaker.Create('RandomElement of an empty list');
-    Result := A[Roll(Length(A))];
+    if Length(Numbers) = 0 then raise EFaker.Create('RandomElement of an empty list');
+    Result := Numbers[Roll(Length(Numbers))];
   until Accept('RandomElement', IntToStr(Result), Tries);
 end;
 
@@ -1278,15 +1278,15 @@ end;
 function TFaker.SafeHexColor: string;
 var
   Tries: Integer;
-  A, B, C: string;
+  Left, Right, Column: string;
 begin
   if Skip then Exit('');
   Tries := 0;
   repeat
-    A := RawHex(1);
-    B := RawHex(1);
-    C := RawHex(1);
-    Result := '#' + A + A + B + B + C + C;
+    Left := RawHex(1);
+    Right := RawHex(1);
+    Column := RawHex(1);
+    Result := '#' + Left + Left + Right + Right + Column + Column;
   until Accept('SafeHexColor', Result, Tries);
 end;
 
@@ -1398,7 +1398,7 @@ end;
 function TFaker.RandomFloat(Decimals: Integer; Min: Double; Max: Double): Double;
 var
   Tries, I: Integer;
-  Scale, A, B: Int64;
+  Scale, Left, Right: Int64;
 begin
   if Skip then Exit(0);
   if (Decimals < 0) or (Decimals > 9) then raise EFaker.Create('RandomFloat accepts 0 to 9 decimal places');
@@ -1406,28 +1406,28 @@ begin
   for I := 1 to Decimals do Scale := Scale * 10;
   if Min > Max then Exit(RandomFloat(Decimals, Max, Min));
   { 0.29 * 100 gives 28.999...: the slack keeps it from leaving the range }
-  A := Ceil64(Min * Scale - 1e-6);
-  B := Floor64(Max * Scale + 1e-6);
-  if A > B then raise EFaker.Create('RandomFloat: no value with ' + IntToStr(Decimals) + ' decimal places between the minimum and the maximum');
+  Left := Ceil64(Min * Scale - 1e-6);
+  Right := Floor64(Max * Scale + 1e-6);
+  if Left > Right then raise EFaker.Create('RandomFloat: no value with ' + IntToStr(Decimals) + ' decimal places between the minimum and the maximum');
   Tries := 0;
   repeat
-    Result := Range(A, B) / Scale;
+    Result := Range(Left, Right) / Scale;
   until Accept('RandomFloat', FloatToStr(Result), Tries);
 end;
 
 function TFaker.Price(Min: Currency; Max: Currency): Currency;
 var
   Tries: Integer;
-  A, B: Int64;
+  Left, Right: Int64;
 begin
   if Skip then Exit(0);
   { Currency stores 4 decimal places: 100 units = 1 cent }
-  A := PInt64(@Min)^ div 100;
-  B := PInt64(@Max)^ div 100;
-  if A > B then raise EFaker.Create('Price: the minimum is greater than the maximum');
+  Left := PInt64(@Min)^ div 100;
+  Right := PInt64(@Max)^ div 100;
+  if Left > Right then raise EFaker.Create('Price: the minimum is greater than the maximum');
   Tries := 0;
   repeat
-    PInt64(@Result)^ := (A + Int64(Roll(B - A + 1))) * 100;
+    PInt64(@Result)^ := (Left + Int64(Roll(Right - Left + 1))) * 100;
   until Accept('Price', IntToStr(PInt64(@Result)^), Tries);
 end;
 
@@ -1450,17 +1450,17 @@ end;
 function TFaker.DateTimeBetween(Start, Stop: TDateTime): TDateTime;
 var
   Tries: Integer;
-  A, B, V: Int64;
+  Left, Right, Value: Int64;
 begin
   if Skip then Exit(0);
-  A := Round(Start * 86400);
-  B := Round(Stop * 86400);
-  if A > B then raise EFaker.Create('DateTimeBetween: the start date is after the end date');
+  Left := Round(Start * 86400);
+  Right := Round(Stop * 86400);
+  if Left > Right then raise EFaker.Create('DateTimeBetween: the start date is after the end date');
   Tries := 0;
   repeat
-    V := A + Int64(Roll(B - A + 1));
-    Result := V / 86400;
-  until Accept('DateTimeBetween', IntToStr(V), Tries);
+    Value := Left + Int64(Roll(Right - Left + 1));
+    Result := Value / 86400;
+  until Accept('DateTimeBetween', IntToStr(Value), Tries);
 end;
 
 function TFaker.DateBetween(Start, Stop: TDateTime): TDateTime;
@@ -1487,10 +1487,10 @@ end;
 
 function TFaker.DateTimeThisMonth: TDateTime;
 var
-  Y, M, D: System.Word;
+  Value, Item, Source: System.Word;
 begin
-  DecodeDate(Now, Y, M, D);
-  Result := DateTimeBetween(EncodeDate(Y, M, 1), Now);
+  DecodeDate(Now, Value, Item, Source);
+  Result := DateTimeBetween(EncodeDate(Value, Item, 1), Now);
 end;
 
 function TFaker.BirthDate(MinAge: Integer; MaxAge: Integer): TDateTime;
@@ -1498,28 +1498,28 @@ begin
   Result := DateBetween(IncMonth(SysUtils.Date, -12 * (MaxAge + 1)) + 1, IncMonth(SysUtils.Date, -12 * MinAge));
 end;
 
-function TFaker.Shuffle(const A: array of string): TStringArray;
+function TFaker.Shuffle(const Items: array of string): TStringArray;
 var
-  I, K: Integer;
-  T: string;
+  I, Index: Integer;
+  Part: string;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := A[I];
+  SetLength(Result, Length(Items));
+  for I := 0 to High(Items) do Result[I] := Items[I];
   for I := High(Result) downto 1 do
   begin
-    K := Roll(I + 1);
-    T := Result[I];
-    Result[I] := Result[K];
-    Result[K] := T;
+    Index := Roll(I + 1);
+    Part := Result[I];
+    Result[I] := Result[Index];
+    Result[Index] := Part;
   end;
 end;
 
-function TFaker.RandomElements(const A: array of string; N: Integer): TStringArray;
+function TFaker.RandomElements(const Items: array of string; Count: Integer): TStringArray;
 begin
-  if (N < 0) or (N > Length(A)) then raise EFaker.Create('RandomElements: the list only has ' + IntToStr(Length(A)) + ' elements');
-  Result := Shuffle(A);
-  SetLength(Result, N);
+  if (Count < 0) or (Count > Length(Items)) then raise EFaker.Create('RandomElements: the list only has ' + IntToStr(Length(Items)) + ' elements');
+  Result := Shuffle(Items);
+  SetLength(Result, Count);
 end;
 
 initialization

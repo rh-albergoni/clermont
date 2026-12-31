@@ -33,9 +33,9 @@ type
     function FindUser(const Credentials: array of TDbValue; out Token, NewPassword: string): TAuthenticatable;
   public
     constructor Create(const AName: string);
-    { SendResetLink(['email', X]) }
+    { SendResetLink(['email', Email]) }
     function SendResetLink(const Credentials: array of TDbValue): TPasswordStatus;
-    { Reset(['email', X, 'token', T, 'password', NewPassword]). Check password_confirmation in validation }
+    { Reset(['email', Email, 'token', Token, 'password', NewPassword]). Check password_confirmation in validation }
     function Reset(const Credentials: array of TDbValue): TPasswordStatus; overload;
     function Reset(const Credentials: array of TDbValue; Save: TPasswordSaver): TPasswordStatus; overload;
     { new token; the previous one stops working }
@@ -118,17 +118,17 @@ var
 function FindBroker(const AName: string): TPasswordBroker;
 var
   I: Integer;
-  N: string;
+  Name: string;
 begin
-  N := AName;
-  if N = '' then N := Config('auth.defaults.passwords', 'users');
+  Name := AName;
+  if Name = '' then Name := Config('auth.defaults.passwords', 'users');
   EnterCriticalSection(Lock);
   try
     for I := 0 to High(Brokers) do
-      if Brokers[I].FName = N then Exit(Brokers[I]);
-    if (N <> 'users') and (Config('auth.passwords.' + N + '.provider') = '') then
-      raise EAuth.Create('auth.passwords.' + N + ' is not defined in config/auth.pas');
-    Result := TPasswordBroker.Create(N);
+      if Brokers[I].FName = Name then Exit(Brokers[I]);
+    if (Name <> 'users') and (Config('auth.passwords.' + Name + '.provider') = '') then
+      raise EAuth.Create('auth.passwords.' + Name + ' is not defined in config/auth.pas');
+    Result := TPasswordBroker.Create(Name);
     SetLength(Brokers, Length(Brokers) + 1);
     Brokers[High(Brokers)] := Result;
   finally
@@ -238,37 +238,37 @@ end;
 
 function TPasswordBroker.SendResetLink(const Credentials: array of TDbValue): TPasswordStatus;
 var
-  U: TAuthenticatable;
+  User: TAuthenticatable;
   Token, Ignored, Stored, Link: string;
   CreatedAt: TDateTime;
-  M: TMailable;
-  R: TResetPasswordMail;
+  Mailable: TMailable;
+  PasswordMail: TResetPasswordMail;
 begin
-  U := FindUser(Credentials, Token, Ignored);
-  if U = nil then
+  User := FindUser(Credentials, Token, Ignored);
+  if User = nil then
   begin
     WasteTime;
     Exit(psInvalidUser);
   end;
-  if (FThrottle > 0) and StoredToken(EmailOf(U), Stored, CreatedAt) and (CreatedAt + FThrottle / 86400 > AppNow()) then
+  if (FThrottle > 0) and StoredToken(EmailOf(User), Stored, CreatedAt) and (CreatedAt + FThrottle / 86400 > AppNow()) then
   begin
     WasteTime;
     Exit(psResetThrottled);
   end;
-  Token := CreateToken(U);
-  if ResetUrlUsing <> nil then Link := ResetUrlUsing(U, Token)
-  else Link := Config('app.frontend_url', Config('app.url')) + '/password-reset/' + Token + '?email=' + UrlEncode(EmailOf(U));
-  if ResetMailUsing <> nil then M := ResetMailUsing(U, Link)
+  Token := CreateToken(User);
+  if ResetUrlUsing <> nil then Link := ResetUrlUsing(User, Token)
+  else Link := Config('app.frontend_url', Config('app.url')) + '/password-reset/' + Token + '?email=' + UrlEncode(EmailOf(User));
+  if ResetMailUsing <> nil then Mailable := ResetMailUsing(User, Link)
   else
   begin
-    R := TResetPasswordMail.Create;
-    R.Url := Link;
-    R.ExpireMinutes := FExpire div 60;
-    M := R;
+    PasswordMail := TResetPasswordMail.Create;
+    PasswordMail.Url := Link;
+    PasswordMail.ExpireMinutes := FExpire div 60;
+    Mailable := PasswordMail;
   end;
   { to the address on record, never to the one typed in }
-  Mail.ToAddress(EmailOf(U)).Queue(M);
-  Auth.Fire(aeResetLinkSent, U);
+  Mail.ToAddress(EmailOf(User)).Queue(Mailable);
+  Auth.Fire(aeResetLinkSent, User);
   Result := psResetLinkSent;
 end;
 
@@ -293,19 +293,19 @@ end;
 
 function TPasswordBroker.Reset(const Credentials: array of TDbValue; Save: TPasswordSaver): TPasswordStatus;
 var
-  U: TAuthenticatable;
+  User: TAuthenticatable;
   Token, NewPassword, Stored, Hashed: string;
   CreatedAt: TDateTime;
   Tx: TTransaction;
 begin
-  U := FindUser(Credentials, Token, NewPassword);
+  User := FindUser(Credentials, Token, NewPassword);
   if NewPassword = '' then raise EAuth.Create('Password.Reset without the new password: validate first');
-  if U = nil then
+  if User = nil then
   begin
     WasteTime;
     Exit(psInvalidUser);
   end;
-  if not StoredToken(EmailOf(U), Stored, CreatedAt) or (CreatedAt + FExpire / 86400 <= AppNow()) then
+  if not StoredToken(EmailOf(User), Stored, CreatedAt) or (CreatedAt + FExpire / 86400 <= AppNow()) then
   begin
     WasteTime;
     Exit(psInvalidToken);
@@ -317,19 +317,19 @@ begin
   Tx := Db.BeginTransaction;
   try
     { whoever deletes the row is the one using the token: two simultaneous requests cannot both succeed }
-    if Db.Table(FTable).Where('email', EmailOf(U)).Where('token', Stored).Delete <> 1 then
+    if Db.Table(FTable).Where('email', EmailOf(User)).Where('token', Stored).Delete <> 1 then
     begin
       Tx.Rollback;
       Exit(psInvalidToken);
     end;
-    if Save <> nil then Save(U, NewPassword)
-    else if not Users.UpdateAttributes(U, [Users.PasswordColumn, Hashed]) then raise EAuth.Create('The new password was not saved');
+    if Save <> nil then Save(User, NewPassword)
+    else if not Users.UpdateAttributes(User, [Users.PasswordColumn, Hashed]) then raise EAuth.Create('The new password was not saved');
     Tx.Commit;
   except
     Tx.Rollback;
     raise;
   end;
-  Auth.Fire(aePasswordReset, U);
+  Auth.Fire(aePasswordReset, User);
   Result := psPasswordReset;
 end;
 
@@ -351,37 +351,37 @@ begin
     raise EAuth.CreateFmt('%s does not have %s: declare the property in the model to use email verification', [User.ClassName, VerifiedColumn]);
 end;
 
-function EmailHash(P: TUserProvider; User: TAuthenticatable): string;
+function EmailHash(Provider: TUserProvider; User: TAuthenticatable): string;
 begin
-  Result := SHA1Print(SHA1String(P.GetAttribute(User, 'email').AsText));
+  Result := SHA1Print(SHA1String(Provider.GetAttribute(User, 'email').AsText));
 end;
 
 function TEmailVerification.VerificationUrl(User: TAuthenticatable): string;
 var
-  P: TUserProvider;
+  Provider: TUserProvider;
 begin
   if VerifyUrlUsing <> nil then Exit(VerifyUrlUsing(User));
-  P := VerifiableProvider(User);
+  Provider := VerifiableProvider(User);
   Result := Clermont.Routing.Url.TemporarySignedRoute('verification.verify', Now + ConfigInt('auth.verification.expire', 60) / 1440,
-    ['id', P.GetAuthIdentifier(User), 'hash', EmailHash(P, User)]);
+    ['id', Provider.GetAuthIdentifier(User), 'hash', EmailHash(Provider, User)]);
 end;
 
 procedure TEmailVerification.SendNotification(User: TAuthenticatable);
 var
   Link, Email: string;
-  M: TMailable;
-  V: TVerifyEmailMail;
+  Mailable: TMailable;
+  EmailMail: TVerifyEmailMail;
 begin
   Link := VerificationUrl(User);
   Email := Auth.ProviderOf(User).GetAttribute(User, 'email').AsText;
-  if VerifyMailUsing <> nil then M := VerifyMailUsing(User, Link)
+  if VerifyMailUsing <> nil then Mailable := VerifyMailUsing(User, Link)
   else
   begin
-    V := TVerifyEmailMail.Create;
-    V.Url := Link;
-    M := V;
+    EmailMail := TVerifyEmailMail.Create;
+    EmailMail.Url := Link;
+    Mailable := EmailMail;
   end;
-  Mail.ToAddress(Email).Queue(M);
+  Mail.ToAddress(Email).Queue(Mailable);
 end;
 
 function TEmailVerification.HasVerifiedEmail(User: TAuthenticatable): Boolean;
@@ -403,24 +403,24 @@ end;
 
 function TEmailVerification.Fulfill(Request: TRequest): TAuthenticatable;
 var
-  P: TUserProvider;
+  Provider: TUserProvider;
 begin
   { the route should also have the signed middleware, but forgetting it must not open the door }
   if not Clermont.Routing.Url.HasValidSignature(Request, []) then
     Abort(403, Trans('http.invalid_signature'));
-  P := Auth.Provider(Config('auth.verification.provider', 'users'));
-  Result := P.FindById(Request.Route('id'));
+  Provider := Auth.Provider(Config('auth.verification.provider', 'users'));
+  Result := Provider.FindById(Request.Route('id'));
   { the email changed after sending: this link proves nothing about the new one }
-  if (Result = nil) or not HashEquals(EmailHash(P, Result), Request.Route('hash')) then
+  if (Result = nil) or not HashEquals(EmailHash(Provider, Result), Request.Route('hash')) then
     Abort(403, Trans('http.invalid_signature'));
   MarkEmailAsVerified(Result);
 end;
 
 { ---------- messages ---------- }
 
-function EscapeHtml(const S: string): string;
+function EscapeHtml(const Text: string): string;
 begin
-  Result := StringReplace(S, '&', '&amp;', [rfReplaceAll]);
+  Result := StringReplace(Text, '&', '&amp;', [rfReplaceAll]);
   Result := StringReplace(Result, '<', '&lt;', [rfReplaceAll]);
   Result := StringReplace(Result, '>', '&gt;', [rfReplaceAll]);
   Result := StringReplace(Result, '"', '&quot;', [rfReplaceAll]);
@@ -429,22 +429,22 @@ end;
 
 procedure TAuthMail.Compose(const Title, Intro, ActionText, Url: string; const Footer: array of string);
 var
-  H, T, Trouble: string;
+  Other, Part, Trouble: string;
   I: Integer;
 begin
   Trouble := Trans('mail.trouble');
-  H := '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#222">' +
+  Other := '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#222">' +
     '<h1 style="font-size:20px">' + EscapeHtml(Title) + '</h1><p>' + EscapeHtml(Intro) + '</p>' +
     '<p style="margin:28px 0"><a href="' + EscapeHtml(Url) + '" style="background:#1a1a1a;color:#fff;padding:12px 20px;' +
     'border-radius:6px;text-decoration:none">' + EscapeHtml(ActionText) + '</a></p>';
-  T := Title + #10#10 + Intro + #10#10 + Url + #10;
+  Part := Title + #10#10 + Intro + #10#10 + Url + #10;
   for I := 0 to High(Footer) do
   begin
-    H := H + '<p>' + EscapeHtml(Footer[I]) + '</p>';
-    T := T + #10 + Footer[I] + #10;
+    Other := Other + '<p>' + EscapeHtml(Footer[I]) + '</p>';
+    Part := Part + #10 + Footer[I] + #10;
   end;
-  H := H + '<p style="font-size:12px;color:#666">' + EscapeHtml(Trouble) + '<br>' + EscapeHtml(Url) + '</p></div>';
-  Subject(Title).Html(H).Text(T);
+  Other := Other + '<p style="font-size:12px;color:#666">' + EscapeHtml(Trouble) + '<br>' + EscapeHtml(Url) + '</p></div>';
+  Subject(Title).Html(Other).Text(Part);
 end;
 
 procedure TResetPasswordMail.Build;
@@ -468,11 +468,11 @@ end;
 
 class function TEnsureEmailIsVerified.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
-  U: TAuthenticatable;
+  User: TAuthenticatable;
 begin
   Result := nil;
-  U := Request.User();
-  if (U = nil) or not Verification.HasVerifiedEmail(U) then
+  User := Request.User();
+  if (User = nil) or not Verification.HasVerifiedEmail(User) then
     Abort(403, Trans('auth.unverified'));
 end;
 

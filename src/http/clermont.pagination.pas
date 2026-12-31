@@ -36,7 +36,7 @@ type
   public
     { Items: TManagedList (collection) or TJson (array) }
     constructor Create(AItems: TObject; APerPage: Integer; const APageName: string);
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; override;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; override;
     { flat format }
     function ToArray: TJson; virtual; abstract;
     { used by Resource }
@@ -98,7 +98,7 @@ type
     function LinksArray: TJson; override;
     function MetaArray: TJson; override;
     { pages on each side of the current one in meta.links (default 3) }
-    function OnEachSide(N: Integer): TLengthAwarePaginator;
+    function OnEachSide(Number: Integer): TLengthAwarePaginator;
     property Total: Int64 read FTotal;
     property LastPage: Int64 read FLastPage;
   end;
@@ -127,26 +127,26 @@ type
 
 function EncodeCursor(const Names: array of string; const Values: TDbValues; PointsToNext: Boolean): string;
 { invalid text becomes "no cursor" }
-function DecodeCursor(const S: string): TCursor;
+function DecodeCursor(const Text: string): TCursor;
 function CurrentPage(const PageName: string = 'page'): Int64;
 function CurrentCursor(const CursorName: string = 'cursor'): string;
-function UrlEncode(const S: string): string;
+function UrlEncode(const Text: string): string;
 
 implementation
 
 uses
   base64;
 
-function UrlEncode(const S: string): string;
+function UrlEncode(const Text: string): string;
 const
   Hex: array[0..15] of Char = '0123456789ABCDEF';
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
-    if C in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '.', '~'] then Result := Result + C
-    else Result := Result + '%' + Hex[Ord(C) shr 4] + Hex[Ord(C) and 15];
+  for Character in Text do
+    if Character in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '.', '~'] then Result := Result + Character
+    else Result := Result + '%' + Hex[Ord(Character) shr 4] + Hex[Ord(Character) and 15];
 end;
 
 function CurrentPage(const PageName: string): Int64;
@@ -168,70 +168,70 @@ end;
 
 function EncodeCursor(const Names: array of string; const Values: TDbValues; PointsToNext: Boolean): string;
 var
-  J: TJson;
+  Json: TJson;
   I: Integer;
-  C: Char;
-  S: string;
+  Character: Char;
+  Text: string;
 begin
-  J := TJson.New(jkObject);
+  Json := TJson.New(jkObject);
   for I := 0 to High(Names) do
     case Values[I].Kind of
-      dkNull: J.Add(Names[I], TJson.New(jkNull));
-      dkInt, dkUInt, dkBool: J.Add(Names[I], TJson.New(jkNumber, Values[I].AsText));
+      dkNull: Json.Add(Names[I], TJson.New(jkNull));
+      dkInt, dkUInt, dkBool: Json.Add(Names[I], TJson.New(jkNumber, Values[I].AsText));
     else
-      J.Add(Names[I], TJson.New(jkString, Values[I].AsText));
+      Json.Add(Names[I], TJson.New(jkString, Values[I].AsText));
     end;
-  if PointsToNext then J.Add('_pointsToNextItems', TJson.New(jkBool, 'true'))
-  else J.Add('_pointsToNextItems', TJson.New(jkBool, 'false'));
-  S := EncodeStringBase64(ObjectToJson(J));
+  if PointsToNext then Json.Add('_pointsToNextItems', TJson.New(jkBool, 'true'))
+  else Json.Add('_pointsToNextItems', TJson.New(jkBool, 'false'));
+  Text := EncodeStringBase64(ObjectToJson(Json));
   Result := '';
-  for C in S do
-    case C of
+  for Character in Text do
+    case Character of
       '+': Result := Result + '-';
       '/': Result := Result + '_';
       '=': ;
     else
-      Result := Result + C;
+      Result := Result + Character;
     end;
 end;
 
-function DecodeCursor(const S: string): TCursor;
+function DecodeCursor(const Text: string): TCursor;
 var
-  T: string;
+  Part: string;
   I: Integer;
-  J: TJson;
+  Json: TJson;
 begin
   Result.Values := nil;
   Result.PointsToNext := True;
-  if (S = '') or (Length(S) > 4096) then Exit;
-  T := S;
-  for I := 1 to Length(T) do
-    case T[I] of
-      '-': T[I] := '+';
-      '_': T[I] := '/';
+  if (Text = '') or (Length(Text) > 4096) then Exit;
+  Part := Text;
+  for I := 1 to Length(Part) do
+    case Part[I] of
+      '-': Part[I] := '+';
+      '_': Part[I] := '/';
       'a'..'z', 'A'..'Z', '0'..'9': ;
     else
       Exit;
     end;
-  while Length(T) mod 4 <> 0 do T := T + '=';
+  while Length(Part) mod 4 <> 0 do Part := Part + '=';
   try
-    Result.Values := ParseJson(DecodeStringBase64(T));
+    Result.Values := ParseJson(DecodeStringBase64(Part));
   except
     Exit;
   end;
-  J := Result.Values.Find('_pointsToNextItems');
-  if J = nil then Result.Values := nil
-  else Result.PointsToNext := J.AsBool;
+  Json := Result.Values.Find('_pointsToNextItems');
+  if Json = nil then Result.Values := nil
+  else Result.PointsToNext := Json.AsBool;
 end;
 
-function TextOrNull(const S: string): TJsonValue;
+function TextOrNull(const Text: string): TJsonValue;
 begin
-  if S = '' then Result := JsonNull else Result := S;
+  if Text = '' then Result := JsonNull else Result := Text;
 end;
 
-function IntOrNull(V: Int64): TJsonValue;
+function IntOrNull(Value: Int64): TJsonValue;
 begin
-  if V = 0 then Result := JsonNull else Result := V;
+  if Value = 0 then Result := JsonNull else Result := Value;
 end;
 
 { TAbstractPaginator }
@@ -252,9 +252,9 @@ begin
   else Result := (FItems as TManagedList).Count;
 end;
 
-function TAbstractPaginator.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TAbstractPaginator.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 begin
-  W.Obj(ToArray, Depth);
+  Writer.Obj(ToArray, Depth);
   Result := True;
 end;
 
@@ -294,7 +294,7 @@ function TAbstractPaginator.WithQueryString: TAbstractPaginator;
 var
   Part, Name: string;
   Parts: TStringArray;
-  C: Char;
+  Character: Char;
   Ok: Boolean;
 begin
   Result := Self;
@@ -307,8 +307,8 @@ begin
     if (Part = '') or (Name = FPageName) then Continue;
     { already encoded; anything that is not valid in a URL is not repeated }
     Ok := True;
-    for C in Part do
-      if C in [#0..#32, '"', '<', '>', '#', '\', #127..#255] then Ok := False;
+    for Character in Part do
+      if Character in [#0..#32, '"', '<', '>', '#', '\', #127..#255] then Ok := False;
     if not Ok then Continue;
     if FQuery <> '' then FQuery := FQuery + '&';
     FQuery := FQuery + Part;
@@ -440,10 +440,10 @@ begin
   inherited Create(AItems, APerPage, APage, APage < FLastPage, APageName);
 end;
 
-function TLengthAwarePaginator.OnEachSide(N: Integer): TLengthAwarePaginator;
+function TLengthAwarePaginator.OnEachSide(Number: Integer): TLengthAwarePaginator;
 begin
-  if N < 0 then N := 0;
-  FOnEachSide := N;
+  if Number < 0 then Number := 0;
+  FOnEachSide := Number;
   Result := Self;
 end;
 
@@ -455,12 +455,12 @@ function TLengthAwarePaginator.LinkCollection: TJson;
     Result.Add('', Obj(['url', TextOrNull(Link), 'label', Label_, 'page', IntOrNull(Page), 'active', False]));
   end;
 
-  procedure Range(A, B: Int64);
+  procedure Range(Left, Right: Int64);
   begin
-    while A <= B do
+    while Left <= Right do
     begin
-      Result.Add('', Obj(['url', Url(A), 'label', IntToStr(A), 'page', A, 'active', A = FPage]));
-      Inc(A);
+      Result.Add('', Obj(['url', Url(Left), 'label', IntToStr(Left), 'page', Left, 'active', Left = FPage]));
+      Inc(Left);
     end;
   end;
 

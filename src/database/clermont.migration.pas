@@ -65,7 +65,7 @@ type
     FDb: TDatabase;
     FPin: TTransaction;
     FTable: string;
-    procedure Apply(const Name: string; C: TMigrationClass; const Method: string; Batch: Integer; Pretend: Boolean);
+    procedure Apply(const Name: string; Migration: TMigrationClass; const Method: string; Batch: Integer; Pretend: Boolean);
     function RollbackList(const Names: TStringArray; Pretend: Boolean): Integer;
     function Names(const Sql: string; const Params: array of TDbValue): TStringArray;
     function MaxBatch: Integer;
@@ -94,13 +94,13 @@ type
 
 var
   { HOOK (Clermont.Events) }
-  OnMigrationEvent: procedure(const E: TMigrationEvent) = nil;
+  OnMigrationEvent: procedure(const Event: TMigrationEvent) = nil;
   MigrationTable: string = 'migrations';
   { maximum wait for a migration command, instead of the TimeoutMs used for requests }
   MigrationTimeoutMs: Integer = 24 * 60 * 60 * 1000;
 
 { Name sets the execution order }
-procedure RegisterMigration(const Name: string; C: TMigrationClass);
+procedure RegisterMigration(const Name: string; Migration: TMigrationClass);
 function RegisteredMigrations: TStringArray;
 procedure FireMigrationEvent(Kind: TMigrationEventKind; const Method: string = ''; const Path: string = '');
 function Raw(const Sql: string): TRawSql;
@@ -124,7 +124,7 @@ begin
   Result.Sql := Sql;
 end;
 
-procedure RegisterMigration(const Name: string; C: TMigrationClass);
+procedure RegisterMigration(const Name: string; Migration: TMigrationClass);
 var
   I: Integer;
 begin
@@ -139,7 +139,7 @@ begin
     Dec(I);
   end;
   List[I].Name := Name;
-  List[I].Cls := C;
+  List[I].Cls := Migration;
 end;
 
 function RegisteredMigrations: TStringArray;
@@ -160,25 +160,25 @@ begin
   Result := nil;
 end;
 
-function Contains(const A: TStringArray; const S: string): Boolean;
+function Contains(const Items: TStringArray; const Text: string): Boolean;
 var
   I: Integer;
 begin
-  for I := 0 to High(A) do
-    if A[I] = S then Exit(True);
+  for I := 0 to High(Items) do
+    if Items[I] = Text then Exit(True);
   Result := False;
 end;
 
 procedure FireMigrationEvent(Kind: TMigrationEventKind; const Method: string; const Path: string);
 var
-  E: TMigrationEvent;
+  Event: TMigrationEvent;
 begin
   if OnMigrationEvent = nil then Exit;
-  E := Default(TMigrationEvent);
-  E.Kind := Kind;
-  E.Method := Method;
-  E.Path := Path;
-  OnMigrationEvent(E);
+  Event := Default(TMigrationEvent);
+  Event.Kind := Kind;
+  Event.Method := Method;
+  Event.Path := Path;
+  OnMigrationEvent(Event);
 end;
 
 { ---------- TMigration ---------- }
@@ -234,7 +234,7 @@ end;
 function TMigrator.Lock(WaitSeconds: Integer): Boolean;
 var
   Sql: string;
-  R: TDbRows;
+  Rows: TDbRows;
 begin
   BeginScope;
   try
@@ -245,8 +245,8 @@ begin
     Result := True;
     if Sql <> '' then
     begin
-      R := FSchema.Rows(Sql, []);
-      Result := (Length(R) = 1) and (R[0][0] = '1');
+      Rows := FSchema.Rows(Sql, []);
+      Result := (Length(Rows) = 1) and (Rows[0][0] = '1');
     end;
   except
     FPin := nil;
@@ -282,13 +282,13 @@ end;
 
 function TMigrator.Names(const Sql: string; const Params: array of TDbValue): TStringArray;
 var
-  R: TDbRows;
+  Rows: TDbRows;
   I: Integer;
 begin
-  R := FSchema.Rows(Sql, Params);
+  Rows := FSchema.Rows(Sql, Params);
   Result := nil;
-  SetLength(Result, Length(R));
-  for I := 0 to High(R) do Result[I] := R[I][0];
+  SetLength(Result, Length(Rows));
+  for I := 0 to High(Rows) do Result[I] := Rows[I][0];
 end;
 
 function TMigrator.RepositoryExists: Boolean;
@@ -341,21 +341,21 @@ end;
 
 function TMigrator.MaxBatch: Integer;
 var
-  R: TDbRows;
+  Rows: TDbRows;
 begin
   if not RepositoryExists then Exit(0);
-  R := FSchema.Rows('SELECT COALESCE(MAX(batch), 0) FROM ' + FTable, []);
-  Result := StrToInt(R[0][0]);
+  Rows := FSchema.Rows('SELECT COALESCE(MAX(batch), 0) FROM ' + FTable, []);
+  Result := StrToInt(Rows[0][0]);
 end;
 
 { Runs Up or Down with the schema queue of this migration, on its own database }
-procedure TMigrator.Apply(const Name: string; C: TMigrationClass; const Method: string; Batch: Integer; Pretend: Boolean);
+procedure TMigrator.Apply(const Name: string; Migration: TMigrationClass; const Method: string; Batch: Integer; Pretend: Boolean);
 var
-  M: TMigration;
-  S, Was: TSchema;
+  NewMigration: TMigration;
+  Connection, Was: TSchema;
   Tx: TTransaction;
   Task: TCliTask;
-  E: TMigrationEvent;
+  Event: TMigrationEvent;
   Began: Int64;
   Sql: TStringArray;
   Done, I: Integer;
@@ -363,23 +363,23 @@ var
   procedure Fire(Kind: TMigrationEventKind);
   begin
     if OnMigrationEvent = nil then Exit;
-    E.Kind := Kind;
-    OnMigrationEvent(E);
+    Event.Kind := Kind;
+    OnMigrationEvent(Event);
   end;
 
 begin
-  E := Default(TMigrationEvent);
-  E.Name := Name;
-  E.Method := Method;
-  M := C.Create;
+  Event := Default(TMigrationEvent);
+  Event.Name := Name;
+  Event.Method := Method;
+  NewMigration := Migration.Create;
   Was := UseSchema(FSchema);
   try
-    E.Migration := M;
-    S := FSchema;
-    if M.Connection <> '' then S := FSchema.Connection(M.Connection);
-    UseSchema(S);
+    Event.Migration := NewMigration;
+    Connection := FSchema;
+    if NewMigration.Connection <> '' then Connection := FSchema.Connection(NewMigration.Connection);
+    UseSchema(Connection);
     ResetSchemaQueue;
-    if (Method = 'up') and not M.ShouldRun then
+    if (Method = 'up') and not NewMigration.ShouldRun then
     begin
       if not Pretend then Fire(meMigrationSkipped);
       Task.Start(Name);
@@ -394,9 +394,9 @@ begin
         Began := MicrosecondsNow;
         if Pretend then BeginPretend;
         Tx := nil;
-        if not Pretend and S.Db.Dialect.SchemaTransactions and M.WithinTransaction then Tx := S.Db.BeginTransaction;
-        if Method = 'up' then M.Up else M.Down;
-        S.Flush;
+        if not Pretend and Connection.Db.Dialect.SchemaTransactions and NewMigration.WithinTransaction then Tx := Connection.Db.BeginTransaction;
+        if Method = 'up' then NewMigration.Up else NewMigration.Down;
+        Connection.Flush;
         if Pretend then
         begin
           Sql := EndPretend;
@@ -404,7 +404,7 @@ begin
           Exit;
         end;
         { otherwise the migration record would be rolled back too, after the DONE }
-        if (Tx = nil) and S.Db.InTransaction then
+        if (Tx = nil) and Connection.Db.InTransaction then
           raise EMigration.Create('The migration ended with an open transaction: Commit is missing');
         if Method = 'up' then
           FDb.Execute('INSERT INTO ' + FTable + ' (migration, batch) VALUES (?, ?)', [Name, Batch])
@@ -412,10 +412,10 @@ begin
           FDb.Execute('DELETE FROM ' + FTable + ' WHERE migration = ?', [Name]);
         if Tx <> nil then Tx.Commit;
         Task.Finish('DONE');
-        E.Milliseconds := (MicrosecondsNow - Began) / 1000;
+        Event.Milliseconds := (MicrosecondsNow - Began) / 1000;
         Fire(meMigrationEnded);
       except
-        on X: Exception do
+        on Failure: Exception do
         begin
           EndPretend;
           Done := ExecutedStatements;
@@ -424,10 +424,10 @@ begin
           if not Pretend then
           begin
             Task.Finish('FAIL');
-            if (Done > 0) and not S.Db.Dialect.SchemaTransactions then
+            if (Done > 0) and not Connection.Db.Dialect.SchemaTransactions then
               CliWarn(IntToStr(Done) + ' schema command(s) of this migration already ran and the database does not roll them back');
           end;
-          E.Error := X;
+          Event.Error := Failure;
           Fire(meMigrationFailed);
           raise;
         end;
@@ -440,13 +440,13 @@ begin
       try
         FDb.Execute(FDb.Dialect.EnableForeignSql);
       except
-        on X: EDb do ; { connection lost: the original error is the one that matters }
+        on Failure: EDb do ; { connection lost: the original error is the one that matters }
       end;
     end;
   finally
     ResetSchemaQueue;
     UseSchema(Was);
-    M.Free;
+    NewMigration.Free;
   end;
 end;
 
@@ -479,7 +479,7 @@ end;
 function TMigrator.RollbackList(const Names: TStringArray; Pretend: Boolean): Integer;
 var
   I: Integer;
-  C: TMigrationClass;
+  Migration: TMigrationClass;
 begin
   Result := 0;
   if Names = nil then
@@ -492,13 +492,13 @@ begin
   CliInfo('Rolling back migrations');
   for I := 0 to High(Names) do
   begin
-    C := FindClass_(Names[I]);
-    if C = nil then
+    Migration := FindClass_(Names[I]);
+    if Migration = nil then
     begin
       CliTwoColumns(Names[I], Paint('Migration not found', pcYellow, True));
       Continue;
     end;
-    Apply(Names[I], C, 'down', 0, Pretend);
+    Apply(Names[I], Migration, 'down', 0, Pretend);
     Inc(Result);
   end;
   FireMigrationEvent(meMigrationsEnded, 'down');
@@ -507,38 +507,38 @@ end;
 
 function TMigrator.Rollback(Steps: Integer; Batch: Integer; Pretend: Boolean): Integer;
 var
-  L: TStringArray;
+  Items: TStringArray;
 begin
-  L := nil;
+  Items := nil;
   if RepositoryExists then
     if Steps > 0 then
-      L := Names('SELECT migration FROM ' + FTable + ' ORDER BY batch DESC, migration DESC LIMIT ' + IntToStr(Steps), [])
+      Items := Names('SELECT migration FROM ' + FTable + ' ORDER BY batch DESC, migration DESC LIMIT ' + IntToStr(Steps), [])
     else
     begin
       if Batch = 0 then Batch := MaxBatch;
-      L := Names('SELECT migration FROM ' + FTable + ' WHERE batch = ? ORDER BY migration DESC', [Batch]);
+      Items := Names('SELECT migration FROM ' + FTable + ' WHERE batch = ? ORDER BY migration DESC', [Batch]);
     end;
-  Result := RollbackList(L, Pretend);
+  Result := RollbackList(Items, Pretend);
 end;
 
 function TMigrator.Reset(Pretend: Boolean): Integer;
 var
-  L: TStringArray;
+  Items: TStringArray;
 begin
-  L := nil;
-  if RepositoryExists then L := Names('SELECT migration FROM ' + FTable + ' ORDER BY batch DESC, migration DESC', []);
-  Result := RollbackList(L, Pretend);
+  Items := nil;
+  if RepositoryExists then Items := Names('SELECT migration FROM ' + FTable + ' ORDER BY batch DESC, migration DESC', []);
+  Result := RollbackList(Items, Pretend);
 end;
 
 function TMigrator.Status: TMigrationStatuses;
 var
-  R: TDbRows;
+  Rows: TDbRows;
   I, K: Integer;
-  M: TMigration;
+  Migration: TMigration;
   Was: TSchema;
 begin
-  R := nil;
-  if RepositoryExists then R := FSchema.Rows('SELECT migration, batch FROM ' + FTable, []);
+  Rows := nil;
+  if RepositoryExists then Rows := FSchema.Rows('SELECT migration, batch FROM ' + FTable, []);
   Result := nil;
   SetLength(Result, Length(List));
   for I := 0 to High(List) do
@@ -546,20 +546,20 @@ begin
     Result[I].Name := List[I].Name;
     Result[I].Batch := 0;
     Result[I].State := msPending;
-    for K := 0 to High(R) do
-      if R[K][0] = List[I].Name then
+    for K := 0 to High(Rows) do
+      if Rows[K][0] = List[I].Name then
       begin
         Result[I].State := msRan;
-        Result[I].Batch := StrToInt(R[K][1]);
+        Result[I].Batch := StrToInt(Rows[K][1]);
       end;
     if Result[I].State = msRan then Continue;
-    M := List[I].Cls.Create;
+    Migration := List[I].Cls.Create;
     Was := UseSchema(FSchema);
     try
-      if not M.ShouldRun then Result[I].State := msSkipped;
+      if not Migration.ShouldRun then Result[I].State := msSkipped;
     finally
       UseSchema(Was);
-      M.Free;
+      Migration.Free;
     end;
   end;
 end;

@@ -39,27 +39,27 @@ procedure Each(const Rules, Good, Wrong: string);
 
   procedure Run(const List: string; Want: Boolean);
   var
-    V, O: TJson;
-    L: string;
+    Value, Json: TJson;
+    Line: string;
   begin
     if List = '' then Exit;
     BeginScope;
-    V := ParseJson('[' + List + ']').First;
-    while V <> nil do
+    Value := ParseJson('[' + List + ']').First;
+    while Value <> nil do
     begin
       BeginScope;
       try
-        L := ObjectToJson(V);
-        O := Data('{"f":' + L + ',"other":"abc","n":5,"list":["a","b"],"d":"2026-06-15"}');
+        Line := ObjectToJson(Value);
+        Json := Data('{"f":' + Line + ',"other":"abc","n":5,"list":["a","b"],"d":"2026-06-15"}');
         try
-          Check(TValidator.Make(O, ['f', Rules]).Passes = Want, Rules + ' com ' + L + ' should ' + BoolToStr(Want, 'pass', 'fail'));
+          Check(TValidator.Make(Json, ['f', Rules]).Passes = Want, Rules + ' com ' + Line + ' should ' + BoolToStr(Want, 'pass', 'fail'));
         except
-          on E: Exception do Check(False, Rules + ' com ' + L + ': ' + E.ClassName + ' ' + E.Message);
+          on E: Exception do Check(False, Rules + ' com ' + Line + ': ' + E.ClassName + ' ' + E.Message);
         end;
       finally
         EndScope;
       end;
-      V := V.Next;
+      Value := Value.Next;
     end;
     EndScope;
   end;
@@ -284,22 +284,22 @@ end;
 
 procedure Wildcards;
 var
-  V: TValidator;
-  D: TJson;
+  Validation: TValidator;
+  Json: TJson;
 begin
   BeginScope;
-  D := Data('{"items":[{"qty":1,"sub":[{"x":1},{"x":"b"}]},{"qty":0},"loose",{"name":"d"}],"tags":["a","b","a"],"m":{"p.q":{"v":1},"r":{}}}');
-  V := TValidator.Make(D, ['items', 'required|array', 'items.*.qty', 'required|integer|min:1', 'items.*.sub.*.x', 'integer',
+  Json := Data('{"items":[{"qty":1,"sub":[{"x":1},{"x":"b"}]},{"qty":0},"loose",{"name":"d"}],"tags":["a","b","a"],"m":{"p.q":{"v":1},"r":{}}}');
+  Validation := TValidator.Make(Json, ['items', 'required|array', 'items.*.qty', 'required|integer|min:1', 'items.*.sub.*.x', 'integer',
     'tags.*', 'distinct', 'm.*.v', 'required']);
-  Check(V.Fails, 'wildcards');
-  Same(V.Errors.ToJson, '{"items.1.qty":["items.1.qty has to be 1 or more."],"items.2.qty":["items.2.qty is required."],' +
+  Check(Validation.Fails, 'wildcards');
+  Same(Validation.Errors.ToJson, '{"items.1.qty":["items.1.qty has to be 1 or more."],"items.2.qty":["items.2.qty is required."],' +
     '"items.3.qty":["items.3.qty is required."],"items.0.sub.1.x":["items.0.sub.1.x accepts whole numbers only."],' +
     '"tags.0":["tags.0 is repeated."],"tags.2":["tags.2 is repeated."],"m.r.v":["m.r.v is required."]}',
     'errors with a wildcard');
-  Check(V.Errors.Has('items.*.qty'), 'Has with a wildcard');
-  Check(Length(V.Errors.Get('items.*.qty')) = 3, 'Get with a wildcard');
-  Same(V.Errors.First('tags.*'), 'tags.0 is repeated.', 'First with a wildcard');
-  Check(V.Errors.Count = 7, 'Count');
+  Check(Validation.Errors.Has('items.*.qty'), 'Has with a wildcard');
+  Check(Length(Validation.Errors.Get('items.*.qty')) = 3, 'Get with a wildcard');
+  Same(Validation.Errors.First('tags.*'), 'tags.0 is repeated.', 'First with a wildcard');
+  Check(Validation.Errors.Count = 7, 'Count');
   EndScope;
 
   OneRule('{"items":[{"a":1,"b":1},{"a":1,"b":2}]}', ['items.*.b', 'same:items.*.a'], False, 'same with a wildcard');
@@ -328,65 +328,65 @@ end;
 
 procedure Messages;
 var
-  V: TValidator;
+  Validation: TValidator;
   Pairs: TStringArray;
   E: EValidation;
   Id: TRuleId;
-  L, S: string;
+  Item, Text: string;
 begin
   { every rule has a message in both languages }
-  for L in TStringArray(Lang.Available) do
+  for Item in TStringArray(Lang.Available) do
   begin
     BeginScope;
-    Lang.SetLocale(L);
+    Lang.SetLocale(Item);
     for Id := rkAccepted to rkUuid do
       if not (Id in [rkExclude..rkExcludeWithout, rkPassword]) then
       begin
-        S := 'validation.' + RuleName(Id);
-        if Id in SizeRules then S := S + '.string';
-        Check(Trans(S) <> S, L + ' without ' + S);
+        Text := 'validation.' + RuleName(Id);
+        if Id in SizeRules then Text := Text + '.string';
+        Check(Trans(Text) <> Text, Item + ' without ' + Text);
       end;
     EndScope;
   end;
 
   BeginScope;
-  V := Validator.Make(Data('{"name":"","age":3,"email":"x","kind":"cc","photos":[{"d":"x"},{"d":""}],"credit_card":""}'),
+  Validation := Validator.Make(Data('{"name":"","age":3,"email":"x","kind":"cc","photos":[{"d":"x"},{"d":""}],"credit_card":""}'),
     ['name', 'required', 'age', 'integer|min:18', 'email', 'email', 'credit_card', 'required_if:kind,cc',
      'photos.*.d', 'required'],
     ['name.required', 'Tell us your name.', 'photos.*.d.required', 'Describe photo :position (index :index, :ordinal-position).'],
     ['age', 'age of the holder', 'kind', 'payment method']);
-  Same(V.Errors.ToJson, '{"name":["Tell us your name."],"age":["age of the holder has to be 18 or more."],' +
+  Same(Validation.Errors.ToJson, '{"name":["Tell us your name."],"age":["age of the holder has to be 18 or more."],' +
     '"email":["email is not a valid e-mail."],"credit_card":["credit card is required because payment method is cc."],' +
     '"photos.1.d":["Describe photo 2 (index 1, 2nd)."]}', 'custom messages');
   try
-    V.Validate;
+    Validation.Validate;
     Check(False, 'Validate should raise EValidation');
   except
-    on X: EValidation do
+    on Failure: EValidation do
     begin
-      Check(X.Status = 422, 'status 422');
-      Same(X.Message, 'Tell us your name. (and 4 more errors)', 'summary');
-      Check(X.ErrorsJson = V.Errors.ToJson, 'ErrorsJson');
-      Check(X is EHttp, 'EValidation is an EHttp');
+      Check(Failure.Status = 422, 'status 422');
+      Same(Failure.Message, 'Tell us your name. (and 4 more errors)', 'summary');
+      Check(Failure.ErrorsJson = Validation.Errors.ToJson, 'ErrorsJson');
+      Check(Failure is EHttp, 'EValidation is an EHttp');
     end;
   end;
   EndScope;
 
   BeginScope;
   Lang.SetLocale('en');
-  V := Validator.Make(Data('{"a":"","b":""}'), ['a', 'required', 'b', 'required']);
-  Same(V.Errors.Summary, 'a is required. (and 1 more error)', 'English summary, 2 errors');
-  V := Validator.Make(Data('{"a":"","b":"","c":""}'), ['a', 'required', 'b', 'required', 'c', 'required']);
-  Same(V.Errors.Summary, 'a is required. (and 2 more errors)', 'English summary, 3 errors');
-  V := Validator.Make(Data('{"firstName":""}'), ['firstName', 'required']);
-  Same(V.Errors.First, 'first name is required.', 'camelCase becomes words');
+  Validation := Validator.Make(Data('{"a":"","b":""}'), ['a', 'required', 'b', 'required']);
+  Same(Validation.Errors.Summary, 'a is required. (and 1 more error)', 'English summary, 2 errors');
+  Validation := Validator.Make(Data('{"a":"","b":"","c":""}'), ['a', 'required', 'b', 'required', 'c', 'required']);
+  Same(Validation.Errors.Summary, 'a is required. (and 2 more errors)', 'English summary, 3 errors');
+  Validation := Validator.Make(Data('{"firstName":""}'), ['firstName', 'required']);
+  Same(Validation.Errors.First, 'first name is required.', 'camelCase becomes words');
   EndScope;
 
   { rule only, field only, :input, wildcard in the names and hostile text in the value }
   BeginScope;
-  V := Validator.Make(Data('{"a":":attribute \"<b>\"","l":[{"q":0}]}'), ['a', 'integer|email', 'l.*.q', 'integer|min:1'],
+  Validation := Validator.Make(Data('{"a":":attribute \"<b>\"","l":[{"q":0}]}'), ['a', 'integer|email', 'l.*.q', 'integer|min:1'],
     ['integer', 'Got :input.', 'a', 'Field a bad'], ['l.*.q', 'quantity of item :position']);
-  Same(V.Errors.ToJson, '{"a":["Got :attribute \"<b>\".","Field a bad"],"l.0.q":["quantity of item 1 has to be 1 or more."]}',
+  Same(Validation.Errors.ToJson, '{"a":["Got :attribute \"<b>\".","Field a bad"],"l.0.q":["quantity of item 1 has to be 1 or more."]}',
     'message order and :input without a second replacement');
   EndScope;
 
@@ -394,18 +394,18 @@ begin
   Lang.AddLines('en', ['validation.custom.password.required', 'Provide a password!', 'validation.custom.items.*.sku.required', 'The SKU is missing',
     'validation.attributes.zip', 'ZIP code', 'validation.values.payment.cc', 'credit card']);
   BeginScope;
-  V := Validator.Make(Data('{"payment":"cc","items":[{}]}'), ['password', 'required', 'zip', 'required', 'card', 'required_if:payment,cc',
+  Validation := Validator.Make(Data('{"payment":"cc","items":[{}]}'), ['password', 'required', 'zip', 'required', 'card', 'required_if:payment,cc',
     'items.*.sku', 'required', 'active', 'accepted_if:payment,cc,dd']);
-  Same(V.Errors.ToJson, '{"password":["Provide a password!"],"zip":["ZIP code is required."],' +
+  Same(Validation.Errors.ToJson, '{"password":["Provide a password!"],"zip":["ZIP code is required."],' +
     '"card":["card is required because payment is credit card."],"active":["active has to be accepted because payment is credit card."],' +
     '"items.0.sku":["The SKU is missing"]}', 'texts from the language file');
   EndScope;
 
   BeginScope;
-  V := Validator.Make(Data('{"a":"x","b":true,"i":"2020-01-01","s":"abcdef","l":[1],"o":{"z":1}}'),
+  Validation := Validator.Make(Data('{"a":"x","b":true,"i":"2020-01-01","s":"abcdef","l":[1],"o":{"z":1}}'),
     ['a', 'same:b|in:m,n|starts_with:q,w', 'c', 'required_with:a,b|bail', 'd', 'required_if:b,true', 'i', 'after:2026-01-01',
      's', 'max:3|between:1,2', 'l', 'array|min:2', 'o', 'array_keys:a,b', 'e', 'required_unless:a,1,2']);
-  Same(V.Errors.ToJson, '{"a":["a and b have to be the same.","a is not one of the accepted values.",' +
+  Same(Validation.Errors.ToJson, '{"a":["a and b have to be the same.","a is not one of the accepted values.",' +
     '"a has to start with: q, w."],"c":["c is required together with a / b."],' +
     '"d":["d is required because b is true."],"i":["i has to be later than 2026-01-01."],' +
     '"s":["s takes 3 characters at most.","s takes from 1 to 2 characters."],"l":["l needs 2 items or more."],' +
@@ -426,15 +426,15 @@ type
     function ManySets(Input, Item: TJson): Boolean;
     function IsEmail(Input, Item: TJson): Boolean;
     function Never(Input, Item: TJson): Boolean;
-    procedure After(V: TValidator);
+    procedure After(Validation: TValidator);
     function Texts: TStringArray;
   end;
 
 function THooks.ManySets(Input, Item: TJson): Boolean;
 var
-  N: Int64;
+  Count: Int64;
 begin
-  Result := (Input.Find('sets') <> nil) and Input.Find('sets').TryInt(N) and (N >= 100);
+  Result := (Input.Find('sets') <> nil) and Input.Find('sets').TryInt(Count) and (Count >= 100);
 end;
 
 function THooks.IsEmail(Input, Item: TJson): Boolean;
@@ -447,10 +447,10 @@ begin
   Result := False;
 end;
 
-procedure THooks.After(V: TValidator);
+procedure THooks.After(Validation: TValidator);
 begin
   Inc(Calls);
-  if V.GetValue('a.b') <> nil then V.Errors.Add('a', 'After');
+  if Validation.GetValue('a.b') <> nil then Validation.Errors.Add('a', 'After');
 end;
 
 function THooks.Texts: TStringArray;
@@ -461,8 +461,8 @@ end;
 
 procedure Flow;
 var
-  V: TValidator;
-  H: THooks;
+  Validation: TValidator;
+  Hooks: THooks;
 
   function Clean(const Json: string; const Rules: array of string): string;
   begin
@@ -502,64 +502,64 @@ begin
 
   { the filtered list keeps the original position in Key }
   BeginScope;
-  V := TValidator.Make(Data('{"i":[{"x":1},{"q":5}]}'), ['i.*.q', 'integer']);
-  Same(ObjectToJson(V.Validated), '{"i":[{"q":5}]}', 'an item with nothing validated is dropped');
-  Same(V.Validated.Find('i').First.Key, '1', 'original position');
+  Validation := TValidator.Make(Data('{"i":[{"x":1},{"q":5}]}'), ['i.*.q', 'integer']);
+  Same(ObjectToJson(Validation.Validated), '{"i":[{"q":5}]}', 'an item with nothing validated is dropped');
+  Same(Validation.Validated.Find('i').First.Key, '1', 'original position');
   EndScope;
 
   BeginScope;
-  V := TValidator.Make(Data('{"name":"Anna","email":"a@b.com","end":{"street":"R","num":5}}'),
+  Validation := TValidator.Make(Data('{"name":"Anna","email":"a@b.com","end":{"street":"R","num":5}}'),
     ['name', 'string', 'email', 'email', 'end.street', 'string', 'end.num', 'integer']);
-  Same(ObjectToJson(V.Safe.Only(['name', 'end.num'])), '{"name":"Anna","end":{"num":5}}', 'Safe.Only');
-  Same(ObjectToJson(V.Safe.AllExcept(['email', 'end.num'])), '{"name":"Anna","end":{"street":"R"}}', 'Safe.AllExcept');
-  Same(ObjectToJson(V.Safe.Merge(['name', 'Beth', 'owner_id', 7, 'active', True, 'obs', nil]).All),
+  Same(ObjectToJson(Validation.Safe.Only(['name', 'end.num'])), '{"name":"Anna","end":{"num":5}}', 'Safe.Only');
+  Same(ObjectToJson(Validation.Safe.AllExcept(['email', 'end.num'])), '{"name":"Anna","end":{"street":"R"}}', 'Safe.AllExcept');
+  Same(ObjectToJson(Validation.Safe.Merge(['name', 'Beth', 'owner_id', 7, 'active', True, 'obs', nil]).All),
     '{"email":"a@b.com","end":{"street":"R","num":5},"name":"Beth","owner_id":7,"active":true,"obs":null}', 'Safe.Merge');
-  Check(V.Safe.Has('end.street') and not V.Safe.Has('end.cep'), 'Safe.Has');
+  Check(Validation.Safe.Has('end.street') and not Validation.Safe.Has('end.cep'), 'Safe.Has');
   EndScope;
 
   { bail, StopOnFirstFailure }
   BeginScope;
-  V := TValidator.Make(Data('{"a":"x","b":"y"}'), ['a', 'bail|integer|min:5|email', 'b', 'integer|min:5']);
-  Check((Length(V.Errors.Get('a')) = 1) and (Length(V.Errors.Get('b')) = 2), 'bail');
-  V := TValidator.Make(Data('{"a":"x","b":"y"}'), ['a', 'integer|min:5', 'b', 'integer']).StopOnFirstFailure;
-  Check(V.Errors.Has('a') and not V.Errors.Has('b'), 'StopOnFirstFailure');
-  V := TValidator.Make(Data('{"a":""}'), ['a', 'required|filled|min:3']);
-  Check(V.Errors.Count = 1, 'a failing implicit rule ends the field');
+  Validation := TValidator.Make(Data('{"a":"x","b":"y"}'), ['a', 'bail|integer|min:5|email', 'b', 'integer|min:5']);
+  Check((Length(Validation.Errors.Get('a')) = 1) and (Length(Validation.Errors.Get('b')) = 2), 'bail');
+  Validation := TValidator.Make(Data('{"a":"x","b":"y"}'), ['a', 'integer|min:5', 'b', 'integer']).StopOnFirstFailure;
+  Check(Validation.Errors.Has('a') and not Validation.Errors.Has('b'), 'StopOnFirstFailure');
+  Validation := TValidator.Make(Data('{"a":""}'), ['a', 'required|filled|min:3']);
+  Check(Validation.Errors.Count = 1, 'a failing implicit rule ends the field');
   EndScope;
 
-  H := THooks.Create;
+  Hooks := THooks.Create;
   BeginScope;
-  V := TValidator.Make(Data('{"sets":150}'), ['sets', 'required|integer']).Sometimes('reason', 'required|max:500', H.ManySets);
-  Check(V.Errors.Has('reason'), 'Sometimes');
-  V := TValidator.Make(Data('{"sets":5}'), ['sets', 'required|integer']).Sometimes(['reason', 'cost'], 'required', H.ManySets);
-  Check(V.Passes, 'Sometimes false');
-  V := TValidator.Make(Data('{"sets":5}'), ['sets', 'integer']).Sometimes('sets', 'min:10', True);
-  Same(V.Errors.First, 'sets has to be 10 or more.', 'Sometimes adds to the field rules');
-  V := TValidator.Make(Data('{"c":[{"kind":"email","v":"x"},{"kind":"tel","v":"x"}]}'), []).Sometimes('c.*.v', 'email', H.IsEmail);
-  Check(V.Errors.Has('c.0.v') and not V.Errors.Has('c.1.v'), 'Sometimes per item');
-  V := TValidator.Make(Data('{"c":[{"kind":"tel","v":"x"},{"kind":"email","v":"a@b.com"}]}'), []).Sometimes('c.*.v', 'email', H.IsEmail);
-  Same(ObjectToJson(V.Validated), '{"c":[{"v":"a@b.com"}]}', 'Sometimes in the result');
-  V := TValidator.Make(Data('{"c":[1,2]}'), ['c', 'array']).Sometimes('c.*', 'integer', H.Never);
-  Same(ObjectToJson(V.Validated), '{"c":[1,2]}', 'a false Sometimes does not empty the parent');
+  Validation := TValidator.Make(Data('{"sets":150}'), ['sets', 'required|integer']).Sometimes('reason', 'required|max:500', Hooks.ManySets);
+  Check(Validation.Errors.Has('reason'), 'Sometimes');
+  Validation := TValidator.Make(Data('{"sets":5}'), ['sets', 'required|integer']).Sometimes(['reason', 'cost'], 'required', Hooks.ManySets);
+  Check(Validation.Passes, 'Sometimes false');
+  Validation := TValidator.Make(Data('{"sets":5}'), ['sets', 'integer']).Sometimes('sets', 'min:10', True);
+  Same(Validation.Errors.First, 'sets has to be 10 or more.', 'Sometimes adds to the field rules');
+  Validation := TValidator.Make(Data('{"c":[{"kind":"email","v":"x"},{"kind":"tel","v":"x"}]}'), []).Sometimes('c.*.v', 'email', Hooks.IsEmail);
+  Check(Validation.Errors.Has('c.0.v') and not Validation.Errors.Has('c.1.v'), 'Sometimes per item');
+  Validation := TValidator.Make(Data('{"c":[{"kind":"tel","v":"x"},{"kind":"email","v":"a@b.com"}]}'), []).Sometimes('c.*.v', 'email', Hooks.IsEmail);
+  Same(ObjectToJson(Validation.Validated), '{"c":[{"v":"a@b.com"}]}', 'Sometimes in the result');
+  Validation := TValidator.Make(Data('{"c":[1,2]}'), ['c', 'array']).Sometimes('c.*', 'integer', Hooks.Never);
+  Same(ObjectToJson(Validation.Validated), '{"c":[1,2]}', 'a false Sometimes does not empty the parent');
 
-  H.Calls := 0;
-  V := TValidator.Make(Data('{"a":{"b":1}}'), ['a', 'array']).After(H.After);
-  Check(V.Fails and V.Fails and (H.Calls = 1), 'After runs once');
-  Same(V.Errors.First('a'), 'After', 'After adds an error');
+  Hooks.Calls := 0;
+  Validation := TValidator.Make(Data('{"a":{"b":1}}'), ['a', 'array']).After(Hooks.After);
+  Check(Validation.Fails and Validation.Fails and (Hooks.Calls = 1), 'After runs once');
+  Same(Validation.Errors.First('a'), 'After', 'After adds an error');
 
-  H.Calls := 0;
-  V := TValidator.Make(Data('{"name":"x"}'), ['name', 'required']);
-  V.MessagesFrom := H.Texts;
-  Check(V.Passes and (H.Calls = 0), 'MessagesFrom does not run without errors');
-  V := TValidator.Make(Data('{}'), ['name', 'required']);
-  V.MessagesFrom := H.Texts;
-  Same(V.Errors.First, 'Late', 'MessagesFrom');
+  Hooks.Calls := 0;
+  Validation := TValidator.Make(Data('{"name":"x"}'), ['name', 'required']);
+  Validation.MessagesFrom := Hooks.Texts;
+  Check(Validation.Passes and (Hooks.Calls = 0), 'MessagesFrom does not run without errors');
+  Validation := TValidator.Make(Data('{}'), ['name', 'required']);
+  Validation.MessagesFrom := Hooks.Texts;
+  Same(Validation.Errors.First, 'Late', 'MessagesFrom');
   EndScope;
-  H.Free;
+  Hooks.Free;
 
   BeginScope;
-  V := TValidator.Make(Data('{"a":1,"x":2,"u":{"n":1,"m":2},"l":[{"q":1,"w":1}]}'), ['a', 'integer', 'u.n', 'integer', 'l', 'array', 'l.*.q', 'integer']).FailOnUnknownFields;
-  Same(V.Errors.ToJson, '{"x":["x is not accepted here."],"u.m":["u.m is not accepted here."],"l.0.w":["l.0.w is not accepted here."]}',
+  Validation := TValidator.Make(Data('{"a":1,"x":2,"u":{"n":1,"m":2},"l":[{"q":1,"w":1}]}'), ['a', 'integer', 'u.n', 'integer', 'l', 'array', 'l.*.q', 'integer']).FailOnUnknownFields;
+  Same(Validation.Errors.ToJson, '{"x":["x is not accepted here."],"u.m":["u.m is not accepted here."],"l.0.w":["l.0.w is not accepted here."]}',
     'FailOnUnknownFields');
   EndScope;
   Section('flow');
@@ -598,10 +598,10 @@ end;
 
 procedure TGreaterThan.Validate(const Attribute: string; Value: TJson; Fail: TRuleFail);
 var
-  N: Int64;
+  Count: Int64;
 begin
   if Value = nil then Fail('validation.required')
-  else if not Value.TryInt(N) or (N <= FMin) then Fail('Too small in ' + Attribute);
+  else if not Value.TryInt(Count) or (Count <= FMin) then Fail('Too small in ' + Attribute);
 end;
 
 class function TGreaterThan.Implicit: Boolean;
@@ -621,27 +621,27 @@ end;
 
 function IsEven(const Attribute: string; Value: TJson; const Params: TStringArray): Boolean;
 var
-  N: Int64;
+  Count: Int64;
 begin
-  Result := Value.TryInt(N) and not Odd(N);
+  Result := Value.TryInt(Count) and not Odd(Count);
 end;
 
 procedure CustomRules;
 var
-  V: TValidator;
+  Validation: TValidator;
   Old: string;
 begin
   Validator.Extend('shouting', TUppercase);
   Validator.Extend('full', TFull);
   Validator.Extend('even', IsEven, 'The :attribute field must be even.');
   BeginScope;
-  V := Validator.Make(Data('{"a":"abc","l":["X","y"],"n":3}'), ['a', 'required|shouting:always', 'l.*', 'shouting', 'n', 'even', 'v', 'full']);
-  Same(V.Errors.ToJson, '{"a":["The a field must be uppercase (always)."],"n":["The n field must be even."],"v":["Something is missing"],' +
+  Validation := Validator.Make(Data('{"a":"abc","l":["X","y"],"n":3}'), ['a', 'required|shouting:always', 'l.*', 'shouting', 'n', 'even', 'v', 'full']);
+  Same(Validation.Errors.ToJson, '{"a":["The a field must be uppercase (always)."],"n":["The n field must be even."],"v":["Something is missing"],' +
     '"l.1":["The l.1 field must be uppercase (:param0)."]}', 'registered rules');
-  V := Validator.Make(Data('{"n":3}'), ['n', 'integer|' + Rule.Use(TGreaterThan.Create(5)), 'm', Rule.Use(TGreaterThan.Create(1))]);
-  Same(V.Errors.ToJson, '{"n":["Too small in n"],"m":["m is required."]}', 'rule objects');
-  V := Validator.Make(Data('{"n":3}'), ['n', 'even'], ['n.even', 'Odd!']);
-  Same(V.Errors.First, 'Odd!', 'custom message on an app rule');
+  Validation := Validator.Make(Data('{"n":3}'), ['n', 'integer|' + Rule.Use(TGreaterThan.Create(5)), 'm', Rule.Use(TGreaterThan.Create(1))]);
+  Same(Validation.Errors.ToJson, '{"n":["Too small in n"],"m":["m is required."]}', 'rule objects');
+  Validation := Validator.Make(Data('{"n":3}'), ['n', 'even'], ['n.even', 'Odd!']);
+  Same(Validation.Errors.First, 'Odd!', 'custom message on an app rule');
   EndScope;
   { the object died with its scope: using the text later is a clear error, not an access violation }
   BeginScope;
@@ -665,9 +665,9 @@ procedure FluentRules;
 var
   Id: Integer;
 
-  function Text(const S: string): string;
+  function Text(const Content: string): string;
   begin
-    Result := StringReplace(S, #1, '~', [rfReplaceAll]);
+    Result := StringReplace(Content, #1, '~', [rfReplaceAll]);
   end;
 
   procedure Pass(const Json: string; const Rules: array of string; Want: Boolean);
@@ -740,12 +740,12 @@ end;
 
 procedure Hooks;
 var
-  V: TValidator;
+  Validation: TValidator;
 begin
   Each(Password.Min(8).Letters.MixedCase.Numbers.Symbols, '"Password#123","Café ñ 1é"', '"password#123","Password1234","Sen#1","PASSWORD#123","Password####",12345678');
   BeginScope;
-  V := Validator.Make(Data('{"s":"abc"}'), ['s', Password.Min(4).MixedCase.Numbers.Symbols]);
-  Same(V.Errors.ToJson, '{"s":["s needs 4 characters or more.","s needs both uppercase and lowercase letters.",' +
+  Validation := Validator.Make(Data('{"s":"abc"}'), ['s', Password.Min(4).MixedCase.Numbers.Symbols]);
+  Same(Validation.Errors.ToJson, '{"s":["s needs 4 characters or more.","s needs both uppercase and lowercase letters.",' +
     '"s needs a number.","s needs a symbol."]}', 'password messages');
   EndScope;
   Raises(Password.Min(1).Uncompromised, 'missing leak hook');
@@ -784,30 +784,30 @@ begin
   Section('Brazilian rules');
 end;
 
-function Be32(V: Cardinal): string;
+function Be32(Value: Cardinal): string;
 begin
-  Result := Chr(V shr 24) + Chr((V shr 16) and 255) + Chr((V shr 8) and 255) + Chr(V and 255);
+  Result := Chr(Value shr 24) + Chr((Value shr 16) and 255) + Chr((Value shr 8) and 255) + Chr(Value and 255);
 end;
 
-function Le(V: Cardinal; N: Integer): string;
+function Le(Value: Cardinal; Count: Integer): string;
 begin
   Result := '';
-  while N > 0 do
+  while Count > 0 do
   begin
-    Result := Result + Chr(V and 255);
-    V := V shr 8;
-    Dec(N);
+    Result := Result + Chr(Value and 255);
+    Value := Value shr 8;
+    Dec(Count);
   end;
 end;
 
-function Png(W, H: Integer): string;
+function Png(Width, Hash: Integer): string;
 begin
-  Result := #$89'PNG'#13#10#26#10 + Be32(13) + 'IHDR' + Be32(W) + Be32(H) + #8#6#0#0#0;
+  Result := #$89'PNG'#13#10#26#10 + Be32(13) + 'IHDR' + Be32(Width) + Be32(Hash) + #8#6#0#0#0;
 end;
 
-function Jpeg(W, H: Integer): string;
+function Jpeg(Width, Hash: Integer): string;
 begin
-  Result := #$FF#$D8#$FF#$E0#0#16'JFIF'#0#1#1#0#0#1#0#1#0#0 + #$FF#$C0#0#17#8 + Chr(H shr 8) + Chr(H and 255) + Chr(W shr 8) + Chr(W and 255) +
+  Result := #$FF#$D8#$FF#$E0#0#16'JFIF'#0#1#1#0#0#1#0#1#0#0 + #$FF#$C0#0#17#8 + Chr(Hash shr 8) + Chr(Hash and 255) + Chr(Width shr 8) + Chr(Width and 255) +
     #3#1#1#0#2#1#1#3#1#1;
 end;
 
@@ -822,196 +822,196 @@ end;
 
 procedure FileRules;
 var
-  W, H: Int64;
-  V: TValidator;
+  Width, Hash: Int64;
+  Validation: TValidator;
 
-  procedure F(const Name, Content, Rules: string; Want: Boolean);
+  procedure Fails(const Name, Content, Rules: string; Want: Boolean);
   var
-    X: TValidator;
-    L: TUploadedFiles;
+    CurrentValidation: TValidator;
+    UploadedFiles: TUploadedFiles;
   begin
     BeginScope;
     try
-      X := TValidator.Make(Data('{}'), ['a', Rules]);
-      L := [Upload('a', Name, Content)];
-      X.Files := L;
-      Check(X.Passes = Want, 'file ' + Name + ' com ' + Rules);
+      CurrentValidation := TValidator.Make(Data('{}'), ['a', Rules]);
+      UploadedFiles := [Upload('a', Name, Content)];
+      CurrentValidation.Files := UploadedFiles;
+      Check(CurrentValidation.Passes = Want, 'file ' + Name + ' com ' + Rules);
     finally
       EndScope;
     end;
   end;
 
 begin
-  Check(ImageSize(Png(640, 480), W, H) and (W = 640) and (H = 480), 'PNG');
-  Check(ImageSize(Jpeg(300, 200), W, H) and (W = 300) and (H = 200), 'JPEG');
-  Check(ImageSize('GIF89a' + Le(320, 2) + Le(240, 2), W, H) and (W = 320) and (H = 240), 'GIF');
-  Check(ImageSize('BM' + Le(0, 12) + Le(40, 4) + Le(50, 4) + Le(Cardinal(-60), 4), W, H) and (W = 50) and (H = 60), 'BMP');
-  Check(ImageSize('RIFF' + Le(0, 4) + 'WEBPVP8X' + Le(10, 4) + Le(0, 4) + Le(799, 3) + Le(599, 3), W, H) and (W = 800) and (H = 600), 'WebP VP8X');
-  Check(ImageSize('RIFF' + Le(0, 4) + 'WEBPVP8L' + Le(10, 4) + #$2F + Le(99 or (49 shl 14), 4) + 'xxxxx', W, H) and (W = 100) and (H = 50), 'WebP VP8L');
-  Check(ImageSize('RIFF' + Le(0, 4) + 'WEBPVP8 ' + Le(10, 4) + 'xxx'#$9D#$01#$2A + Le(70, 2) + Le(30, 2), W, H) and (W = 70) and (H = 30), 'WebP VP8');
+  Check(ImageSize(Png(640, 480), Width, Hash) and (Width = 640) and (Hash = 480), 'PNG');
+  Check(ImageSize(Jpeg(300, 200), Width, Hash) and (Width = 300) and (Hash = 200), 'JPEG');
+  Check(ImageSize('GIF89a' + Le(320, 2) + Le(240, 2), Width, Hash) and (Width = 320) and (Hash = 240), 'GIF');
+  Check(ImageSize('BM' + Le(0, 12) + Le(40, 4) + Le(50, 4) + Le(Cardinal(-60), 4), Width, Hash) and (Width = 50) and (Hash = 60), 'BMP');
+  Check(ImageSize('RIFF' + Le(0, 4) + 'WEBPVP8X' + Le(10, 4) + Le(0, 4) + Le(799, 3) + Le(599, 3), Width, Hash) and (Width = 800) and (Hash = 600), 'WebP VP8X');
+  Check(ImageSize('RIFF' + Le(0, 4) + 'WEBPVP8L' + Le(10, 4) + #$2F + Le(99 or (49 shl 14), 4) + 'xxxxx', Width, Hash) and (Width = 100) and (Hash = 50), 'WebP VP8L');
+  Check(ImageSize('RIFF' + Le(0, 4) + 'WEBPVP8 ' + Le(10, 4) + 'xxx'#$9D#$01#$2A + Le(70, 2) + Le(30, 2), Width, Hash) and (Width = 70) and (Hash = 30), 'WebP VP8');
   { truncated and malformed }
-  Check(not ImageSize(Copy(Png(1, 1), 1, 20), W, H), 'truncated PNG');
-  Check(not ImageSize(#$FF#$D8#$FF, W, H), 'truncated JPEG');
-  Check(not ImageSize(#$FF#$D8#$FF#$E0#0#0#0#0#0#0#0#0#0#0#0#0, W, H), 'JPEG with a zero-size block');
-  Check(not ImageSize('', W, H), 'empty');
+  Check(not ImageSize(Copy(Png(1, 1), 1, 20), Width, Hash), 'truncated PNG');
+  Check(not ImageSize(#$FF#$D8#$FF, Width, Hash), 'truncated JPEG');
+  Check(not ImageSize(#$FF#$D8#$FF#$E0#0#0#0#0#0#0#0#0#0#0#0#0, Width, Hash), 'JPEG with a zero-size block');
+  Check(not ImageSize('', Width, Hash), 'empty');
 
-  F('a.png', Png(100, 100), 'required|file|image|mimes:png,jpg|mimetypes:image/png|extensions:png', True);
-  F('a.jpg', Jpeg(100, 100), 'mimes:jpeg', True);
-  F('photo.png', 'plain text', 'image', False);
-  F('photo.txt', Png(1, 1), 'mimes:png', True);
-  F('photo.txt', Png(1, 1), 'extensions:png', False);
-  F('photo.php', Png(1, 1), 'image', False);
-  F('a.png', Png(1, 1), 'mimetypes:image/*', True);
-  F('a.pdf', '%PDF-1.7', 'mimes:pdf', True);
-  F('a.svg', '<svg xmlns="x"/>', 'image', False);
-  F('a.svg', '<svg xmlns="x"/>', 'image:allow_svg|dimensions:min_width=5', True);
-  F('a.csv', 'a;b'#13#10'1;2', 'mimes:csv', True);
-  F('a.json', '{}', 'mimes:csv', False);
-  F('a.txt', '<?php system("x");', 'mimes:txt', False);
-  F('a.docx', 'PK'#3#4 + StringOfChar(#0, 26) + '[Content_Types].xml word/document.xml', 'mimes:docx', True);
-  F('a.xlsx', 'PK'#3#4 + StringOfChar(#0, 26) + '[Content_Types].xml xl/workbook.xml', 'mimes:docx', False);
-  F('a.bin', StringOfChar('x', 2048), 'max:2|min:2|size:2|between:1,2', True);
-  F('a.bin', StringOfChar('x', 2049), 'max:2', False);
-  F('a.bin', StringOfChar('x', 512), 'size:0.5', True);
-  F('a.png', Png(100, 200), 'dimensions:min_width=100,max_height=200,ratio=1/2', True);
-  F('a.png', Png(100, 200), 'dimensions:ratio=1', False);
-  F('a.png', Png(100, 200), 'dimensions:width=101', False);
-  F('a.png', Png(300, 200), 'dimensions:min_ratio=1/2,max_ratio=3/2', True);
-  F('a.png', Png(400, 200), 'dimensions:max_ratio=3/2', False);
-  F('a.png', Png(1, 1), 'string', False);
-  F('a.png', Png(1, 1), 'email', False);
+  Fails('a.png', Png(100, 100), 'required|file|image|mimes:png,jpg|mimetypes:image/png|extensions:png', True);
+  Fails('a.jpg', Jpeg(100, 100), 'mimes:jpeg', True);
+  Fails('photo.png', 'plain text', 'image', False);
+  Fails('photo.txt', Png(1, 1), 'mimes:png', True);
+  Fails('photo.txt', Png(1, 1), 'extensions:png', False);
+  Fails('photo.php', Png(1, 1), 'image', False);
+  Fails('a.png', Png(1, 1), 'mimetypes:image/*', True);
+  Fails('a.pdf', '%PDF-1.7', 'mimes:pdf', True);
+  Fails('a.svg', '<svg xmlns="x"/>', 'image', False);
+  Fails('a.svg', '<svg xmlns="x"/>', 'image:allow_svg|dimensions:min_width=5', True);
+  Fails('a.csv', 'a;b'#13#10'1;2', 'mimes:csv', True);
+  Fails('a.json', '{}', 'mimes:csv', False);
+  Fails('a.txt', '<?php system("x");', 'mimes:txt', False);
+  Fails('a.docx', 'PK'#3#4 + StringOfChar(#0, 26) + '[Content_Types].xml word/document.xml', 'mimes:docx', True);
+  Fails('a.xlsx', 'PK'#3#4 + StringOfChar(#0, 26) + '[Content_Types].xml xl/workbook.xml', 'mimes:docx', False);
+  Fails('a.bin', StringOfChar('x', 2048), 'max:2|min:2|size:2|between:1,2', True);
+  Fails('a.bin', StringOfChar('x', 2049), 'max:2', False);
+  Fails('a.bin', StringOfChar('x', 512), 'size:0.5', True);
+  Fails('a.png', Png(100, 200), 'dimensions:min_width=100,max_height=200,ratio=1/2', True);
+  Fails('a.png', Png(100, 200), 'dimensions:ratio=1', False);
+  Fails('a.png', Png(100, 200), 'dimensions:width=101', False);
+  Fails('a.png', Png(300, 200), 'dimensions:min_ratio=1/2,max_ratio=3/2', True);
+  Fails('a.png', Png(400, 200), 'dimensions:max_ratio=3/2', False);
+  Fails('a.png', Png(1, 1), 'string', False);
+  Fails('a.png', Png(1, 1), 'email', False);
   OneRule('{"a":"x"}', ['a', 'file'], False, 'text is not a file');
   OneRule('{"a":{"tmp_name":"/etc/passwd","size":1}}', ['a', 'image'], False, 'object is not a file');
 
   BeginScope;
-  V := TValidator.Make(Data('{"name":"x","doc":{"kind":"rg"}}'), ['name', 'required', 'photos', 'required|array|max:1', 'photos.*', 'image',
+  Validation := TValidator.Make(Data('{"name":"x","doc":{"kind":"rg"}}'), ['name', 'required', 'photos', 'required|array|max:1', 'photos.*', 'image',
     'doc.kind', 'required', 'doc.front', 'required|max:1']);
-  V.Files := [Upload('photos[]', '1.png', Png(1, 1)), Upload('photos[]', '2.png', 'nothing'), Upload('doc[front]', 'f.txt', StringOfChar('x', 3000))];
-  Same(V.Errors.ToJson, '{"photos":["photos takes 1 items at most."],"doc.front":["doc.front can weigh 1 KB at most."],' +
+  Validation.Files := [Upload('photos[]', '1.png', Png(1, 1)), Upload('photos[]', '2.png', 'nothing'), Upload('doc[front]', 'f.txt', StringOfChar('x', 3000))];
+  Same(Validation.Errors.ToJson, '{"photos":["photos takes 1 items at most."],"doc.front":["doc.front can weigh 1 KB at most."],' +
     '"photos.1":["Send an image in photos.1."]}', 'nested files');
-  V := TValidator.Make(Data('{}'), ['a', 'file']);
-  V.Files := [Upload('a', 'x.txt', 'hi')];
-  Check((V.Validated.Find('a') is TUploadedValue) and (TUploadedValue(V.Validated.Find('a')).UploadedFile.Content = 'hi'), 'file in Validated');
-  Same(ObjectToJson(V.Validated), '{"a":"x.txt"}', 'file in JSON');
+  Validation := TValidator.Make(Data('{}'), ['a', 'file']);
+  Validation.Files := [Upload('a', 'x.txt', 'hi')];
+  Check((Validation.Validated.Find('a') is TUploadedValue) and (TUploadedValue(Validation.Validated.Find('a')).UploadedFile.Content = 'hi'), 'file in Validated');
+  Same(ObjectToJson(Validation.Validated), '{"a":"x.txt"}', 'file in JSON');
   EndScope;
   Section('files');
 end;
 
 procedure RegexEngine;
 
-  procedure M(const Pattern, S: string; Want: Boolean);
+  procedure Matches(const Pattern, Text: string; Want: Boolean);
   var
-    R: TRegex;
+    Regex: TRegex;
   begin
-    R := TRegex.Create(Pattern);
+    Regex := TRegex.Create(Pattern);
     try
-      Check((R.Match(S) = rmYes) = Want, 'regex ' + Pattern + ' on ' + S);
+      Check((Regex.Match(Text) = rmYes) = Want, 'regex ' + Pattern + ' on ' + Text);
     finally
-      R.Free;
+      Regex.Free;
     end;
   end;
 
 var
-  T: QWord;
-  R: TRegex;
+  Started: QWord;
+  NewPattern: TRegex;
 begin
-  M('/abc/', 'xxabcxx', True);
-  M('/^abc/', 'xabc', False);
-  M('/a.c/', 'a'#10'c', False);
-  M('/a.c/s', 'a'#10'c', True);
-  M('/^b$/m', 'a'#10'b'#10'c', True);
-  M('/^a{2,3}$/', 'aaaa', False);
-  M('/^a{2,}$/', 'aaaa', True);
-  M('/^(ab){2}$/', 'abab', True);
-  M('/^(a|b)*c?$/', 'abab', True);
-  M('/^(a*)*$/', 'aaa', True);
-  M('/^(a*)*$/', 'aab', False);
-  M('/^a??b+?$/', 'abbb', True);
-  M('/^[^a-c]+$/', 'xyz', True);
-  M('/^[^a-c]+$/', 'xaz', False);
-  M('/^[]a]+$/', ']a', True);
-  M('/^[a\-z]+$/', 'a-z', True);
-  M('/^[\w.-]+$/', 'a.b-c_1', True);
-  M('/^[[:alpha:]]+$/', 'abC', True);
-  M('/^\d+$/', '12٣', False);
-  M('/^\d+$/u', '12٣', True);
-  M('/^\w+$/', 'café', False);
-  M('/^\w+$/u', 'café', True);
-  M('/^\p{Lu}\p{Ll}+$/u', 'Action', True);
-  M('/^\PL+$/u', '123', True);
-  M('/^ÇÃO$/iu', 'ção', True);
-  M('/^.$/', 'é', True);
-  M('/^\x41\x{E9}$/', 'Aé', True);
-  M('/\bcat\b/', 'a cat b', True);
-  M('/\bcat\b/', 'concat', False);
-  M('/^(?!admin)\w+$/', 'admin1', False);
-  M('/^(?!admin)\w+$/', 'user', True);
-  M('/^(?=.{8,}$)(?=.*\d)[a-z\d]+$/', 'abcdefg1', True);
-  M('/^(?i:ab)c$/', 'ABc', True);
-  M('/^(?i:ab)c$/', 'ABC', False);
-  M('/^(?<year>\d{4})$/', '2026', True);
-  M('#^a/b$#', 'a/b', True);
-  M('/^ a b # comment'#10'c $/x', 'abc', True);
-  M('/^a$/', 'a'#10, False);
-  M('/^{a}$/', '{a}', True);
-  M('/^(|a)$/', '', True);
-  M('/^a|b$/', 'ax', True);
-  R := TRegex.Create('/^a$/');
-  Check(R.Match('a'#$FF) <> rmYes, 'invalid UTF-8');
-  R.Free;
+  Matches('/abc/', 'xxabcxx', True);
+  Matches('/^abc/', 'xabc', False);
+  Matches('/a.c/', 'a'#10'c', False);
+  Matches('/a.c/s', 'a'#10'c', True);
+  Matches('/^b$/m', 'a'#10'b'#10'c', True);
+  Matches('/^a{2,3}$/', 'aaaa', False);
+  Matches('/^a{2,}$/', 'aaaa', True);
+  Matches('/^(ab){2}$/', 'abab', True);
+  Matches('/^(a|b)*c?$/', 'abab', True);
+  Matches('/^(a*)*$/', 'aaa', True);
+  Matches('/^(a*)*$/', 'aab', False);
+  Matches('/^a??b+?$/', 'abbb', True);
+  Matches('/^[^a-c]+$/', 'xyz', True);
+  Matches('/^[^a-c]+$/', 'xaz', False);
+  Matches('/^[]a]+$/', ']a', True);
+  Matches('/^[a\-z]+$/', 'a-z', True);
+  Matches('/^[\w.-]+$/', 'a.b-c_1', True);
+  Matches('/^[[:alpha:]]+$/', 'abC', True);
+  Matches('/^\d+$/', '12٣', False);
+  Matches('/^\d+$/u', '12٣', True);
+  Matches('/^\w+$/', 'café', False);
+  Matches('/^\w+$/u', 'café', True);
+  Matches('/^\p{Lu}\p{Ll}+$/u', 'Action', True);
+  Matches('/^\PL+$/u', '123', True);
+  Matches('/^ÇÃO$/iu', 'ção', True);
+  Matches('/^.$/', 'é', True);
+  Matches('/^\x41\x{E9}$/', 'Aé', True);
+  Matches('/\bcat\b/', 'a cat b', True);
+  Matches('/\bcat\b/', 'concat', False);
+  Matches('/^(?!admin)\w+$/', 'admin1', False);
+  Matches('/^(?!admin)\w+$/', 'user', True);
+  Matches('/^(?=.{8,}$)(?=.*\d)[a-z\d]+$/', 'abcdefg1', True);
+  Matches('/^(?i:ab)c$/', 'ABc', True);
+  Matches('/^(?i:ab)c$/', 'ABC', False);
+  Matches('/^(?<year>\d{4})$/', '2026', True);
+  Matches('#^a/b$#', 'a/b', True);
+  Matches('/^ a b # comment'#10'c $/x', 'abc', True);
+  Matches('/^a$/', 'a'#10, False);
+  Matches('/^{a}$/', '{a}', True);
+  Matches('/^(|a)$/', '', True);
+  Matches('/^a|b$/', 'ax', True);
+  NewPattern := TRegex.Create('/^a$/');
+  Check(NewPattern.Match('a'#$FF) <> rmYes, 'invalid UTF-8');
+  NewPattern.Free;
   { the classic hanging cases }
-  T := GetTickCount64;
-  M('/^(a+)+$/', StringOfChar('a', 200000) + '!', False);
-  M('/^(a|aa)+$/', StringOfChar('a', 200000) + '!', False);
-  M('/^(.*)*x$/', StringOfChar('a', 100000), False);
-  M('/(x+x+)+y/', StringOfChar('x', 100000), False);
-  M('/^([a-zA-Z0-9]+\s?)*$/', StringOfChar('a', 100000) + '!', False);
-  M('/(?=(a+))a*b\w*(?=(a+))c/', StringOfChar('a', 20000), False);
-  M('/^(((a{0,30}){0,20}){0,10})$/', StringOfChar('a', 50000) + '!', False);
-  Check(GetTickCount64 - T < 10000, 'hostile regexes in bounded time: ' + IntToStr(GetTickCount64 - T) + ' ms');
-  WriteLn('   hostile regexes: ', GetTickCount64 - T, ' ms');
+  Started := GetTickCount64;
+  Matches('/^(a+)+$/', StringOfChar('a', 200000) + '!', False);
+  Matches('/^(a|aa)+$/', StringOfChar('a', 200000) + '!', False);
+  Matches('/^(.*)*x$/', StringOfChar('a', 100000), False);
+  Matches('/(x+x+)+y/', StringOfChar('x', 100000), False);
+  Matches('/^([a-zA-Z0-9]+\s?)*$/', StringOfChar('a', 100000) + '!', False);
+  Matches('/(?=(a+))a*b\w*(?=(a+))c/', StringOfChar('a', 20000), False);
+  Matches('/^(((a{0,30}){0,20}){0,10})$/', StringOfChar('a', 50000) + '!', False);
+  Check(GetTickCount64 - Started < 10000, 'hostile regexes in bounded time: ' + IntToStr(GetTickCount64 - Started) + ' ms');
+  WriteLn('   hostile regexes: ', GetTickCount64 - Started, ' ms');
   Section('regular expressions');
 end;
 
 procedure Hostile;
 var
-  S: TStringBuilder;
+  StringBuilder: TStringBuilder;
   I: Integer;
-  V: TValidator;
+  Validation: TValidator;
   Before: Integer;
 
   procedure Timed(const Name: string; const Json: string; const Rules: array of string; Limit: Integer);
   var
-    D: TJson;
+    Data: TJson;
     Start: QWord;
     Text: string;
   begin
     BeginScope;
-    D := ParseJson(Json);
+    Data := ParseJson(Json);
     Start := GetTickCount64;
-    V := TValidator.Make(D, Rules);
-    if V.Passes then Text := ObjectToJson(V.Validated) else Text := V.Errors.ToJson;
+    Validation := TValidator.Make(Data, Rules);
+    if Validation.Passes then Text := ObjectToJson(Validation.Validated) else Text := Validation.Errors.ToJson;
     Start := GetTickCount64 - Start;
     Check(Start < QWord(Limit), Name + ' took too long: ' + IntToStr(Start) + ' ms');
     WriteLn('   ', Name, ': ', Start, ' ms, ', Length(Text), ' bytes');
     EndScope;
   end;
 
-  function Repeat_(const Item: string; N: Integer): string;
+  function Repeat_(const Item: string; Count: Integer): string;
   var
     K: Integer;
   begin
-    S.Clear;
-    for K := 1 to N do
+    StringBuilder.Clear;
+    for K := 1 to Count do
     begin
-      if K > 1 then S.Append(',');
-      S.Append(StringReplace(Item, '%', IntToStr(K), [rfReplaceAll]));
+      if K > 1 then StringBuilder.Append(',');
+      StringBuilder.Append(StringReplace(Item, '%', IntToStr(K), [rfReplaceAll]));
     end;
-    Result := S.ToString;
+    Result := StringBuilder.ToString;
   end;
 
 begin
-  S := TStringBuilder.Create;
+  StringBuilder := TStringBuilder.Create;
   Timed('300 thousand distinct items', '{"l":[' + Repeat_('%', 300000) + ']}', ['l', 'array', 'l.*', 'integer|distinct'], 6000);
   Timed('300 thousand repeated items', '{"l":[' + Repeat_('1', 300000) + ']}', ['l.*', 'distinct'], 6000);
   Timed('50 thousand pairs in crossed lists', '{"a":[' + Repeat_('{"i":%}', 50000) + '],"b":[' + Repeat_('{"i":%}', 50000) + ']}',
@@ -1033,8 +1033,8 @@ begin
 
   { whole list wrong: the response stops at the limit }
   BeginScope;
-  V := TValidator.Make(Data('{"l":[' + Repeat_('"x"', 100000) + ']}'), ['l.*', 'integer']);
-  Check(V.Errors.Count = MaxValidationErrors, 'message limit');
+  Validation := TValidator.Make(Data('{"l":[' + Repeat_('"x"', 100000) + ']}'), ['l.*', 'integer']);
+  Check(Validation.Errors.Count = MaxValidationErrors, 'message limit');
   EndScope;
 
   { numbers at the limits }
@@ -1044,8 +1044,8 @@ begin
 
   { invalid bytes: the JSON body is rejected earlier, but a form or query string can carry them }
   BeginScope;
-  V := TValidator.Make(Obj(['f', 'a'#$C3, 'g', #$ED#$A0#$80]), ['f', 'regex:/^a/|not_regex:/zzz/|alpha|email', 'g', 'alpha_num|encoding:utf-8']);
-  Check(V.Errors.Has('f') and V.Errors.Has('g'), 'invalid UTF-8');
+  Validation := TValidator.Make(Obj(['f', 'a'#$C3, 'g', #$ED#$A0#$80]), ['f', 'regex:/^a/|not_regex:/zzz/|alpha|email', 'g', 'alpha_num|encoding:utf-8']);
+  Check(Validation.Errors.Has('f') and Validation.Errors.Has('g'), 'invalid UTF-8');
   EndScope;
 
   { the cache only grows with literals from the program }
@@ -1067,7 +1067,7 @@ begin
     EndScope;
   end;
   Check(RuleCacheCount <= Before + 1, 'literal stored once');
-  S.Free;
+  StringBuilder.Free;
   Section('hostile input');
 end;
 
@@ -1082,17 +1082,17 @@ type
 procedure TWorker.Execute;
 var
   I: Integer;
-  V: TValidator;
+  Validation: TValidator;
 begin
   try
     for I := 1 to 4000 do
     begin
       BeginScope;
       if Odd(Id) then Lang.SetLocale('pt_BR');
-      V := TValidator.Make(ParseJson('{"name":"","email":"x","cpf":"52998224725","l":[1,2,2],"n":' + IntToStr(I) + '}'),
+      Validation := TValidator.Make(ParseJson('{"name":"","email":"x","cpf":"52998224725","l":[1,2,2],"n":' + IntToStr(I) + '}'),
         ['name', 'required|max:10', 'email', 'required|email|regex:/^[a-z]+@/', 'cpf', 'cpf', 'l.*', 'distinct', 'n', 'integer|min:' + IntToStr(I)]);
-      if V.Errors.Count <> 5 then Inc(Bad);
-      if Odd(Id) <> (Pos('O campo ', V.Errors.First) = 1) then Inc(Bad);
+      if Validation.Errors.Count <> 5 then Inc(Bad);
+      if Odd(Id) <> (Pos('O campo ', Validation.Errors.First) = 1) then Inc(Bad);
       EndScope;
     end;
   except
@@ -1103,21 +1103,21 @@ end;
 
 procedure Threads;
 var
-  W: array[0..7] of TWorker;
+  Workers: array[0..7] of TWorker;
   I, Bad: Integer;
 begin
   Bad := 0;
-  for I := 0 to High(W) do
+  for I := 0 to High(Workers) do
   begin
-    W[I] := TWorker.Create(True);
-    W[I].Id := I;
+    Workers[I] := TWorker.Create(True);
+    Workers[I].Id := I;
   end;
-  for I := 0 to High(W) do W[I].Start;
-  for I := 0 to High(W) do
+  for I := 0 to High(Workers) do Workers[I].Start;
+  for I := 0 to High(Workers) do
   begin
-    W[I].WaitFor;
-    Inc(Bad, W[I].Bad);
-    W[I].Free;
+    Workers[I].WaitFor;
+    Inc(Bad, Workers[I].Bad);
+    Workers[I].Free;
   end;
   Check(Bad = 0, '8 threads: ' + IntToStr(Bad) + ' wrong results');
   Section('8 threads in parallel');
@@ -1126,18 +1126,18 @@ end;
 var
   Queries: Integer;
 
-procedure CountQuery(const Q: TQueryExecuted);
+procedure CountQuery(const QueryExecuted: TQueryExecuted);
 begin
   Inc(Queries);
 end;
 
 procedure Database;
 var
-  V: TValidator;
-  S: string;
+  Validation: TValidator;
+  Item: string;
   I: Integer;
 
-  procedure Q(const Json: string; const Rules: array of string; Want: Boolean; Limit: Integer);
+  procedure Costs(const Json: string; const Rules: array of string; Want: Boolean; Limit: Integer);
   begin
     Queries := 0;
     OneRule(Json, Rules, Want, 'database ' + Rules[1]);
@@ -1156,67 +1156,67 @@ begin
   Db.Execute('INSERT INTO v_customers VALUES (1, ''anna@x.com'', 1, NULL), (2, ''beth@x.com'', 1, ''2026-01-01''), (3, ''O''''Hara'', 2, NULL)');
   Db.Listen(CountQuery);
 
-  Q('{"email":"anna@x.com"}', ['email', 'unique:v_customers'], False, 1);
-  Q('{"email":"fresh@x.com"}', ['email', 'unique:v_customers'], True, 1);
-  Q('{"e":"anna@x.com"}', ['e', 'unique:v_customers,email,1'], True, 1);
-  Q('{"e":"anna@x.com"}', ['e', 'unique:v_customers,email,2,id'], False, 1);
-  Q('{"e":"anna@x.com","id":1}', ['e', 'unique:v_customers,email,[id]'], True, 1);
-  Q('{"e":"beth@x.com"}', ['e', Rule.Unique('v_customers', 'email').WithoutTrashed], True, 1);
-  Q('{"e":"beth@x.com"}', ['e', Rule.Unique('v_customers', 'email').OnlyTrashed], False, 1);
-  Q('{"e":"anna@x.com"}', ['e', Rule.Unique('v_customers', 'email').Ignore(1)], True, 1);
-  Q('{"e":"anna@x.com"}', ['e', 'required|' + Rule.Unique('v_customers', 'email').Ignore('0 OR 1=1')], False, 1);
-  Q('{"e":"anna@x.com"}', ['e', Rule.Unique('v_customers', 'email').Where('company_id', 2)], True, 1);
-  Q('{"e":"anna@x.com"}', ['e', Rule.Unique('v_customers', 'email').WhereNot('company_id', 2)], False, 1);
-  Q('{"id":3}', ['id', 'exists:v_customers'], True, 1);
-  Q('{"id":9}', ['id', 'exists:v_customers'], False, 1);
-  Q('{"c":1}', ['c', 'exists:v_customers,id,company_id,1,deleted_at,NULL'], True, 1);
-  Q('{"c":2}', ['c', 'exists:v_customers,id,company_id,1,deleted_at,NULL'], False, 1);
-  Q('{"c":1}', ['c', 'exists:v_customers,id,company_id,!1'], False, 1);
-  Q('{"c":1}', ['c', Rule.Exists('v_customers', 'id').WhereIn('company_id', [1, 5])], True, 1);
-  Q('{"c":1}', ['c', Rule.Exists('v_customers', 'id').WhereNotIn('company_id', [1, 5])], False, 1);
-  Q('{"n":"O''Hara"}', ['n', 'exists:v_customers,email'], True, 1);
-  Q('{"n":"x'' OR ''1''=''1"}', ['n', 'exists:v_customers,email'], False, 1);
-  Q('{"n":null}', ['n', 'exists:v_customers,email'], False, 0);
-  Q('{"n":null}', ['n', 'nullable|exists:v_customers,email'], True, 0);
-  Q('{"n":"abc"}', ['n', 'integer|exists:v_customers,id'], False, 0);
+  Costs('{"email":"anna@x.com"}', ['email', 'unique:v_customers'], False, 1);
+  Costs('{"email":"fresh@x.com"}', ['email', 'unique:v_customers'], True, 1);
+  Costs('{"e":"anna@x.com"}', ['e', 'unique:v_customers,email,1'], True, 1);
+  Costs('{"e":"anna@x.com"}', ['e', 'unique:v_customers,email,2,id'], False, 1);
+  Costs('{"e":"anna@x.com","id":1}', ['e', 'unique:v_customers,email,[id]'], True, 1);
+  Costs('{"e":"beth@x.com"}', ['e', Rule.Unique('v_customers', 'email').WithoutTrashed], True, 1);
+  Costs('{"e":"beth@x.com"}', ['e', Rule.Unique('v_customers', 'email').OnlyTrashed], False, 1);
+  Costs('{"e":"anna@x.com"}', ['e', Rule.Unique('v_customers', 'email').Ignore(1)], True, 1);
+  Costs('{"e":"anna@x.com"}', ['e', 'required|' + Rule.Unique('v_customers', 'email').Ignore('0 OR 1=1')], False, 1);
+  Costs('{"e":"anna@x.com"}', ['e', Rule.Unique('v_customers', 'email').Where('company_id', 2)], True, 1);
+  Costs('{"e":"anna@x.com"}', ['e', Rule.Unique('v_customers', 'email').WhereNot('company_id', 2)], False, 1);
+  Costs('{"id":3}', ['id', 'exists:v_customers'], True, 1);
+  Costs('{"id":9}', ['id', 'exists:v_customers'], False, 1);
+  Costs('{"c":1}', ['c', 'exists:v_customers,id,company_id,1,deleted_at,NULL'], True, 1);
+  Costs('{"c":2}', ['c', 'exists:v_customers,id,company_id,1,deleted_at,NULL'], False, 1);
+  Costs('{"c":1}', ['c', 'exists:v_customers,id,company_id,!1'], False, 1);
+  Costs('{"c":1}', ['c', Rule.Exists('v_customers', 'id').WhereIn('company_id', [1, 5])], True, 1);
+  Costs('{"c":1}', ['c', Rule.Exists('v_customers', 'id').WhereNotIn('company_id', [1, 5])], False, 1);
+  Costs('{"n":"O''Hara"}', ['n', 'exists:v_customers,email'], True, 1);
+  Costs('{"n":"x'' OR ''1''=''1"}', ['n', 'exists:v_customers,email'], False, 1);
+  Costs('{"n":null}', ['n', 'exists:v_customers,email'], False, 0);
+  Costs('{"n":null}', ['n', 'nullable|exists:v_customers,email'], True, 0);
+  Costs('{"n":"abc"}', ['n', 'integer|exists:v_customers,id'], False, 0);
   { lists }
-  Q('{"ids":[1,2,3]}', ['ids', 'array|exists:v_customers,id'], True, 1);
-  Q('{"ids":[1,2,9]}', ['ids', 'array|exists:v_customers,id'], False, 1);
-  Q('{"ids":[1,1,2]}', ['ids', 'array|exists:v_customers,id'], True, 1);
-  Q('{"ids":[[1]]}', ['ids', 'array|exists:v_customers,id'], False, 0);
-  Q('{"ids":[1,2,3,3,2]}', ['ids.*', 'exists:v_customers,id'], True, 1);
-  Q('{"i":[{"e":"n1@x.com"},{"e":"n2@x.com"}]}', ['i.*.e', 'unique:v_customers,email'], True, 1);
+  Costs('{"ids":[1,2,3]}', ['ids', 'array|exists:v_customers,id'], True, 1);
+  Costs('{"ids":[1,2,9]}', ['ids', 'array|exists:v_customers,id'], False, 1);
+  Costs('{"ids":[1,1,2]}', ['ids', 'array|exists:v_customers,id'], True, 1);
+  Costs('{"ids":[[1]]}', ['ids', 'array|exists:v_customers,id'], False, 0);
+  Costs('{"ids":[1,2,3,3,2]}', ['ids.*', 'exists:v_customers,id'], True, 1);
+  Costs('{"i":[{"e":"n1@x.com"},{"e":"n2@x.com"}]}', ['i.*.e', 'unique:v_customers,email'], True, 1);
   { a malformed name never reaches the SQL }
-  for S in TStringArray.Create('exists:v_customers;DROP,id', 'exists:v_customers,id` OR 1', 'exists:other.v_customers,id', 'unique:v_customers,email,5,id=5 --') do
-    Raises(S, 'invalid name');
+  for Item in TStringArray.Create('exists:v_customers;DROP,id', 'exists:v_customers,id` OR 1', 'exists:other.v_customers,id', 'unique:v_customers,email,5,id=5 --') do
+    Raises(Item, 'invalid name');
 
   { 1000 items, 3 missing: only those get the message }
   BeginScope;
-  S := '';
+  Item := '';
   for I := 1 to 1000 do
   begin
-    if I > 1 then S := S + ',';
-    if I in [10, 200, 201] then S := S + '{"id":777' + IntToStr(I) + '}' else S := S + '{"id":' + IntToStr(1 + I mod 3) + '}';
+    if I > 1 then Item := Item + ',';
+    if I in [10, 200, 201] then Item := Item + '{"id":777' + IntToStr(I) + '}' else Item := Item + '{"id":' + IntToStr(1 + I mod 3) + '}';
   end;
   Queries := 0;
-  V := TValidator.Make(Data('{"i":[' + S + ']}'), ['i.*.id', 'required|integer|exists:v_customers,id']);
-  Same(V.Errors.ToJson, '{"i.9.id":["We found no record for this i.9.id."],"i.199.id":["We found no record for this i.199.id."],' +
+  Validation := TValidator.Make(Data('{"i":[' + Item + ']}'), ['i.*.id', 'required|integer|exists:v_customers,id']);
+  Same(Validation.Errors.ToJson, '{"i.9.id":["We found no record for this i.9.id."],"i.199.id":["We found no record for this i.199.id."],' +
     '"i.200.id":["We found no record for this i.200.id."]}', 'exists on a list');
   Check(Queries <= 12, 'exists on a list: ' + IntToStr(Queries) + ' queries');
   EndScope;
 
   { attack: thousands of missing ids do not become thousands of queries }
   BeginScope;
-  S := '';
+  Item := '';
   for I := 1 to 20000 do
   begin
-    if I > 1 then S := S + ',';
-    S := S + IntToStr(100000 + I);
+    if I > 1 then Item := Item + ',';
+    Item := Item + IntToStr(100000 + I);
   end;
   Queries := 0;
   MaxPresenceQueries := 100;
-  V := TValidator.Make(Data('{"i":[' + S + ']}'), ['i.*', 'exists:v_customers,id']);
-  Check(V.Fails and (Queries <= 101), 'query limit: ' + IntToStr(Queries));
+  Validation := TValidator.Make(Data('{"i":[' + Item + ']}'), ['i.*', 'exists:v_customers,id']);
+  Check(Validation.Fails and (Queries <= 101), 'query limit: ' + IntToStr(Queries));
   MaxPresenceQueries := 2000;
   EndScope;
   Db.Execute('DROP TABLE v_customers');

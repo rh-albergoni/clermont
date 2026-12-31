@@ -33,7 +33,7 @@ type
   EMethodNotAllowed = class(EHttp);
 
   TSlice = record
-    P: PChar;
+    Data: PChar;
     Len: Integer;
   end;
   TSlices = array[0..MaxParams - 1] of TSlice;
@@ -80,16 +80,16 @@ type
     FUser: TAuthenticatable;
     FAuthState: TManaged;
     FAttributes: TJson;
-    function HeaderSlice(const Name: string; out S: TSlice): Boolean;
+    function HeaderSlice(const Name: string; out Slice: TSlice): Boolean;
     procedure BuildInput;
     procedure BuildQuery;
     procedure DoBuildInput;
     procedure DoBuildQuery;
     procedure ParseMultipart(const Boundary: string);
-    procedure Normalize(J: TJson);
+    procedure Normalize(AJson: TJson);
     function Find(const Name: string): TJson;
     procedure WrongType(const Name, Rule: string);
-    procedure SetProp(Obj: TObject; P: PPropInfo; const Where: string; J: TJson);
+    procedure SetProp(Obj: TObject; Prop: PPropInfo; const Where: string; AJson: TJson);
     procedure Fill(Obj: TObject; Source: TJson; const Prefix: string);
   public
     { ---- input: body (JSON, form or multipart) plus the query string ----
@@ -185,14 +185,14 @@ type
     function User: TAuthenticatable; overload;
     { Request.User<TUser>; error if the user is of another class }
     generic function User<T: TObject>: T; overload;
-    procedure SetUser(U: TAuthenticatable);
+    procedure SetUser(AUser: TAuthenticatable);
     { only the one given to SetUser, without asking the guards }
     property AssignedUser: TAuthenticatable read FUser;
     { Clermont.Auth state for this request; lives in its scope }
     property AuthState: TManaged read FAuthState write FAuthState;
 
     { ---- free-form data, for a middleware to pass something along ---- }
-    procedure SetAttribute(const Name: string; const V: TJsonValue);
+    procedure SetAttribute(const Name: string; const Value: TJsonValue);
     function Attribute(const Name: string; const Default: string = ''): string;
 
     { Validates right away (422 on failure) and returns only the fields named in the rules }
@@ -208,10 +208,10 @@ type
     { ---- used by the framework ---- }
     procedure Prepare(const AMethod, AUrl, AHeaders, AContent, AIp: RawUtf8; AVerb: TVerb; ARoute: TRouteInfo;
       const Values: TSlices; Count: LongInt; AAllowed: TVerbs);
-    procedure Context(Https: System.Boolean; U: TAuthenticatable);
+    procedure Context(Https: System.Boolean; AUser: TAuthenticatable);
     function ToRaw: TRawRequest;
     procedure SetBound(Index: LongInt; Obj: TBindable);
-    { parameter still encoded; P = nil if missing }
+    { parameter still encoded; Data = nil if missing }
     function RouteSlice(Index: LongInt): TSlice;
     function RouteValue(Index: LongInt): string;
     { header added to the final response, whatever it is (errors included) }
@@ -269,7 +269,7 @@ type
     function ToResponse(Request: TRequest): TResponse; virtual; abstract;
   end;
 
-  { Response. The methods return the response itself: Response.Json(X, 201).Header('X-A', 'b') }
+  { Response. The methods return the response itself: Response.Json(Customer, 201).Header('X-A', 'b') }
   TResponse = class(TManaged)
   private
     FStatus: LongInt;
@@ -281,7 +281,7 @@ type
     { Response.Json(['message', 'ok'], 201) }
     function Json(const Pairs: array of TJsonValue; AStatus: LongInt = 200): TResponse; overload;
     { ready-made JSON }
-    function JsonText(const S: string; AStatus: LongInt = 200): TResponse;
+    function JsonText(const Text: string; AStatus: LongInt = 200): TResponse;
     { plain text, or the given type }
     function Make(const Text: string; AStatus: LongInt = 200; const ContentType: string = 'text/plain; charset=utf-8'): TResponse;
     function NoContent(AStatus: LongInt = 204): TResponse;
@@ -305,7 +305,7 @@ type
     function WithoutCookie(const Name: string; const Path: string = '/'; const Domain: string = ''): TResponse;
     function GetHeader(const Name: string): string;
     { replaces only the body }
-    function SetContent(const S: string): TResponse;
+    function SetContent(const Text: string): TResponse;
     property Status: LongInt read FStatus;
     property Content: string read FContent;
     property ContentType: string read FType;
@@ -364,7 +364,7 @@ type
 function Response: TResponse;
 { request in progress on this thread; nil outside of one }
 function CurrentRequest: TRequest;
-function SwitchRequest(R: TRequest): TRequest;
+function SwitchRequest(Request: TRequest): TRequest;
 
 var
   { when the thread starts serving a request (internal calls to another route do not count) }
@@ -380,19 +380,19 @@ function StatusMessage(Status: LongInt): string;
 { requested host, without the port; honors X-Forwarded-Host from a trusted proxy. Points into Headers }
 function RawHost(const Headers, Ip: string): TSlice;
 { finds a header in the text, without allocating }
-function FindHeader(const Headers, Name: string; out S: TSlice): System.Boolean;
-function UrlDecode(P: PChar; Len: LongInt; Plus: System.Boolean): string;
-function UrlEncode(const S: string): string;
+function FindHeader(const Headers, Name: string; out Slice: TSlice): System.Boolean;
+function UrlDecode(Cursor: PChar; Len: LongInt; Plus: System.Boolean): string;
+function UrlEncode(const Text: string): string;
 { * wildcard: 'api/*' matches 'api/x/y' }
 function MatchesPattern(const Pattern, Value: string): System.Boolean;
-function VerbName(V: TVerb): string;
-function ParseVerb(const Method: string; out V: TVerb): System.Boolean;
+function VerbName(Verb: TVerb): string;
+function ParseVerb(const Method: string; out Verb: TVerb): System.Boolean;
 { 'GET, HEAD, POST' }
 function VerbList(Verbs: TVerbs): string;
 { compares secrets in constant time }
-function SafeEquals(const A, B: string): System.Boolean;
+function SafeEquals(const Left, Right: string): System.Boolean;
 { ISO date; False if invalid }
-function ParseIsoDate(const S: string; out D: TDateTime): System.Boolean;
+function ParseIsoDate(const Text: string; out Moment: TDateTime): System.Boolean;
 { text that can go in a header line }
 procedure CheckHeader(const Name, Value: string);
 
@@ -431,11 +431,11 @@ begin
   Result := Current;
 end;
 
-function SwitchRequest(R: TRequest): TRequest;
+function SwitchRequest(Request: TRequest): TRequest;
 begin
   Result := Current;
-  Current := R;
-  if (Result = nil) and (R <> nil) and (RequestStarting <> nil) then RequestStarting();
+  Current := Request;
+  if (Result = nil) and (Request <> nil) and (RequestStarting <> nil) then RequestStarting();
 end;
 
 function StatusMessage(Status: LongInt): string;
@@ -461,190 +461,190 @@ end;
 
 { ---------- text ---------- }
 
-function HexDigit(C: Char): LongInt; inline;
+function HexDigit(Character: Char): LongInt; inline;
 begin
-  case C of
-    '0'..'9': Result := Ord(C) - 48;
-    'a'..'f': Result := Ord(C) - 87;
-    'A'..'F': Result := Ord(C) - 55;
+  case Character of
+    '0'..'9': Result := Ord(Character) - 48;
+    'a'..'f': Result := Ord(Character) - 87;
+    'A'..'F': Result := Ord(Character) - 55;
   else
     Result := -1;
   end;
 end;
 
-function UrlDecode(P: PChar; Len: LongInt; Plus: System.Boolean): string;
+function UrlDecode(Cursor: PChar; Len: LongInt; Plus: System.Boolean): string;
 var
-  Stop, D: PChar;
+  Stop, Scan: PChar;
 begin
   Result := '';
   if Len <= 0 then Exit;
   SetLength(Result, Len);
-  D := PChar(Result);
-  Stop := P + Len;
-  while P < Stop do
+  Scan := PChar(Result);
+  Stop := Cursor + Len;
+  while Cursor < Stop do
   begin
-    if (P^ = '%') and (P + 2 < Stop) and (HexDigit(P[1]) >= 0) and (HexDigit(P[2]) >= 0) then
+    if (Cursor^ = '%') and (Cursor + 2 < Stop) and (HexDigit(Cursor[1]) >= 0) and (HexDigit(Cursor[2]) >= 0) then
     begin
-      D^ := Chr(HexDigit(P[1]) * 16 + HexDigit(P[2]));
-      Inc(P, 2);
+      Scan^ := Chr(HexDigit(Cursor[1]) * 16 + HexDigit(Cursor[2]));
+      Inc(Cursor, 2);
     end
-    else if Plus and (P^ = '+') then D^ := ' '
-    else D^ := P^;
-    Inc(P);
-    Inc(D);
+    else if Plus and (Cursor^ = '+') then Scan^ := ' '
+    else Scan^ := Cursor^;
+    Inc(Cursor);
+    Inc(Scan);
   end;
-  SetLength(Result, D - PChar(Result));
+  SetLength(Result, Scan - PChar(Result));
 end;
 
-function UrlEncode(const S: string): string;
+function UrlEncode(const Text: string): string;
 const
   Hex: array[0..15] of Char = '0123456789ABCDEF';
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
-    if C in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~'] then Result := Result + C
-    else Result := Result + '%' + Hex[Ord(C) shr 4] + Hex[Ord(C) and 15];
+  for Character in Text do
+    if Character in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~'] then Result := Result + Character
+    else Result := Result + '%' + Hex[Ord(Character) shr 4] + Hex[Ord(Character) and 15];
 end;
 
 { text that came encoded in the URL or in a form: it must be UTF-8, or it breaks the JSON }
-function DecodeText(P: PChar; Len: LongInt; Plus: System.Boolean): string;
+function DecodeText(Cursor: PChar; Len: LongInt; Plus: System.Boolean): string;
 begin
-  Result := UrlDecode(P, Len, Plus);
+  Result := UrlDecode(Cursor, Len, Plus);
   if (Result <> '') and not IsValidUtf8(RawUtf8(Result)) then Abort(400, Trans('http.invalid_utf8'));
 end;
 
 function MatchesPattern(const Pattern, Value: string): System.Boolean;
 var
-  P, V, Star, Back: PChar;
+  Cursor, Scan, Star, Back: PChar;
 begin
   { scan that backtracks to the last *, without recursion }
-  P := PChar(Pattern);
-  V := PChar(Value);
+  Cursor := PChar(Pattern);
+  Scan := PChar(Value);
   Star := nil;
   Back := nil;
-  while V^ <> #0 do
-    if P^ = '*' then
+  while Scan^ <> #0 do
+    if Cursor^ = '*' then
     begin
-      Star := P;
-      Inc(P);
-      Back := V;
+      Star := Cursor;
+      Inc(Cursor);
+      Back := Scan;
     end
-    else if P^ = V^ then
+    else if Cursor^ = Scan^ then
     begin
-      Inc(P);
-      Inc(V);
+      Inc(Cursor);
+      Inc(Scan);
     end
     else if Star <> nil then
     begin
-      P := Star + 1;
+      Cursor := Star + 1;
       Inc(Back);
-      V := Back;
+      Scan := Back;
     end
     else
       Exit(False);
-  while P^ = '*' do Inc(P);
-  Result := P^ = #0;
+  while Cursor^ = '*' do Inc(Cursor);
+  Result := Cursor^ = #0;
 end;
 
-function VerbName(V: TVerb): string;
+function VerbName(Verb: TVerb): string;
 begin
-  Result := VerbNames[V];
+  Result := VerbNames[Verb];
 end;
 
-function ParseVerb(const Method: string; out V: TVerb): System.Boolean;
+function ParseVerb(const Method: string; out Verb: TVerb): System.Boolean;
 begin
-  for V in TVerb do
-    if (Length(Method) = Length(VerbNames[V])) and
-       (CompareByte(PChar(Method)^, PChar(VerbNames[V])^, Length(Method)) = 0) then Exit(True);
-  V := vGet;
+  for Verb in TVerb do
+    if (Length(Method) = Length(VerbNames[Verb])) and
+       (CompareByte(PChar(Method)^, PChar(VerbNames[Verb])^, Length(Method)) = 0) then Exit(True);
+  Verb := vGet;
   Result := False;
 end;
 
 function VerbList(Verbs: TVerbs): string;
 var
-  V: TVerb;
+  Verb: TVerb;
 begin
   Result := '';
-  for V in Verbs do
+  for Verb in Verbs do
   begin
     if Result <> '' then Result := Result + ', ';
-    Result := Result + VerbNames[V];
+    Result := Result + VerbNames[Verb];
   end;
 end;
 
-function SafeEquals(const A, B: string): System.Boolean;
+function SafeEquals(const Left, Right: string): System.Boolean;
 var
   I, Diff: LongInt;
 begin
-  Diff := Length(A) xor Length(B);
-  for I := 1 to Length(A) do
-    if I <= Length(B) then Diff := Diff or (Ord(A[I]) xor Ord(B[I]));
+  Diff := Length(Left) xor Length(Right);
+  for I := 1 to Length(Left) do
+    if I <= Length(Right) then Diff := Diff or (Ord(Left[I]) xor Ord(Right[I]));
   Result := Diff = 0;
 end;
 
 { UTC to the app time zone (app.timezone; without it, the system one) }
-function FromUtc(U: TDateTime): TDateTime;
+function FromUtc(Moment: TDateTime): TDateTime;
 var
   Before, After: LongInt;
 begin
   { AppUtcOffset wants the local time, which is what we are looking for: tries the offsets before and after }
-  Before := AppUtcOffset(U - 1);
-  After := AppUtcOffset(U + 1);
-  Result := U + Before / 1440;
-  if (Before <> After) and (AppUtcOffset(Result) <> Before) then Result := U + After / 1440;
+  Before := AppUtcOffset(Moment - 1);
+  After := AppUtcOffset(Moment + 1);
+  Result := Moment + Before / 1440;
+  if (Before <> After) and (AppUtcOffset(Result) <> Before) then Result := Moment + After / 1440;
 end;
 
-function ParseIsoDate(const S: string; out D: TDateTime): System.Boolean;
+function ParseIsoDate(const Text: string; out Moment: TDateTime): System.Boolean;
 var
-  P: PChar;
-  Y, M, Day, H, N, Sec, Ms, OffH, OffM, Digits: LongInt;
-  T: TDateTime;
+  Cursor: PChar;
+  Year, Month, Day, Hour, Minute, Sec, Ms, OffH, OffM, Digits: LongInt;
+  Instant: TDateTime;
   Zone: Char;
 
-  function Number(Count: LongInt; out V: LongInt): System.Boolean;
+  function Number(Count: LongInt; out Value: LongInt): System.Boolean;
   begin
-    V := 0;
+    Value := 0;
     while Count > 0 do
     begin
-      if not (P^ in ['0'..'9']) then Exit(False);
-      V := V * 10 + Ord(P^) - 48;
-      Inc(P);
+      if not (Cursor^ in ['0'..'9']) then Exit(False);
+      Value := Value * 10 + Ord(Cursor^) - 48;
+      Inc(Cursor);
       Dec(Count);
     end;
     Result := True;
   end;
 
 begin
-  D := 0;
+  Moment := 0;
   Result := False;
-  P := PChar(S);
-  H := 0; N := 0; Sec := 0; Ms := 0;
-  if not Number(4, Y) or (P^ <> '-') then Exit;
-  Inc(P);
-  if not Number(2, M) or (P^ <> '-') then Exit;
-  Inc(P);
-  if not Number(2, Day) or not TryEncodeDate(Y, M, Day, D) then Exit;
-  if P^ = #0 then Exit(True);
-  if not (P^ in ['T', 't', ' ']) then Exit;
-  Inc(P);
-  if not Number(2, H) or (P^ <> ':') then Exit;
-  Inc(P);
-  if not Number(2, N) then Exit;
-  if P^ = ':' then
+  Cursor := PChar(Text);
+  Hour := 0; Minute := 0; Sec := 0; Ms := 0;
+  if not Number(4, Year) or (Cursor^ <> '-') then Exit;
+  Inc(Cursor);
+  if not Number(2, Month) or (Cursor^ <> '-') then Exit;
+  Inc(Cursor);
+  if not Number(2, Day) or not TryEncodeDate(Year, Month, Day, Moment) then Exit;
+  if Cursor^ = #0 then Exit(True);
+  if not (Cursor^ in ['T', 't', ' ']) then Exit;
+  Inc(Cursor);
+  if not Number(2, Hour) or (Cursor^ <> ':') then Exit;
+  Inc(Cursor);
+  if not Number(2, Minute) then Exit;
+  if Cursor^ = ':' then
   begin
-    Inc(P);
+    Inc(Cursor);
     if not Number(2, Sec) then Exit;
-    if P^ = '.' then
+    if Cursor^ = '.' then
     begin
-      Inc(P);
+      Inc(Cursor);
       Digits := 0;
-      while P^ in ['0'..'9'] do
+      while Cursor^ in ['0'..'9'] do
       begin
-        if Digits < 3 then Ms := Ms * 10 + Ord(P^) - 48;
+        if Digits < 3 then Ms := Ms * 10 + Ord(Cursor^) - 48;
         Inc(Digits);
-        Inc(P);
+        Inc(Cursor);
       end;
       if Digits = 0 then Exit;
       while Digits < 3 do
@@ -654,36 +654,36 @@ begin
       end;
     end;
   end;
-  if not TryEncodeTime(H, N, Sec, Ms, T) then Exit;
-  D := D + T;
-  if P^ = #0 then Exit(True);
-  Zone := P^;
-  Inc(P);
+  if not TryEncodeTime(Hour, Minute, Sec, Ms, Instant) then Exit;
+  Moment := Moment + Instant;
+  if Cursor^ = #0 then Exit(True);
+  Zone := Cursor^;
+  Inc(Cursor);
   if Zone in ['Z', 'z'] then
   begin
-    D := FromUtc(D);
-    Exit(P^ = #0);
+    Moment := FromUtc(Moment);
+    Exit(Cursor^ = #0);
   end;
   if not (Zone in ['+', '-']) or not Number(2, OffH) then Exit;
-  if P^ = ':' then Inc(P);
-  if not Number(2, OffM) or (P^ <> #0) or (OffH > 14) or (OffM > 59) then Exit;
-  T := (OffH * 60 + OffM) / 1440;
-  if Zone = '+' then D := D - T else D := D + T;
-  D := FromUtc(D);
+  if Cursor^ = ':' then Inc(Cursor);
+  if not Number(2, OffM) or (Cursor^ <> #0) or (OffH > 14) or (OffM > 59) then Exit;
+  Instant := (OffH * 60 + OffM) / 1440;
+  if Zone = '+' then Moment := Moment - Instant else Moment := Moment + Instant;
+  Moment := FromUtc(Moment);
   Result := True;
 end;
 
 procedure CheckHeader(const Name, Value: string);
 var
-  C: Char;
+  Character: Char;
 begin
   if Name = '' then raise Exception.Create('Header without a name');
-  for C in Name do
-    if not (C in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.']) then
+  for Character in Name do
+    if not (Character in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.']) then
       raise Exception.Create('Invalid header name');
   { a line break here would allow header injection }
-  for C in Value do
-    if C in [#0..#8, #10..#31, #127] then
+  for Character in Value do
+    if Character in [#0..#8, #10..#31, #127] then
       raise Exception.Create('Forbidden character in header ' + Name);
   { internal server markers }
   if CompareText(Copy(Name, 1, 7), 'STATIC-') = 0 then
@@ -697,37 +697,37 @@ procedure PutField(Root: TJson; const Name, Value: string);
 var
   Node, Child: TJson;
   Key, Rest: string;
-  P, Q, Depth: LongInt;
+  Position, Count, Depth: LongInt;
   Last, IsArray: System.Boolean;
 
-  procedure ToObject(J: TJson);
+  procedure ToObject(Json: TJson);
   var
-    C, Copy: TJson;
-    I: LongInt;
+    Child, Copy: TJson;
+    Index: LongInt;
   begin
     { array that received a named key: becomes an object with the indexes as keys }
     Copy := TJson.New(jkObject);
-    I := 0;
-    C := J.First;
-    while C <> nil do
+    Index := 0;
+    Child := Json.First;
+    while Child <> nil do
     begin
-      Copy.Put(IntToStr(I), C);
-      Inc(I);
-      C := C.Next;
+      Copy.Put(IntToStr(Index), Child);
+      Inc(Index);
+      Child := Child.Next;
     end;
-    J.Assign(Copy);
+    Json.Assign(Copy);
   end;
 
 begin
-  P := Pos('[', Name);
-  if (P <= 1) or (Name[Length(Name)] <> ']') then
+  Position := Pos('[', Name);
+  if (Position <= 1) or (Name[Length(Name)] <> ']') then
   begin
     Root.Put(Name, Value);
     Exit;
   end;
   Node := Root;
-  Key := Copy(Name, 1, P - 1);
-  Rest := Copy(Name, P, MaxInt);
+  Key := Copy(Name, 1, Position - 1);
+  Rest := Copy(Name, Position, MaxInt);
   Depth := 0;
   repeat
     Last := Rest = '';
@@ -752,15 +752,15 @@ begin
     else
       Child := Node.Find(Key);
     { next level: [] or [0] opens an array; [name], an object }
-    Q := Pos(']', Rest);
-    if (Rest[1] <> '[') or (Q = 0) then
+    Count := Pos(']', Rest);
+    if (Rest[1] <> '[') or (Count = 0) then
     begin
       Root.Put(Name, Value);
       Exit;
     end;
     if (Child = nil) or not (Child.Kind in [jkArray, jkObject]) then
     begin
-      if (Q = 2) or (Copy(Rest, 2, Q - 2) = '0') then Child := TJson.New(jkArray)
+      if (Count = 2) or (Copy(Rest, 2, Count - 2) = '0') then Child := TJson.New(jkArray)
       else Child := TJson.New(jkObject);
       if IsArray then Node.Add('', Child)
       else
@@ -769,80 +769,80 @@ begin
         Node.Add(Key, Child);
       end;
     end;
-    Key := Copy(Rest, 2, Q - 2);
-    Rest := Copy(Rest, Q + 1, MaxInt);
+    Key := Copy(Rest, 2, Count - 2);
+    Rest := Copy(Rest, Count + 1, MaxInt);
     Node := Child;
   until False;
 end;
 
-procedure ParseForm(P: PChar; Root: TJson);
+procedure ParseForm(Cursor: PChar; Root: TJson);
 var
   Start, Eq: PChar;
   Name, Value: string;
   Count: LongInt;
 begin
   Count := 0;
-  while not (P^ in [#0, '#']) do
+  while not (Cursor^ in [#0, '#']) do
   begin
-    Start := P;
+    Start := Cursor;
     Eq := nil;
-    while not (P^ in [#0, '&', '#']) do
+    while not (Cursor^ in [#0, '&', '#']) do
     begin
-      if (P^ = '=') and (Eq = nil) then Eq := P;
-      Inc(P);
+      if (Cursor^ = '=') and (Eq = nil) then Eq := Cursor;
+      Inc(Cursor);
     end;
-    if Eq = nil then Eq := P;
+    if Eq = nil then Eq := Cursor;
     Name := DecodeText(Start, Eq - Start, True);
     if Name <> '' then
     begin
       Inc(Count);
       if Count > MaxInputVars then Abort(400, Trans('http.too_many_inputs'));
-      if Eq < P then Inc(Eq);
-      Value := DecodeText(Eq, P - Eq, True);
+      if Eq < Cursor then Inc(Eq);
+      Value := DecodeText(Eq, Cursor - Eq, True);
       PutField(Root, Name, Value);
     end;
-    if P^ = '&' then Inc(P);
+    if Cursor^ = '&' then Inc(Cursor);
   end;
 end;
 
 { value of a header attribute: form-data; name="x"; filename="y" }
 function HeaderParam(const Line, Name: string; out Found: System.Boolean): string; overload;
 var
-  P, Start: PChar;
+  Cursor, Start: PChar;
   Key: string;
 begin
   Result := '';
   Found := False;
-  P := PChar(Line);
-  while not (P^ in [#0, ';']) do Inc(P);
-  while P^ = ';' do
+  Cursor := PChar(Line);
+  while not (Cursor^ in [#0, ';']) do Inc(Cursor);
+  while Cursor^ = ';' do
   begin
-    Inc(P);
-    while P^ in [' ', #9] do Inc(P);
-    Start := P;
-    while not (P^ in [#0, '=', ';']) do Inc(P);
-    SetString(Key, Start, P - Start);
+    Inc(Cursor);
+    while Cursor^ in [' ', #9] do Inc(Cursor);
+    Start := Cursor;
+    while not (Cursor^ in [#0, '=', ';']) do Inc(Cursor);
+    SetString(Key, Start, Cursor - Start);
     Result := '';
-    if P^ = '=' then
+    if Cursor^ = '=' then
     begin
-      Inc(P);
-      if P^ = '"' then
+      Inc(Cursor);
+      if Cursor^ = '"' then
       begin
-        Inc(P);
-        while not (P^ in [#0, '"']) do
+        Inc(Cursor);
+        while not (Cursor^ in [#0, '"']) do
         begin
-          if (P^ = '\') and (P[1] in ['"', '\']) then Inc(P);
-          Result := Result + P^;
-          Inc(P);
+          if (Cursor^ = '\') and (Cursor[1] in ['"', '\']) then Inc(Cursor);
+          Result := Result + Cursor^;
+          Inc(Cursor);
         end;
-        if P^ = '"' then Inc(P);
-        while not (P^ in [#0, ';']) do Inc(P);
+        if Cursor^ = '"' then Inc(Cursor);
+        while not (Cursor^ in [#0, ';']) do Inc(Cursor);
       end
       else
       begin
-        Start := P;
-        while not (P^ in [#0, ';']) do Inc(P);
-        SetString(Result, Start, P - Start);
+        Start := Cursor;
+        while not (Cursor^ in [#0, ';']) do Inc(Cursor);
+        SetString(Result, Start, Cursor - Start);
         Result := Trim(Result);
       end;
     end;
@@ -865,64 +865,64 @@ end;
 { position (0-based) of Needle in Data starting at From; -1 if not found }
 function FindBytes(const Data, Needle: string; From: SizeInt): SizeInt;
 var
-  P, Stop: PChar;
-  I: SizeInt;
+  Cursor, Stop: PChar;
+  Index: SizeInt;
 begin
-  P := PChar(Data) + From;
+  Cursor := PChar(Data) + From;
   Stop := PChar(Data) + Length(Data) - Length(Needle);
-  while P <= Stop do
+  while Cursor <= Stop do
   begin
-    I := IndexByte(P^, Stop - P + 1, Ord(Needle[1]));
-    if I < 0 then Exit(-1);
-    Inc(P, I);
-    if CompareByte(P^, Needle[1], Length(Needle)) = 0 then Exit(P - PChar(Data));
-    Inc(P);
+    Index := IndexByte(Cursor^, Stop - Cursor + 1, Ord(Needle[1]));
+    if Index < 0 then Exit(-1);
+    Inc(Cursor, Index);
+    if CompareByte(Cursor^, Needle[1], Length(Needle)) = 0 then Exit(Cursor - PChar(Data));
+    Inc(Cursor);
   end;
   Result := -1;
 end;
 
 { 'photos[]' -> 'photos.', 'docs[id]' -> 'docs.id' }
-function DotName(const S: string): string;
+function DotName(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
-    if C = '[' then Result := Result + '.'
-    else if C <> ']' then Result := Result + C;
+  for Character in Text do
+    if Character = '[' then Result := Result + '.'
+    else if Character <> ']' then Result := Result + Character;
 end;
 
-function CleanFileName(const S: string): string;
+function CleanFileName(const Text: string): string;
 var
-  I: LongInt;
-  C: Char;
+  Size: LongInt;
+  Character: Char;
 begin
   { some clients send the full path }
-  I := Length(S);
-  while (I > 0) and not (S[I] in ['/', '\']) do Dec(I);
+  Size := Length(Text);
+  while (Size > 0) and not (Text[Size] in ['/', '\']) do Dec(Size);
   Result := '';
-  for C in Copy(S, I + 1, MaxInt) do
-    if not (C in [#0..#31, #127]) then Result := Result + C;
+  for Character in Copy(Text, Size + 1, MaxInt) do
+    if not (Character in [#0..#31, #127]) then Result := Result + Character;
   if (Result = '.') or (Result = '..') then Result := '';
 end;
 
 { sets a value at 'a.b.c', creating the objects along the path }
-procedure PutPath(Root: TJson; const Path: string; V: TJson);
+procedure PutPath(Root: TJson; const Path: string; Value: TJson);
 var
-  P: LongInt;
+  Position: LongInt;
   Key, Rest: string;
   Child: TJson;
 begin
   Rest := Path;
   repeat
-    P := Pos('.', Rest);
-    if P = 0 then
+    Position := Pos('.', Rest);
+    if Position = 0 then
     begin
-      Root.Put(Rest, V);
+      Root.Put(Rest, Value);
       Exit;
     end;
-    Key := Copy(Rest, 1, P - 1);
-    Rest := Copy(Rest, P + 1, MaxInt);
+    Key := Copy(Rest, 1, Position - 1);
+    Rest := Copy(Rest, Position + 1, MaxInt);
     Child := Root.Find(Key);
     if (Child = nil) or (Child.Kind <> jkObject) then
     begin
@@ -946,84 +946,84 @@ type
 var
   Proxies: array of TProxy;
 
-function ParseIp4(const S: string; out V: Cardinal): System.Boolean;
+function ParseIp4(const Text: string; out Value: Cardinal): System.Boolean;
 var
-  P: PChar;
-  I, N, Digits: LongInt;
+  Cursor: PChar;
+  I, Count, Digits: LongInt;
 begin
-  V := 0;
-  P := PChar(S);
+  Value := 0;
+  Cursor := PChar(Text);
   for I := 1 to 4 do
   begin
-    N := 0;
+    Count := 0;
     Digits := 0;
-    while P^ in ['0'..'9'] do
+    while Cursor^ in ['0'..'9'] do
     begin
-      N := N * 10 + Ord(P^) - 48;
+      Count := Count * 10 + Ord(Cursor^) - 48;
       Inc(Digits);
-      Inc(P);
+      Inc(Cursor);
       if Digits > 3 then Exit(False);
     end;
-    if (Digits = 0) or (N > 255) then Exit(False);
-    V := (V shl 8) or Cardinal(N);
+    if (Digits = 0) or (Count > 255) then Exit(False);
+    Value := (Value shl 8) or Cardinal(Count);
     if I < 4 then
     begin
-      if P^ <> '.' then Exit(False);
-      Inc(P);
+      if Cursor^ <> '.' then Exit(False);
+      Inc(Cursor);
     end;
   end;
-  Result := P^ = #0;
+  Result := Cursor^ = #0;
 end;
 
 { strips the port and brackets; '' if it does not look like an IP }
-function CleanIp(const S: string): string;
+function CleanIp(const Text: string): string;
 var
-  P: LongInt;
-  V: Cardinal;
-  C: Char;
+  Position: LongInt;
+  Value: Cardinal;
+  Character: Char;
 begin
-  Result := Trim(S);
+  Result := Trim(Text);
   if (Result <> '') and (Result[1] = '[') then
   begin
-    P := Pos(']', Result);
-    if P = 0 then Exit('');
-    Result := Copy(Result, 2, P - 2);
+    Position := Pos(']', Result);
+    if Position = 0 then Exit('');
+    Result := Copy(Result, 2, Position - 2);
   end
   else if (Pos('.', Result) > 0) and (Pos(':', Result) > 0) and (Pos('::', Result) = 0) then
     Result := Copy(Result, 1, Pos(':', Result) - 1);
-  if ParseIp4(Result, V) then Exit;
+  if ParseIp4(Result, Value) then Exit;
   if (Pos(':', Result) = 0) or (Length(Result) > 45) then Exit('');
-  for C in Result do
-    if not (C in ['0'..'9', 'a'..'f', 'A'..'F', ':', '.']) then Exit('');
+  for Character in Result do
+    if not (Character in ['0'..'9', 'a'..'f', 'A'..'F', ':', '.']) then Exit('');
 end;
 
 procedure SetTrustedProxies(const List: array of string);
 var
-  I, P, Bits: LongInt;
-  S: string;
+  I, Position, Bits: LongInt;
+  Text: string;
 begin
   Proxies := nil;
   SetLength(Proxies, Length(List));
   for I := 0 to High(List) do
   begin
-    S := Trim(List[I]);
-    Proxies[I].Any := (S = '*') or (S = '**');
+    Text := Trim(List[I]);
+    Proxies[I].Any := (Text = '*') or (Text = '**');
     if Proxies[I].Any then Continue;
     Bits := 32;
-    P := Pos('/', S);
-    if (P > 0) and (Pos(':', S) = 0) then
+    Position := Pos('/', Text);
+    if (Position > 0) and (Pos(':', Text) = 0) then
     begin
-      Bits := StrToIntDef(Copy(S, P + 1, 9), -1);
-      if (Bits < 0) or (Bits > 32) then raise Exception.Create('Invalid trusted proxy: ' + S);
-      S := Copy(S, 1, P - 1);
+      Bits := StrToIntDef(Copy(Text, Position + 1, 9), -1);
+      if (Bits < 0) or (Bits > 32) then raise Exception.Create('Invalid trusted proxy: ' + Text);
+      Text := Copy(Text, 1, Position - 1);
     end;
-    if ParseIp4(S, Proxies[I].Net) then
+    if ParseIp4(Text, Proxies[I].Net) then
     begin
       if Bits = 0 then Proxies[I].Mask := 0 else Proxies[I].Mask := Cardinal($FFFFFFFF) shl (32 - Bits);
       Proxies[I].Net := Proxies[I].Net and Proxies[I].Mask;
     end
-    else if (Pos(':', S) > 0) and (Pos('/', S) = 0) then Proxies[I].Text := LowerCase(S)
-    else raise Exception.Create('Invalid trusted proxy: ' + S);
+    else if (Pos(':', Text) > 0) and (Pos('/', Text) = 0) then Proxies[I].Text := LowerCase(Text)
+    else raise Exception.Create('Invalid trusted proxy: ' + Text);
   end;
 end;
 
@@ -1036,13 +1036,13 @@ end;
 function MatchesProxy(const Ip: string; AnyToo: System.Boolean): System.Boolean;
 var
   I: LongInt;
-  V: Cardinal;
+  Value: Cardinal;
   Is4: System.Boolean;
 begin
   if Length(Proxies) = 0 then Exit(False);
   { IPv4 inside IPv6 }
   if StrLIComp(PChar(Ip), '::ffff:', 7) = 0 then Exit(MatchesProxy(Copy(Ip, 8, MaxInt), AnyToo));
-  Is4 := ParseIp4(Ip, V);
+  Is4 := ParseIp4(Ip, Value);
   for I := 0 to High(Proxies) do
   begin
     if Proxies[I].Any then
@@ -1054,7 +1054,7 @@ begin
     begin
       if not Is4 and (CompareText(Proxies[I].Text, Ip) = 0) then Exit(True);
     end
-    else if Is4 and (V and Proxies[I].Mask = Proxies[I].Net) then Exit(True);
+    else if Is4 and (Value and Proxies[I].Mask = Proxies[I].Net) then Exit(True);
   end;
   Result := False;
 end;
@@ -1064,30 +1064,30 @@ begin
   Result := MatchesProxy(Ip, True);
 end;
 
-function FindHeader(const Headers, Name: string; out S: TSlice): System.Boolean;
+function FindHeader(const Headers, Name: string; out Slice: TSlice): System.Boolean;
 var
-  P, Stop: PChar;
-  N: LongInt;
+  Cursor, Stop: PChar;
+  Size: LongInt;
 begin
-  S.P := nil;
-  S.Len := 0;
-  N := Length(Name);
-  P := PChar(Headers);
-  while P^ <> #0 do
+  Slice.Data := nil;
+  Slice.Len := 0;
+  Size := Length(Name);
+  Cursor := PChar(Headers);
+  while Cursor^ <> #0 do
   begin
-    Stop := P;
+    Stop := Cursor;
     while not (Stop^ in [#0, #10, #13]) do Inc(Stop);
-    if (Stop - P > N) and (P[N] = ':') and (StrLIComp(P, PChar(Name), N) = 0) then
+    if (Stop - Cursor > Size) and (Cursor[Size] = ':') and (StrLIComp(Cursor, PChar(Name), Size) = 0) then
     begin
-      Inc(P, N + 1);
-      while (P < Stop) and (P^ in [' ', #9]) do Inc(P);
-      while (Stop > P) and (Stop[-1] in [' ', #9]) do Dec(Stop);
-      S.P := P;
-      S.Len := Stop - P;
+      Inc(Cursor, Size + 1);
+      while (Cursor < Stop) and (Cursor^ in [' ', #9]) do Inc(Cursor);
+      while (Stop > Cursor) and (Stop[-1] in [' ', #9]) do Dec(Stop);
+      Slice.Data := Cursor;
+      Slice.Len := Stop - Cursor;
       Exit(True);
     end;
-    P := Stop;
-    while P^ in [#10, #13] do Inc(P);
+    Cursor := Stop;
+    while Cursor^ in [#10, #13] do Inc(Cursor);
   end;
   Result := False;
 end;
@@ -1096,12 +1096,12 @@ function RawHost(const Headers, Ip: string): TSlice;
 var
   I: LongInt;
 begin
-  Result.P := nil;
+  Result.Data := nil;
   Result.Len := 0;
   if IsTrustedProxy(Ip) then FindHeader(Headers, 'X-Forwarded-Host', Result);
   if Result.Len = 0 then FindHeader(Headers, 'Host', Result);
   for I := 0 to Result.Len - 1 do
-    if Result.P[I] in [':', ','] then
+    if Result.Data[I] in [':', ','] then
     begin
       Result.Len := I;
       Break;
@@ -1126,10 +1126,10 @@ begin
   if Count > 0 then Move(Values, FValues, Count * SizeOf(TSlice));
 end;
 
-procedure TRequest.Context(Https: System.Boolean; U: TAuthenticatable);
+procedure TRequest.Context(Https: System.Boolean; AUser: TAuthenticatable);
 begin
   FHttps := Https;
-  FUser := U;
+  FUser := AUser;
 end;
 
 function TRequest.ToRaw: TRawRequest;
@@ -1145,79 +1145,79 @@ end;
 
 { ---- input ---- }
 
-function TrimText(const S: string): string;
+function TrimText(const Text: string): string;
 var
-  A, B: LongInt;
+  Left, Right: LongInt;
 
   { invisible spaces that are also trimmed: BOM, NBSP, zero widths, ideographic }
-  function BlankAt(I: LongInt): LongInt;
+  function BlankAt(Index: LongInt): LongInt;
   begin
     Result := 0;
-    if S[I] <= ' ' then Exit(1);
-    if (S[I] = #$C2) and (I < B) and (S[I + 1] = #$A0) then Exit(2);
-    if I + 2 > B then Exit;
-    if ((S[I] = #$EF) and (S[I + 1] = #$BB) and (S[I + 2] = #$BF)) or
-       ((S[I] = #$E2) and (S[I + 1] = #$80) and (S[I + 2] in [#$8B, #$8E, #$8F])) or
-       ((S[I] = #$E3) and (S[I + 1] = #$80) and (S[I + 2] = #$80)) then Result := 3;
+    if Text[Index] <= ' ' then Exit(1);
+    if (Text[Index] = #$C2) and (Index < Right) and (Text[Index + 1] = #$A0) then Exit(2);
+    if Index + 2 > Right then Exit;
+    if ((Text[Index] = #$EF) and (Text[Index + 1] = #$BB) and (Text[Index + 2] = #$BF)) or
+       ((Text[Index] = #$E2) and (Text[Index + 1] = #$80) and (Text[Index + 2] in [#$8B, #$8E, #$8F])) or
+       ((Text[Index] = #$E3) and (Text[Index + 1] = #$80) and (Text[Index + 2] = #$80)) then Result := 3;
   end;
 
 var
-  N: LongInt;
+  Count: LongInt;
 begin
-  B := Length(S);
-  if B = 0 then Exit('');
-  if (S[1] > ' ') and (S[1] < #$80) and (S[B] > ' ') and (S[B] < #$80) then Exit(S);
-  A := 1;
-  while A <= B do
+  Right := Length(Text);
+  if Right = 0 then Exit('');
+  if (Text[1] > ' ') and (Text[1] < #$80) and (Text[Right] > ' ') and (Text[Right] < #$80) then Exit(Text);
+  Left := 1;
+  while Left <= Right do
   begin
-    N := BlankAt(A);
-    if N = 0 then Break;
-    Inc(A, N);
+    Count := BlankAt(Left);
+    if Count = 0 then Break;
+    Inc(Left, Count);
   end;
-  while B >= A do
+  while Right >= Left do
   begin
-    if S[B] <= ' ' then
+    if Text[Right] <= ' ' then
     begin
-      Dec(B);
+      Dec(Right);
       Continue;
     end;
-    if (B - 1 >= A) and (BlankAt(B - 1) = 2) then Dec(B, 2)
-    else if (B - 2 >= A) and (BlankAt(B - 2) = 3) then Dec(B, 3)
+    if (Right - 1 >= Left) and (BlankAt(Right - 1) = 2) then Dec(Right, 2)
+    else if (Right - 2 >= Left) and (BlankAt(Right - 2) = 3) then Dec(Right, 3)
     else Break;
   end;
-  if (A = 1) and (B = Length(S)) then Result := S else Result := Copy(S, A, B - A + 1);
+  if (Left = 1) and (Right = Length(Text)) then Result := Text else Result := Copy(Text, Left, Right - Left + 1);
 end;
 
-procedure TRequest.Normalize(J: TJson);
+procedure TRequest.Normalize(AJson: TJson);
 var
-  C: TJson;
-  S: string;
+  Child: TJson;
+  Text: string;
   I: LongInt;
   Skip: System.Boolean;
 begin
-  C := J.First;
-  while C <> nil do
+  Child := AJson.First;
+  while Child <> nil do
   begin
-    case C.Kind of
-      jkArray, jkObject: Normalize(C);
+    case Child.Kind of
+      jkArray, jkObject: Normalize(Child);
       jkString:
         begin
-          S := C.AsString;
+          Text := Child.AsString;
           if FTrim then
           begin
             Skip := False;
             for I := 0 to High(TrimExcept) do
-              if C.Key = TrimExcept[I] then Skip := True;
+              if Child.Key = TrimExcept[I] then Skip := True;
             if not Skip then
             begin
-              S := TrimText(S);
-              if Length(S) <> Length(C.AsString) then C.SetText(S);
+              Text := TrimText(Text);
+              if Length(Text) <> Length(Child.AsString) then Child.SetText(Text);
             end;
           end;
-          if FEmptyToNull and (S = '') then C.SetNull;
+          if FEmptyToNull and (Text = '') then Child.SetNull;
         end;
     end;
-    C := C.Next;
+    Child := Child.Next;
   end;
 end;
 
@@ -1260,82 +1260,82 @@ end;
 
 procedure TRequest.DoBuildQuery;
 var
-  P: PChar;
-  Q: TJson;
+  Cursor: PChar;
+  Node: TJson;
 begin
-  Q := TJson.New(jkObject);
-  P := StrScan(PChar(FUrl), '?');
-  if P <> nil then ParseForm(P + 1, Q);
-  if FTrim or FEmptyToNull then Normalize(Q);
-  FQuery := Q;
+  Node := TJson.New(jkObject);
+  Cursor := StrScan(PChar(FUrl), '?');
+  if Cursor <> nil then ParseForm(Cursor + 1, Node);
+  if FTrim or FEmptyToNull then Normalize(Node);
+  FQuery := Node;
 end;
 
 function TRequest.IsJson: System.Boolean;
 var
-  T: string;
+  Text: string;
 begin
-  T := LowerCase(Header('Content-Type'));
-  Result := (Pos('/json', T) > 0) or (Pos('+json', T) > 0);
+  Text := LowerCase(Header('Content-Type'));
+  Result := (Pos('/json', Text) > 0) or (Pos('+json', Text) > 0);
 end;
 
 procedure TRequest.DoBuildInput;
 var
-  S: TSlice;
-  T, Kind: string;
-  J, C, Q: TJson;
-  P: PChar;
+  Slice: TSlice;
+  Text, Kind: string;
+  Node, Child, Document: TJson;
+  Cursor: PChar;
 begin
-  J := nil;
+  Node := nil;
   if FContent <> '' then
   begin
-    T := '';
-    if HeaderSlice('Content-Type', S) then SetString(T, S.P, S.Len);
-    Kind := LowerCase(T);
+    Text := '';
+    if HeaderSlice('Content-Type', Slice) then SetString(Text, Slice.Data, Slice.Len);
+    Kind := LowerCase(Text);
     { without Content-Type, tries JSON: this is an API }
     if (Kind = '') or (Pos('/json', Kind) > 0) or (Pos('+json', Kind) > 0) then
     begin
-      P := PChar(FContent);
-      while P^ in [' ', #9, #10, #13] do Inc(P);
-      if P < PChar(FContent) + Length(FContent) then
+      Cursor := PChar(FContent);
+      while Cursor^ in [' ', #9, #10, #13] do Inc(Cursor);
+      if Cursor < PChar(FContent) + Length(FContent) then
       begin
         try
-          J := ParseJson(FContent);
+          Node := ParseJson(FContent);
         except
           on EJsonEncoding do Abort(400, Trans('http.invalid_utf8'));
           on EJson do Abort(400, Trans('http.invalid_json'));
         end;
-        if not (J.Kind in [jkObject, jkArray]) then Abort(400, Trans('http.body_not_object'));
+        if not (Node.Kind in [jkObject, jkArray]) then Abort(400, Trans('http.body_not_object'));
       end;
     end
     else if Pos('application/x-www-form-urlencoded', Kind) = 1 then
     begin
-      J := TJson.New(jkObject);
+      Node := TJson.New(jkObject);
       { # has no special role in the body }
-      ParseForm(PChar(StringReplace(FContent, '#', '%23', [rfReplaceAll])), J);
+      ParseForm(PChar(StringReplace(FContent, '#', '%23', [rfReplaceAll])), Node);
     end
     else if Pos('multipart/form-data', Kind) = 1 then
     begin
       FInput := TJson.New(jkObject);
-      ParseMultipart(HeaderParam(T, 'boundary'));
-      J := FInput;
+      ParseMultipart(HeaderParam(Text, 'boundary'));
+      Node := FInput;
       FInput := nil;
     end;
   end;
   FFilesReady := True;
-  if J = nil then J := TJson.New(jkObject);
-  if FTrim or FEmptyToNull then Normalize(J);
+  if Node = nil then Node := TJson.New(jkObject);
+  if FTrim or FEmptyToNull then Normalize(Node);
   { the query fills in what the body lacks; if the key exists in both, the body wins }
-  if (J.Kind = jkObject) and (StrScan(PChar(FUrl), '?') <> nil) then
+  if (Node.Kind = jkObject) and (StrScan(PChar(FUrl), '?') <> nil) then
   begin
-    Q := QueryAll;
-    C := Q.First;
-    while C <> nil do
+    Document := QueryAll;
+    Child := Document.First;
+    while Child <> nil do
     begin
-      if J.Find(C.Key) = nil then J.Add(C.Key, C.Clone);
-      C := C.Next;
+      if Node.Find(Child.Key) = nil then Node.Add(Child.Key, Child.Clone);
+      Child := Child.Next;
     end;
   end;
-  FInput := J;
+  FInput := Node;
 end;
 
 { multipart/form-data. Binary safe: works by position, without relying on #0 }
@@ -1344,9 +1344,9 @@ var
   Mark, Head, Line, Name, FileName, Mime, Disp, Value: string;
   Pos0, HeadEnd, Stop, Parts, NextFile: SizeInt;
   I: LongInt;
-  F: TUploadedFile;
+  UploadedFile: TUploadedFile;
   HasFileName, Plain: System.Boolean;
-  P: PChar;
+  Cursor: PChar;
 
   procedure Bad;
   begin
@@ -1357,10 +1357,10 @@ var
   var
     Start: PChar;
   begin
-    Start := P;
-    while not (P^ in [#0, #13, #10]) do Inc(P);
-    SetString(Result, Start, P - Start);
-    while P^ in [#13, #10] do Inc(P);
+    Start := Cursor;
+    while not (Cursor^ in [#0, #13, #10]) do Inc(Cursor);
+    SetString(Result, Start, Cursor - Start);
+    while Cursor^ in [#13, #10] do Inc(Cursor);
   end;
 
 begin
@@ -1382,8 +1382,8 @@ begin
     Head := Copy(FContent, Pos0 + 1, HeadEnd - Pos0);
     Disp := '';
     Mime := '';
-    P := PChar(Head);
-    while P^ <> #0 do
+    Cursor := PChar(Head);
+    while Cursor^ <> #0 do
     begin
       Line := NextLine;
       if CompareText(Copy(Line, 1, 20), 'Content-Disposition:') = 0 then Disp := Trim(Copy(Line, 21, MaxInt))
@@ -1414,20 +1414,20 @@ begin
       { file field left blank }
       if (FileName = '') and (Value = '') then Continue;
       if Length(FFiles) >= MaxUploadFiles then Abort(400, Trans('http.too_many_files'));
-      F := TUploadedFile.Create;
-      F.Field := DotName(Name);
-      if F.Field[Length(F.Field)] = '.' then
+      UploadedFile := TUploadedFile.Create;
+      UploadedFile.Field := DotName(Name);
+      if UploadedFile.Field[Length(UploadedFile.Field)] = '.' then
       begin
         NextFile := 0;
         for I := 0 to High(FFiles) do
-          if Pos(F.Field, FFiles[I].Field) = 1 then Inc(NextFile);
-        F.Field := F.Field + IntToStr(NextFile);
+          if Pos(UploadedFile.Field, FFiles[I].Field) = 1 then Inc(NextFile);
+        UploadedFile.Field := UploadedFile.Field + IntToStr(NextFile);
       end;
-      F.ClientName := FileName;
-      F.ClientMime := Mime;
-      F.Content := Value;
+      UploadedFile.ClientName := FileName;
+      UploadedFile.ClientMime := Mime;
+      UploadedFile.Content := Value;
       SetLength(FFiles, Length(FFiles) + 1);
-      FFiles[High(FFiles)] := F;
+      FFiles[High(FFiles)] := UploadedFile;
     end
     else
     begin
@@ -1458,15 +1458,15 @@ end;
 function TRequest.Only(const Names: array of string): TJson;
 var
   I: LongInt;
-  J: TJson;
+  Node: TJson;
 begin
   Result := TJson.New(jkObject);
   for I := 0 to High(Names) do
   begin
-    J := All.Get(Names[I]);
-    if J = nil then Continue;
-    if Pos('.', Names[I]) = 0 then Result.Add(Names[I], J)
-    else PutPath(Result, Names[I], J);
+    Node := All.Get(Names[I]);
+    if Node = nil then Continue;
+    if Pos('.', Names[I]) = 0 then Result.Add(Names[I], Node)
+    else PutPath(Result, Names[I], Node);
   end;
 end;
 
@@ -1477,10 +1477,10 @@ end;
 
 function TRequest.Input(const Name: string; const Default: string): string;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Find(Name);
-  if J = nil then Result := Default else Result := J.AsString;
+  Node := Find(Name);
+  if Node = nil then Result := Default else Result := Node.AsString;
 end;
 
 function TRequest.Str(const Name: string; const Default: string): string;
@@ -1495,44 +1495,44 @@ end;
 
 function TRequest.Integer(const Name: string; Default: Int64): Int64;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Find(Name);
-  if (J = nil) or ((J.Kind = jkString) and J.IsBlank) then Exit(Default);
-  if not J.TryInt(Result) then WrongType(Name, 'integer');
+  Node := Find(Name);
+  if (Node = nil) or ((Node.Kind = jkString) and Node.IsBlank) then Exit(Default);
+  if not Node.TryInt(Result) then WrongType(Name, 'integer');
 end;
 
 function TRequest.Float(const Name: string; Default: Double): Double;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Find(Name);
-  if (J = nil) or ((J.Kind = jkString) and J.IsBlank) then Exit(Default);
-  if not J.TryFloat(Result) then WrongType(Name, 'numeric');
+  Node := Find(Name);
+  if (Node = nil) or ((Node.Kind = jkString) and Node.IsBlank) then Exit(Default);
+  if not Node.TryFloat(Result) then WrongType(Name, 'numeric');
 end;
 
 function TRequest.Money(const Name: string; Default: Currency): Currency;
 var
-  J: TJson;
-  D: Double;
+  Node: TJson;
+  Number: Double;
 begin
-  J := Find(Name);
-  if (J = nil) or ((J.Kind = jkString) and J.IsBlank) then Exit(Default);
-  if not J.TryFloat(D) or (Abs(D) > 9e14) then
+  Node := Find(Name);
+  if (Node = nil) or ((Node.Kind = jkString) and Node.IsBlank) then Exit(Default);
+  if not Node.TryFloat(Number) or (Abs(Number) > 9e14) then
   begin
     WrongType(Name, 'numeric');
     Exit(0);
   end;
-  Result := D;
+  Result := Number;
 end;
 
 function TRequest.Boolean(const Name: string; Default: System.Boolean): System.Boolean;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Find(Name);
-  if J = nil then Exit(Default);
-  case LowerCase(J.AsString) of
+  Node := Find(Name);
+  if Node = nil then Exit(Default);
+  case LowerCase(Node.AsString) of
     '1', 'true', 'on', 'yes': Result := True;
   else
     Result := False;
@@ -1541,11 +1541,11 @@ end;
 
 function TRequest.Date(const Name: string; Default: TDateTime): TDateTime;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Find(Name);
-  if (J = nil) or ((J.Kind = jkString) and J.IsBlank) then Exit(Default);
-  if (J.Kind <> jkString) or not ParseIsoDate(J.AsString, Result) then WrongType(Name, 'date');
+  Node := Find(Name);
+  if (Node = nil) or ((Node.Kind = jkString) and Node.IsBlank) then Exit(Default);
+  if (Node.Kind <> jkString) or not ParseIsoDate(Node.AsString, Result) then WrongType(Name, 'date');
 end;
 
 function TRequest.Collect(const Name: string): TJson;
@@ -1581,10 +1581,10 @@ end;
 
 function TRequest.Filled(const Name: string): System.Boolean;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Find(Name);
-  Result := (J <> nil) and not ((J.Kind = jkString) and J.IsBlank);
+  Node := Find(Name);
+  Result := (Node <> nil) and not ((Node.Kind = jkString) and Node.IsBlank);
 end;
 
 function TRequest.Filled(const Names: array of string): System.Boolean;
@@ -1637,10 +1637,10 @@ end;
 
 function TRequest.Query(const Name: string; const Default: string): string;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := QueryAll.Get(Name);
-  if (J = nil) or (J.Kind = jkNull) then Result := Default else Result := J.AsString;
+  Node := QueryAll.Get(Name);
+  if (Node = nil) or (Node.Kind = jkNull) then Result := Default else Result := Node.AsString;
 end;
 
 function TRequest.QueryInt(const Name: string; Default: Int64): Int64;
@@ -1678,11 +1678,11 @@ end;
 
 function TRequest.RouteValue(Index: LongInt): string;
 var
-  S: TSlice;
+  Slice: TSlice;
 begin
-  S := FValues[Index];
-  if S.P = nil then Exit('');
-  Result := DecodeText(S.P, S.Len, False);
+  Slice := FValues[Index];
+  if Slice.Data = nil then Exit('');
+  Result := DecodeText(Slice.Data, Slice.Len, False);
 end;
 
 function TRequest.Route(const Name: string): string;
@@ -1745,31 +1745,31 @@ end;
 
 function TRequest.Path: string;
 var
-  P, Stop: PChar;
+  Cursor, Stop: PChar;
 begin
-  P := PChar(FUrl);
-  while P^ = '/' do Inc(P);
-  Stop := P;
+  Cursor := PChar(FUrl);
+  while Cursor^ = '/' do Inc(Cursor);
+  Stop := Cursor;
   while not (Stop^ in [#0, '?', '#']) do Inc(Stop);
-  while (Stop > P) and (Stop[-1] = '/') do Dec(Stop);
-  if Stop = P then Exit('/');
-  SetString(Result, P, Stop - P);
+  while (Stop > Cursor) and (Stop[-1] = '/') do Dec(Stop);
+  if Stop = Cursor then Exit('/');
+  SetString(Result, Cursor, Stop - Cursor);
 end;
 
 function TRequest.IsPath(const Pattern: string): System.Boolean;
 var
-  P: string;
+  Piece: string;
 begin
-  P := Path;
-  Result := MatchesPattern(Pattern, UrlDecode(PChar(P), Length(P), False));
+  Piece := Path;
+  Result := MatchesPattern(Pattern, UrlDecode(PChar(Piece), Length(Piece), False));
 end;
 
 function TRequest.QueryString: string;
 var
-  P: PChar;
+  Cursor: PChar;
 begin
-  P := StrScan(PChar(FUrl), '?');
-  if P = nil then Result := '' else Result := P + 1;
+  Cursor := StrScan(PChar(FUrl), '?');
+  if Cursor = nil then Result := '' else Result := Cursor + 1;
 end;
 
 function TRequest.Scheme: string;
@@ -1778,44 +1778,44 @@ begin
 end;
 
 { first value of a comma-separated list }
-function FirstOf(const S: string): string;
+function FirstOf(const Text: string): string;
 var
-  I: LongInt;
+  Position: LongInt;
 begin
-  I := Pos(',', S);
-  if I = 0 then Result := Trim(S) else Result := Trim(Copy(S, 1, I - 1));
+  Position := Pos(',', Text);
+  if Position = 0 then Result := Trim(Text) else Result := Trim(Copy(Text, 1, Position - 1));
 end;
 
 function TRequest.IsSecure: System.Boolean;
 var
-  S: string;
+  Text: string;
 begin
   Result := FHttps;
   if not FTrusted then Exit;
-  S := FirstOf(Header('X-Forwarded-Proto'));
-  if S <> '' then Result := CompareText(S, 'https') = 0;
+  Text := FirstOf(Header('X-Forwarded-Proto'));
+  if Text <> '' then Result := CompareText(Text, 'https') = 0;
 end;
 
 function TRequest.HttpHost: string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
   if FTrusted then Result := FirstOf(Header('X-Forwarded-Host'));
   if Result = '' then Result := Header('Host');
-  for C in Result do
-    if not (C in ['A'..'Z', 'a'..'z', '0'..'9', '.', '-', '_', ':', '[', ']']) then
+  for Character in Result do
+    if not (Character in ['A'..'Z', 'a'..'z', '0'..'9', '.', '-', '_', ':', '[', ']']) then
       Abort(400, Trans('http.invalid_host'));
 end;
 
 function TRequest.Host: string;
 var
-  I: LongInt;
+  Position: LongInt;
 begin
   Result := LowerCase(HttpHost);
-  if (Result <> '') and (Result[1] = '[') then I := Pos(']:', Result) + 1
-  else I := Pos(':', Result);
-  if I > 1 then SetLength(Result, I - 1);
+  if (Result <> '') and (Result[1] = '[') then Position := Pos(']:', Result) + 1
+  else Position := Pos(':', Result);
+  if Position > 1 then SetLength(Result, Position - 1);
 end;
 
 function TRequest.Url: string;
@@ -1830,58 +1830,58 @@ begin
   if QueryString <> '' then Result := Result + '?' + QueryString;
 end;
 
-function TRequest.HeaderSlice(const Name: string; out S: TSlice): System.Boolean;
+function TRequest.HeaderSlice(const Name: string; out Slice: TSlice): System.Boolean;
 begin
-  Result := FindHeader(FHeaders, Name, S);
+  Result := FindHeader(FHeaders, Name, Slice);
 end;
 
 function TRequest.Header(const Name: string; const Default: string): string;
 var
-  S: TSlice;
+  Slice: TSlice;
 begin
-  if HeaderSlice(Name, S) then SetString(Result, S.P, S.Len) else Result := Default;
+  if HeaderSlice(Name, Slice) then SetString(Result, Slice.Data, Slice.Len) else Result := Default;
 end;
 
 function TRequest.HasHeader(const Name: string): System.Boolean;
 var
-  S: TSlice;
+  Slice: TSlice;
 begin
-  Result := HeaderSlice(Name, S);
+  Result := HeaderSlice(Name, Slice);
 end;
 
 function TRequest.BearerToken: string;
 var
-  S: TSlice;
+  Slice: TSlice;
 begin
   Result := '';
-  if HeaderSlice('Authorization', S) and (S.Len > 7) and (StrLIComp(S.P, 'Bearer ', 7) = 0) then
+  if HeaderSlice('Authorization', Slice) and (Slice.Len > 7) and (StrLIComp(Slice.Data, 'Bearer ', 7) = 0) then
   begin
-    SetString(Result, S.P + 7, S.Len - 7);
+    SetString(Result, Slice.Data + 7, Slice.Len - 7);
     Result := Trim(Result);
   end;
 end;
 
 function TRequest.Cookie(const Name: string; const Default: string): string;
 var
-  S: TSlice;
-  P, Stop, Start, Eq: PChar;
+  Slice: TSlice;
+  Cursor, Stop, Start, Eq: PChar;
 begin
   Result := Default;
-  if not HeaderSlice('Cookie', S) then Exit;
-  P := S.P;
-  Stop := P + S.Len;
-  while P < Stop do
+  if not HeaderSlice('Cookie', Slice) then Exit;
+  Cursor := Slice.Data;
+  Stop := Cursor + Slice.Len;
+  while Cursor < Stop do
   begin
-    while (P < Stop) and (P^ in [' ', ';']) do Inc(P);
-    Start := P;
+    while (Cursor < Stop) and (Cursor^ in [' ', ';']) do Inc(Cursor);
+    Start := Cursor;
     Eq := nil;
-    while (P < Stop) and (P^ <> ';') do
+    while (Cursor < Stop) and (Cursor^ <> ';') do
     begin
-      if (P^ = '=') and (Eq = nil) then Eq := P;
-      Inc(P);
+      if (Cursor^ = '=') and (Eq = nil) then Eq := Cursor;
+      Inc(Cursor);
     end;
     if (Eq <> nil) and (Eq - Start = Length(Name)) and (CompareByte(Start^, PChar(Name)^, Length(Name)) = 0) then
-      Exit(DecodeText(Eq + 1, P - Eq - 1, False));
+      Exit(DecodeText(Eq + 1, Cursor - Eq - 1, False));
   end;
 end;
 
@@ -1893,23 +1893,23 @@ end;
 { from left (client) to right (last hop) }
 function TRequest.Ips: TStringArray;
 var
-  P, Stop, Start: PChar;
+  Cursor, Stop, Start: PChar;
   Line, Item: string;
-  N: LongInt;
+  Size: LongInt;
 begin
   Result := nil;
-  N := 0;
+  Size := 0;
   if FTrusted then
   begin
     { X-Forwarded-For may come in more than one line: all of them count, in order }
-    P := PChar(FHeaders);
-    while P^ <> #0 do
+    Cursor := PChar(FHeaders);
+    while Cursor^ <> #0 do
     begin
-      Stop := P;
+      Stop := Cursor;
       while not (Stop^ in [#0, #10, #13]) do Inc(Stop);
-      if StrLIComp(P, 'X-Forwarded-For:', 16) = 0 then
+      if StrLIComp(Cursor, 'X-Forwarded-For:', 16) = 0 then
       begin
-        SetString(Line, P + 16, Stop - P - 16);
+        SetString(Line, Cursor + 16, Stop - Cursor - 16);
         Start := PChar(Line);
         while Start^ <> #0 do
         begin
@@ -1918,54 +1918,54 @@ begin
           if Start^ = ',' then Inc(Start);
           Item := CleanIp(Item);
           if Item = '' then Continue;
-          SetLength(Result, N + 1);
-          Result[N] := Item;
-          Inc(N);
+          SetLength(Result, Size + 1);
+          Result[Size] := Item;
+          Inc(Size);
           { absurdly long header: keep the last ones, which are the ones that matter }
-          if N > 64 then
+          if Size > 64 then
           begin
             Delete(Result, 0, 32);
-            N := Length(Result);
+            Size := Length(Result);
           end;
         end;
       end;
-      P := Stop;
-      while P^ in [#10, #13] do Inc(P);
+      Cursor := Stop;
+      while Cursor^ in [#10, #13] do Inc(Cursor);
     end;
   end;
-  SetLength(Result, N + 1);
-  Result[N] := FRemoteIp;
+  SetLength(Result, Size + 1);
+  Result[Size] := FRemoteIp;
 end;
 
 function TRequest.Ip: string;
 var
-  L: TStringArray;
+  Items: TStringArray;
   I: LongInt;
 begin
   if not FTrusted then Exit(FRemoteIp);
-  L := Ips;
+  Items := Ips;
   { The first one, from right to left, that is not one of our proxies. The last one is the connection, already known to be trusted.
     '*' trusts only that one: the rest of the list is written by the client }
-  for I := High(L) - 1 downto 0 do
-    if not MatchesProxy(L[I], False) then Exit(L[I]);
-  Result := L[0];
+  for I := High(Items) - 1 downto 0 do
+    if not MatchesProxy(Items[I], False) then Exit(Items[I]);
+  Result := Items[0];
 end;
 
 function TRequest.Accepts(const Types: array of string): System.Boolean;
 var
-  A, Item: string;
-  I, P: LongInt;
+  Text, Item: string;
+  I, Position: LongInt;
 begin
-  A := LowerCase(Header('Accept'));
-  if A = '' then Exit(True);
-  while A <> '' do
+  Text := LowerCase(Header('Accept'));
+  if Text = '' then Exit(True);
+  while Text <> '' do
   begin
-    P := Pos(',', A);
-    if P = 0 then P := Length(A) + 1;
-    Item := Trim(Copy(A, 1, P - 1));
-    A := Copy(A, P + 1, MaxInt);
-    P := Pos(';', Item);
-    if P > 0 then Item := Trim(Copy(Item, 1, P - 1));
+    Position := Pos(',', Text);
+    if Position = 0 then Position := Length(Text) + 1;
+    Item := Trim(Copy(Text, 1, Position - 1));
+    Text := Copy(Text, Position + 1, MaxInt);
+    Position := Pos(';', Item);
+    if Position > 0 then Item := Trim(Copy(Item, 1, Position - 1));
     if Item = '' then Continue;
     for I := 0 to High(Types) do
       if MatchesPattern(Item, LowerCase(Types[I])) then Exit(True);
@@ -1975,20 +1975,20 @@ end;
 
 function TRequest.WantsJson: System.Boolean;
 var
-  A: string;
+  Text: string;
 begin
   if FForceJson then Exit(True);
-  A := LowerCase(FirstOf(Header('Accept')));
-  Result := (Pos('/json', A) > 0) or (Pos('+json', A) > 0);
+  Text := LowerCase(FirstOf(Header('Accept')));
+  Result := (Pos('/json', Text) > 0) or (Pos('+json', Text) > 0);
 end;
 
 function TRequest.ExpectsJson: System.Boolean;
 var
-  A: string;
+  Text: string;
 begin
-  A := FirstOf(Header('Accept'));
+  Text := FirstOf(Header('Accept'));
   Result := WantsJson or ((CompareText(Header('X-Requested-With'), 'XMLHttpRequest') = 0) and
-    ((A = '') or (Pos('*/*', A) = 1)));
+    ((Text = '') or (Pos('*/*', Text) = 1)));
 end;
 
 { ---- user and attributes ---- }
@@ -2009,12 +2009,12 @@ begin
   Result := T(Found);
 end;
 
-procedure TRequest.SetUser(U: TAuthenticatable);
+procedure TRequest.SetUser(AUser: TAuthenticatable);
 begin
-  FUser := U;
+  FUser := AUser;
 end;
 
-procedure TRequest.SetAttribute(const Name: string; const V: TJsonValue);
+procedure TRequest.SetAttribute(const Name: string; const Value: TJsonValue);
 var
   Before: TScope;
 begin
@@ -2027,16 +2027,16 @@ begin
       SwitchScope(Before);
     end;
   end;
-  FAttributes.Put(Name, V);
+  FAttributes.Put(Name, Value);
 end;
 
 function TRequest.Attribute(const Name: string; const Default: string): string;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := nil;
-  if FAttributes <> nil then J := FAttributes.Find(Name);
-  if J = nil then Result := Default else Result := J.AsString;
+  Node := nil;
+  if FAttributes <> nil then Node := FAttributes.Find(Name);
+  if Node = nil then Result := Default else Result := Node.AsString;
 end;
 
 procedure TRequest.AddResponseHeader(const Name, Value: string);
@@ -2067,12 +2067,12 @@ end;
 
 function TRequest.Validate(const Rules, Messages: array of string): TJson;
 var
-  V: TValidator;
+  Validation: TValidator;
 begin
-  V := TValidator.Make(All, Rules, Messages, []);
-  V.Files := Files;
-  V.Validate;
-  Result := V.Validated;
+  Validation := TValidator.Make(All, Rules, Messages, []);
+  Validation.Files := Files;
+  Validation.Validate;
+  Result := Validation.Validated;
 end;
 
 function TRequest.InputSource: TJson;
@@ -2080,59 +2080,59 @@ begin
   Result := All;
 end;
 
-procedure TRequest.SetProp(Obj: TObject; P: PPropInfo; const Where: string; J: TJson);
+procedure TRequest.SetProp(Obj: TObject; Prop: PPropInfo; const Where: string; AJson: TJson);
 var
-  I: Int64;
-  D: Double;
-  T: TDateTime;
+  Index: Int64;
+  Number: Double;
+  Moment: TDateTime;
   Child: TObject;
-  E: LongInt;
+  EnumValue: LongInt;
 begin
-  case P^.PropType^.Kind of
-    tkBool: SetOrdProp(Obj, P, Ord(J.AsBool or (LowerCase(J.AsString) = 'on') or (LowerCase(J.AsString) = 'yes')));
+  case Prop^.PropType^.Kind of
+    tkBool: SetOrdProp(Obj, Prop, Ord(AJson.AsBool or (LowerCase(AJson.AsString) = 'on') or (LowerCase(AJson.AsString) = 'yes')));
     tkInteger, tkInt64:
       begin
-        if (J.Kind = jkString) and J.IsBlank then Exit;
-        if not J.TryInt(I) then WrongType(Where, 'integer');
-        if (P^.PropType^.Kind = tkInteger) and
-           ((I < GetTypeData(P^.PropType)^.MinValue) or (I > GetTypeData(P^.PropType)^.MaxValue)) and
-           (GetTypeData(P^.PropType)^.OrdType <> otULong) then
+        if (AJson.Kind = jkString) and AJson.IsBlank then Exit;
+        if not AJson.TryInt(Index) then WrongType(Where, 'integer');
+        if (Prop^.PropType^.Kind = tkInteger) and
+           ((Index < GetTypeData(Prop^.PropType)^.MinValue) or (Index > GetTypeData(Prop^.PropType)^.MaxValue)) and
+           (GetTypeData(Prop^.PropType)^.OrdType <> otULong) then
           WrongType(Where, 'integer');
-        if P^.PropType^.Kind = tkInteger then SetOrdProp(Obj, P, I) else SetInt64Prop(Obj, P, I);
+        if Prop^.PropType^.Kind = tkInteger then SetOrdProp(Obj, Prop, Index) else SetInt64Prop(Obj, Prop, Index);
       end;
     tkEnumeration:
       begin
-        E := GetEnumValue(P^.PropType, J.AsString);
-        if E < 0 then WrongType(Where, 'enum');
-        SetOrdProp(Obj, P, E);
+        EnumValue := GetEnumValue(Prop^.PropType, AJson.AsString);
+        if EnumValue < 0 then WrongType(Where, 'enum');
+        SetOrdProp(Obj, Prop, EnumValue);
       end;
     tkAString:
       begin
-        if J.Kind in [jkArray, jkObject] then WrongType(Where, 'string');
-        SetStrProp(Obj, P, J.AsString);
+        if AJson.Kind in [jkArray, jkObject] then WrongType(Where, 'string');
+        SetStrProp(Obj, Prop, AJson.AsString);
       end;
     tkFloat:
       begin
-        if (J.Kind = jkString) and J.IsBlank then Exit;
-        if (P^.PropType = TypeInfo(TDateTime)) or (P^.PropType = TypeInfo(TDate)) then
+        if (AJson.Kind = jkString) and AJson.IsBlank then Exit;
+        if (Prop^.PropType = TypeInfo(TDateTime)) or (Prop^.PropType = TypeInfo(TDate)) then
         begin
-          if not ParseIsoDate(J.AsString, T) then WrongType(Where, 'date');
-          SetFloatProp(Obj, P, T);
+          if not ParseIsoDate(AJson.AsString, Moment) then WrongType(Where, 'date');
+          SetFloatProp(Obj, Prop, Moment);
         end
         else
         begin
-          if not J.TryFloat(D) then WrongType(Where, 'numeric');
-          SetFloatProp(Obj, P, D);
+          if not AJson.TryFloat(Number) then WrongType(Where, 'numeric');
+          SetFloatProp(Obj, Prop, Number);
         end;
       end;
     tkClass:
-      if GetTypeData(P^.PropType)^.ClassType.InheritsFrom(TJson) then SetObjectProp(Obj, P, J)
-      else if GetTypeData(P^.PropType)^.ClassType.InheritsFrom(TManaged) then
+      if GetTypeData(Prop^.PropType)^.ClassType.InheritsFrom(TJson) then SetObjectProp(Obj, Prop, AJson)
+      else if GetTypeData(Prop^.PropType)^.ClassType.InheritsFrom(TManaged) then
       begin
-        if J.Kind <> jkObject then WrongType(Where, 'array');
-        Child := GetTypeData(P^.PropType)^.ClassType.Create;
-        SetObjectProp(Obj, P, Child);
-        Fill(Child, J, Where + '.');
+        if AJson.Kind <> jkObject then WrongType(Where, 'array');
+        Child := GetTypeData(Prop^.PropType)^.ClassType.Create;
+        SetObjectProp(Obj, Prop, Child);
+        Fill(Child, AJson, Where + '.');
       end;
   end;
 end;
@@ -2140,20 +2140,20 @@ end;
 procedure TRequest.Fill(Obj: TObject; Source: TJson; const Prefix: string);
 var
   Props: PPropList;
-  I, N: LongInt;
-  J: TJson;
+  I, Count: LongInt;
+  Node: TJson;
   Name: string;
 begin
   if Obj.ClassInfo = nil then raise Exception.Create(Obj.ClassName + ' has no published properties');
   Props := nil;
-  N := GetPropList(PTypeInfo(Obj.ClassInfo), Props);
+  Count := GetPropList(PTypeInfo(Obj.ClassInfo), Props);
   try
-    for I := 0 to N - 1 do
+    for I := 0 to Count - 1 do
     begin
       if Props^[I]^.SetProc = nil then Continue;
       Name := SnakeCase(Props^[I]^.Name);
-      J := Source.Find(Name);
-      if (J <> nil) and (J.Kind <> jkNull) then SetProp(Obj, Props^[I], Prefix + Name, J);
+      Node := Source.Find(Name);
+      if (Node <> nil) and (Node.Kind <> jkNull) then SetProp(Obj, Props^[I], Prefix + Name, Node);
     end;
   finally
     if Props <> nil then FreeMem(Props);
@@ -2223,23 +2223,23 @@ end;
 
 procedure TFormRequest.ValidateResolved;
 var
-  V: TValidator;
+  Validation: TValidator;
 begin
   PrepareForValidation;
   if not Authorize then FailedAuthorization;
-  V := TValidator.Make(ValidationData, Rules, [], []);
+  Validation := TValidator.Make(ValidationData, Rules, [], []);
   { only called if there are errors }
-  V.MessagesFrom := @Messages;
-  V.AttributesFrom := @Attributes;
-  V.Files := Files;
-  V.StopOnFirstFailure(StopOnFirstFailure);
-  V.After(@After);
-  if V.Fails then
+  Validation.MessagesFrom := @Messages;
+  Validation.AttributesFrom := @Attributes;
+  Validation.Files := Files;
+  Validation.StopOnFirstFailure(StopOnFirstFailure);
+  Validation.After(@After);
+  if Validation.Fails then
   begin
-    FailedValidation(V);
-    V.Validate; { an overridden FailedValidation must not let invalid data through }
+    FailedValidation(Validation);
+    Validation.Validate; { an overridden FailedValidation must not let invalid data through }
   end;
-  FValidated := V.Validated;
+  FValidated := Validation.Validated;
   PassedValidation;
 end;
 
@@ -2251,11 +2251,11 @@ end;
 
 function TFormRequest.Validated(const Key: string; const Default: string): string;
 var
-  J: TJson;
+  Node: TJson;
 begin
-  J := Safe;
-  J := J.Get(Key);
-  if (J = nil) or (J.Kind = jkNull) then Result := Default else Result := J.AsString;
+  Node := Safe;
+  Node := Node.Get(Key);
+  if (Node = nil) or (Node.Kind = jkNull) then Result := Default else Result := Node.AsString;
 end;
 
 function TFormRequest.Safe: TJson;
@@ -2276,10 +2276,10 @@ begin
   inherited Destroy;
 end;
 
-function TResponse.JsonText(const S: string; AStatus: LongInt): TResponse;
+function TResponse.JsonText(const Text: string; AStatus: LongInt): TResponse;
 begin
   FStatus := AStatus;
-  FContent := S;
+  FContent := Text;
   FType := 'application/json';
   Result := Self;
 end;
@@ -2295,10 +2295,10 @@ begin
 end;
 
 { "!..." is an internal server command (send a file from disk): it must never come from outside }
-function SafeType(const S: string): string;
+function SafeType(const Text: string): string;
 begin
-  CheckHeader('Content-Type', S);
-  if (S = '') or (S[1] = '!') then Result := 'application/octet-stream' else Result := S;
+  CheckHeader('Content-Type', Text);
+  if (Text = '') or (Text[1] = '!') then Result := 'application/octet-stream' else Result := Text;
 end;
 
 function TResponse.Make(const Text: string; AStatus: LongInt; const ContentType: string): TResponse;
@@ -2358,12 +2358,12 @@ end;
 { ASCII name for old clients and filename* with the real name }
 function Attachment(const Name: string): string;
 var
-  C: Char;
+  Character: Char;
   Ascii: string;
 begin
   Ascii := '';
-  for C in Name do
-    if C in [' '..'~'] - ['"', '\', '/', '%'] then Ascii := Ascii + C
+  for Character in Name do
+    if Character in [' '..'~'] - ['"', '\', '/', '%'] then Ascii := Ascii + Character
     else if (Ascii = '') or (Ascii[Length(Ascii)] <> '_') then Ascii := Ascii + '_';
   Result := 'attachment; filename="' + Ascii + '"';
   if Ascii <> Name then Result := Result + '; filename*=UTF-8''''' + UrlEncode(Name);
@@ -2417,55 +2417,55 @@ begin
   Result := Self;
 end;
 
-function TResponse.SetContent(const S: string): TResponse;
+function TResponse.SetContent(const Text: string): TResponse;
 begin
-  FContent := S;
+  FContent := Text;
   Result := Self;
 end;
 
 { line of a header inside the text; 0 if there is none }
 function FindLine(const Headers, Name: string; out Len: LongInt): LongInt;
 var
-  I, Start: LongInt;
+  Index, Start: LongInt;
 begin
   Start := 1;
   Len := 0;
   while Start <= Length(Headers) do
   begin
-    I := Start;
-    while (I <= Length(Headers)) and (Headers[I] <> #13) do Inc(I);
-    if (I - Start > Length(Name)) and (Headers[Start + Length(Name)] = ':') and
+    Index := Start;
+    while (Index <= Length(Headers)) and (Headers[Index] <> #13) do Inc(Index);
+    if (Index - Start > Length(Name)) and (Headers[Start + Length(Name)] = ':') and
        (StrLIComp(@Headers[Start], PChar(Name), Length(Name)) = 0) then
     begin
-      Len := I - Start;
+      Len := Index - Start;
       Exit(Start);
     end;
-    Start := I + 2;
+    Start := Index + 2;
   end;
   Result := 0;
 end;
 
 function TResponse.GetHeader(const Name: string): string;
 var
-  I, Len: LongInt;
+  Line, Len: LongInt;
 begin
   if CompareText(Name, 'Content-Type') = 0 then Exit(FType);
-  I := FindLine(FHeaders, Name, Len);
-  if I = 0 then Result := ''
-  else Result := Trim(Copy(FHeaders, I + Length(Name) + 1, Len - Length(Name) - 1));
+  Line := FindLine(FHeaders, Name, Len);
+  if Line = 0 then Result := ''
+  else Result := Trim(Copy(FHeaders, Line + Length(Name) + 1, Len - Length(Name) - 1));
 end;
 
 function TResponse.WithoutHeader(const Name: string): TResponse;
 var
-  I, Len: LongInt;
+  Line, Len: LongInt;
 begin
   Result := Self;
   repeat
-    I := FindLine(FHeaders, Name, Len);
-    if I = 0 then Exit;
-    Delete(FHeaders, I, Len + 2);
+    Line := FindLine(FHeaders, Name, Len);
+    if Line = 0 then Exit;
+    Delete(FHeaders, Line, Len + 2);
     { it was the last line: the line break of the previous one is left over }
-    if (Length(FHeaders) >= 2) and (I > Length(FHeaders)) then SetLength(FHeaders, Length(FHeaders) - 2);
+    if (Length(FHeaders) >= 2) and (Line > Length(FHeaders)) then SetLength(FHeaders, Length(FHeaders) - 2);
   until False;
 end;
 
@@ -2500,38 +2500,38 @@ begin
   Result := Self;
 end;
 
-function HttpDate(D: TDateTime): string;
+function HttpDate(Moment: TDateTime): string;
 const
   Days: array[1..7] of string = ('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat');
   Months: array[1..12] of string = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec');
 var
-  Y, M, Day: Word;
+  Year, Month, Day: Word;
 begin
-  DecodeDate(D, Y, M, Day);
-  Result := Days[DayOfWeek(D)] + ', ' + FormatDateTime('dd', D) + ' ' + Months[M] + ' ' + FormatDateTime('yyyy hh":"nn":"ss', D) + ' GMT';
+  DecodeDate(Moment, Year, Month, Day);
+  Result := Days[DayOfWeek(Moment)] + ', ' + FormatDateTime('dd', Moment) + ' ' + Months[Month] + ' ' + FormatDateTime('yyyy hh":"nn":"ss', Moment) + ' GMT';
 end;
 
 function TResponse.Cookie(const Name, Value: string; Minutes: Int64; const Path: string; const Domain: string;
   Secure: System.Boolean; HttpOnly: System.Boolean; const SameSite: string): TResponse;
 var
-  S: string;
-  C: Char;
+  Text: string;
+  Character: Char;
 begin
   if Name = '' then raise Exception.Create('Cookie without a name');
-  for C in Name do
-    if not (C in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.']) then raise Exception.Create('Invalid cookie name');
+  for Character in Name do
+    if not (Character in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.']) then raise Exception.Create('Invalid cookie name');
   if (Pos(';', Path) > 0) or (Pos(';', Domain) > 0) or (Pos(';', SameSite) > 0) then
     raise Exception.Create('Cookie with ; in an attribute');
-  S := Name + '=' + UrlEncode(Value);
+  Text := Name + '=' + UrlEncode(Value);
   if Minutes <> 0 then
-    S := S + '; Expires=' + HttpDate(LocalTimeToUniversal(Now) + Minutes / 1440) + '; Max-Age=' +
+    Text := Text + '; Expires=' + HttpDate(LocalTimeToUniversal(Now) + Minutes / 1440) + '; Max-Age=' +
       IntToStr(Minutes * 60 * Ord(Minutes > 0));
-  if Path <> '' then S := S + '; Path=' + Path;
-  if Domain <> '' then S := S + '; Domain=' + Domain;
-  if Secure then S := S + '; Secure';
-  if HttpOnly then S := S + '; HttpOnly';
-  if SameSite <> '' then S := S + '; SameSite=' + SameSite;
-  Result := Header('Set-Cookie', S, False);
+  if Path <> '' then Text := Text + '; Path=' + Path;
+  if Domain <> '' then Text := Text + '; Domain=' + Domain;
+  if Secure then Text := Text + '; Secure';
+  if HttpOnly then Text := Text + '; HttpOnly';
+  if SameSite <> '' then Text := Text + '; SameSite=' + SameSite;
+  Result := Header('Set-Cookie', Text, False);
 end;
 
 function TResponse.WithoutCookie(const Name: string; const Path: string; const Domain: string): TResponse;

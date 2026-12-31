@@ -15,19 +15,19 @@ end;
 procedure TResourceRoutes.Rebuild;
 var
   Parts, Dirs: TStringArray;
-  I, K: Integer;
+  I, Index: Integer;
   Full, Own, Lead, Tail, FullName, OwnName, Base, Param: string;
-  R: TRoute;
+  Route: TRoute;
   Member: Boolean;
 
   function Piece(const Part: string): string;
   var
-    X: Integer;
+    First: Integer;
   begin
     Param := ParamOf(Part);
     Result := '{' + Param;
-    for X := 0 to High(FFields) do
-      if FFields[X].Param = Param then Result := Result + ':' + FFields[X].Field;
+    for First := 0 to High(FFields) do
+      if FFields[First].Param = Param then Result := Result + ':' + FFields[First].Field;
     Result := Result + '}';
   end;
 
@@ -47,29 +47,29 @@ begin
 
   for I := 0 to High(FItems) do
   begin
-    R := FItems[I].Route;
+    Route := FItems[I].Route;
     Member := (FItems[I].Action = 'show') or (FItems[I].Action = 'update') or (FItems[I].Action = 'destroy');
     if FShallow and Member then
     begin
       Base := Own;
-      R.FName := OwnName;
+      Route.FName := OwnName;
     end
     else
     begin
       Base := Full;
-      R.FName := FullName;
+      Route.FName := FullName;
     end;
     if Member then Base := Base + Tail;
-    R.FPath := JoinPath(FAttr.Prefix, JoinPath(Lead, Base));
-    if FItems[I].Name <> '' then R.FName := FItems[I].Name else R.FName := R.FName + '.' + FItems[I].Action;
-    R.FName := FAttr.NamePrefix + R.FName;
+    Route.FPath := JoinPath(FAttr.Prefix, JoinPath(Lead, Base));
+    if FItems[I].Name <> '' then Route.FName := FItems[I].Name else Route.FName := Route.FName + '.' + FItems[I].Action;
+    Route.FName := FAttr.NamePrefix + Route.FName;
     { the models come after the parameters already in the group prefix }
-    K := 0;
-    for Param in SplitBy(R.FPath, '/') do
-      if (Param <> '') and (Param[1] = '{') then Inc(K);
-    R.FFirstModel := K - Ord(Member and not FSingleton) - FController.ParentCount;
-    if FController.ParentCount = 0 then R.FFirstModel := K - 1;
-    if R.FFirstModel < 0 then R.FFirstModel := 0;
+    Index := 0;
+    for Param in SplitBy(Route.FPath, '/') do
+      if (Param <> '') and (Param[1] = '{') then Inc(Index);
+    Route.FFirstModel := Index - Ord(Member and not FSingleton) - FController.ParentCount;
+    if FController.ParentCount = 0 then Route.FFirstModel := Index - 1;
+    if Route.FFirstModel < 0 then Route.FFirstModel := 0;
   end;
 end;
 
@@ -77,22 +77,22 @@ function TResourceRoutes.Each(const Actions: array of string): TFPList;
 var
   I, K: Integer;
   Found: Boolean;
-  A: string;
+  Text: string;
 begin
   Result := TFPList.Create;
   try
     for K := 0 to High(Actions) do
     begin
-      A := LowerCase(Actions[K]);
-      if A = 'delete' then A := 'destroy';
+      Text := LowerCase(Actions[K]);
+      if Text = 'delete' then Text := 'destroy';
       Found := False;
       for I := 0 to High(FItems) do
-        if FItems[I].Action = A then
+        if FItems[I].Action = Text then
         begin
           Result.Add(FItems[I].Route);
           Found := True;
         end;
-      if not Found and not InList(A, ['index', 'store', 'show', 'update', 'destroy']) then
+      if not Found and not InList(Text, ['index', 'store', 'show', 'update', 'destroy']) then
         raise ERouting.CreateFmt('ApiResource %s: unknown action %s', [FResource, Actions[K]]);
     end;
   except
@@ -103,29 +103,29 @@ end;
 
 function TResourceRoutes.Only(const Actions: array of string): TResourceRoutes;
 var
-  L: TFPList;
+  List: TFPList;
   I: Integer;
 begin
-  L := Each(Actions);
+  List := Each(Actions);
   try
     for I := 0 to High(FItems) do
-      if L.IndexOf(FItems[I].Route) < 0 then FItems[I].Route.FRemoved := True;
+      if List.IndexOf(FItems[I].Route) < 0 then FItems[I].Route.FRemoved := True;
   finally
-    L.Free;
+    List.Free;
   end;
   Result := Self;
 end;
 
 function TResourceRoutes.Excluding(const Actions: array of string): TResourceRoutes;
 var
-  L: TFPList;
+  List: TFPList;
   I: Integer;
 begin
-  L := Each(Actions);
+  List := Each(Actions);
   try
-    for I := 0 to L.Count - 1 do TRoute(L[I]).FRemoved := True;
+    for I := 0 to List.Count - 1 do TRoute(List[I]).FRemoved := True;
   finally
-    L.Free;
+    List.Free;
   end;
   Result := Self;
 end;
@@ -153,15 +153,15 @@ end;
 
 function TResourceRoutes.Parameters(const Pairs: array of string): TResourceRoutes;
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
   if Odd(Length(Pairs)) then raise ERouting.Create('Parameters expects pairs: resource, parameter');
   for I := 0 to Length(Pairs) div 2 - 1 do
   begin
-    N := Length(FParams);
-    SetLength(FParams, N + 1);
-    FParams[N].Resource := Pairs[I * 2];
-    FParams[N].Param := Pairs[I * 2 + 1];
+    Size := Length(FParams);
+    SetLength(FParams, Size + 1);
+    FParams[Size].Resource := Pairs[I * 2];
+    FParams[Size].Param := Pairs[I * 2 + 1];
   end;
   Rebuild;
   Result := Self;
@@ -178,15 +178,15 @@ end;
 
 function TResourceRoutes.Scoped(const Fields: array of string): TResourceRoutes;
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
   if Odd(Length(Fields)) then raise ERouting.Create('Scoped expects pairs: parameter, field');
   for I := 0 to Length(Fields) div 2 - 1 do
   begin
-    N := Length(FFields);
-    SetLength(FFields, N + 1);
-    FFields[N].Param := Fields[I * 2];
-    FFields[N].Field := Fields[I * 2 + 1];
+    Size := Length(FFields);
+    SetLength(FFields, Size + 1);
+    FFields[Size].Param := Fields[I * 2];
+    FFields[Size].Field := Fields[I * 2 + 1];
   end;
   for I := 0 to High(FItems) do FItems[I].Route.ScopeBindings;
   Rebuild;
@@ -201,21 +201,21 @@ begin
   Result := Self;
 end;
 
-function TResourceRoutes.Middleware(const S: string): TResourceRoutes;
+function TResourceRoutes.Middleware(const Name: string): TResourceRoutes;
 begin
-  Result := Middleware([S]);
+  Result := Middleware([Name]);
 end;
 
 function TResourceRoutes.MiddlewareFor(const Actions, List: array of string): TResourceRoutes;
 var
-  L: TFPList;
+  Entries: TFPList;
   I: Integer;
 begin
-  L := Each(Actions);
+  Entries := Each(Actions);
   try
-    for I := 0 to L.Count - 1 do TRoute(L[I]).Middleware(List);
+    for I := 0 to Entries.Count - 1 do TRoute(Entries[I]).Middleware(List);
   finally
-    L.Free;
+    Entries.Free;
   end;
   Result := Self;
 end;
@@ -230,14 +230,14 @@ end;
 
 function TResourceRoutes.WithoutMiddlewareFor(const Actions, List: array of string): TResourceRoutes;
 var
-  L: TFPList;
+  Entries: TFPList;
   I: Integer;
 begin
-  L := Each(Actions);
+  Entries := Each(Actions);
   try
-    for I := 0 to L.Count - 1 do TRoute(L[I]).WithoutMiddleware(List);
+    for I := 0 to Entries.Count - 1 do TRoute(Entries[I]).WithoutMiddleware(List);
   finally
-    L.Free;
+    Entries.Free;
   end;
   Result := Self;
 end;
@@ -248,15 +248,15 @@ const
   Abilities: array[0..4] of string = ('viewAny', 'create', 'view', 'update', 'delete');
 var
   I, K: Integer;
-  P: string;
+  Path: string;
 begin
   if FSingleton then raise ERouting.CreateFmt('%s: ApiSingleton has no model in the URL; use Can on each route', [FResource]);
-  P := Param;
-  if P = '' then P := ParamOf(Copy(FResource, LastDelimiter('./', FResource) + 1, MaxInt));
+  Path := Param;
+  if Path = '' then Path := ParamOf(Copy(FResource, LastDelimiter('./', FResource) + 1, MaxInt));
   for I := 0 to High(FItems) do
     for K := 0 to 4 do
       if FItems[I].Action = Actions[K] then
-        if K < 2 then FItems[I].Route.Can(Abilities[K], Model) else FItems[I].Route.Can(Abilities[K], P);
+        if K < 2 then FItems[I].Route.Can(Abilities[K], Model) else FItems[I].Route.Can(Abilities[K], Path);
   Result := Self;
 end;
 
@@ -291,15 +291,15 @@ end;
 
 function TResourceRoutes.WithTrashed(const Actions: array of string): TResourceRoutes;
 var
-  L: TFPList;
+  List: TFPList;
   I: Integer;
 begin
   if Length(Actions) = 0 then Exit(WithTrashed(['show', 'update']));
-  L := Each(Actions);
+  List := Each(Actions);
   try
-    for I := 0 to L.Count - 1 do TRoute(L[I]).WithTrashed;
+    for I := 0 to List.Count - 1 do TRoute(List[I]).WithTrashed;
   finally
-    L.Free;
+    List.Free;
   end;
   Result := Self;
 end;

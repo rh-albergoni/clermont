@@ -2,12 +2,12 @@
 
 { ---------- reading rows ---------- }
 
-function KeyFrom(const V: TDbValue; AsText: Boolean): TKey; forward;
+function KeyFrom(const Value: TDbValue; AsText: Boolean): TKey; forward;
 
 procedure TModelSink.Start(Stmt: TDbStmt);
 var
   I: Integer;
-  N: string;
+  Name: string;
 begin
   if Stmt.MapKey <> Pointer(Info) then
   begin
@@ -19,18 +19,18 @@ begin
     SetLength(Map.Bools, Length(Stmt.Cols));
     for I := 0 to High(Stmt.Cols) do
     begin
-      N := Stmt.Cols[I].Name;
-      Map.Names[I] := N;
-      Map.Prop[I] := Info.PropOf(N);
+      Name := Stmt.Cols[I].Name;
+      Map.Names[I] := Name;
+      Map.Prop[I] := Info.PropOf(Name);
       if Map.Prop[I] >= 0 then Continue;
       Map.Prop[I] := mcExtra;
-      Map.Bools[I] := ListHas(Bools, N);
-      if N = ThroughCol then Map.Prop[I] := mcThrough
-      else if N = RowCol then Map.Prop[I] := mcIgnore
-      else if Copy(N, 1, 6) = 'pivot_' then
+      Map.Bools[I] := ListHas(Bools, Name);
+      if Name = ThroughCol then Map.Prop[I] := mcThrough
+      else if Name = RowCol then Map.Prop[I] := mcIgnore
+      else if Copy(Name, 1, 6) = 'pivot_' then
       begin
         Map.Prop[I] := mcPivot;
-        AddName(Map.PivotNames, Copy(N, 7, MaxInt));
+        AddName(Map.PivotNames, Copy(Name, 7, MaxInt));
       end;
     end;
     Stmt.MapKey := Info;
@@ -38,32 +38,32 @@ begin
   Map := TRowMap(Stmt.Map);
 end;
 
-procedure AddExtra(M: TModelBase; Map: TRowMap; I: Integer; C: PDbCell; Rel: TRelationDef);
+procedure AddExtra(Model: TModelBase; Map: TRowMap; Index: Integer; Cell: PDbCell; Rel: TRelationDef);
 var
-  R: PModelMore;
-  N: Integer;
+  More: PModelMore;
+  Size: Integer;
 begin
-  if Map.Prop[I] = mcIgnore then Exit;
-  R := M.More;
-  case Map.Prop[I] of
-    mcExtra: M.SetExtra(Map.Names[I], CellToValue(C), Map.Bools[I]);
-    mcThrough: R^.Through := CellToValue(C);
+  if Map.Prop[Index] = mcIgnore then Exit;
+  More := Model.More;
+  case Map.Prop[Index] of
+    mcExtra: Model.SetExtra(Map.Names[Index], CellToValue(Cell), Map.Bools[Index]);
+    mcThrough: More^.Through := CellToValue(Cell);
     mcPivot:
       begin
-        if R^.Pivot = nil then
+        if More^.Pivot = nil then
         begin
-          R^.Pivot := TPivot.Create;
-          R^.Pivot.FNames := Map.PivotNames; { shared: nobody modifies it }
-          R^.PivotName := 'pivot';
+          More^.Pivot := TPivot.Create;
+          More^.Pivot.FNames := Map.PivotNames; { shared: nobody modifies it }
+          More^.PivotName := 'pivot';
           if Rel <> nil then
           begin
-            R^.PivotName := Rel.FPivotName;
-            R^.Pivot.FTable := Rel.FTable;
+            More^.PivotName := Rel.FPivotName;
+            More^.Pivot.FTable := Rel.FTable;
           end;
         end;
-        N := Length(R^.Pivot.FValues);
-        SetLength(R^.Pivot.FValues, N + 1);
-        R^.Pivot.FValues[N] := CellToValue(C);
+        Size := Length(More^.Pivot.FValues);
+        SetLength(More^.Pivot.FValues, Size + 1);
+        More^.Pivot.FValues[Size] := CellToValue(Cell);
       end;
   end;
 end;
@@ -73,107 +73,107 @@ type
 
 { The common path of WriteProp + ReadProp, without a local string (which would cost a try/finally per field).
   False = not a simple case }
-function StoreDirect(M: Pointer; A: PModelProp; C: PDbCell; O: POrig): Boolean;
+function StoreDirect(Address: Pointer; Prop: PModelProp; Cell: PDbCell; Original: POrig): Boolean;
 var
-  P: Pointer;
+  Data: Pointer;
 begin
   Result := False;
-  if not A^.Direct or A^.IsNullable then Exit;
-  P := M + A^.Offset;
-  case A^.Kind of
+  if not Prop^.Direct or Prop^.IsNullable then Exit;
+  Data := Address + Prop^.Offset;
+  case Prop^.Kind of
     pkInt64:
       begin
-        if C^.Kind <> dkInt then Exit;
-        PInt64(P)^ := C^.I;
-        O^.Num := C^.I;
+        if Cell^.Kind <> dkInt then Exit;
+        PInt64(Data)^ := Cell^.Int;
+        Original^.Num := Cell^.Int;
       end;
     pkInt32:
       begin
-        if not (C^.Kind in [dkInt, dkUInt]) or (C^.I > High(LongInt)) or (C^.I < Low(LongInt)) then Exit;
-        PLongint(P)^ := C^.I;
-        O^.Num := C^.I;
+        if not (Cell^.Kind in [dkInt, dkUInt]) or (Cell^.Int > High(LongInt)) or (Cell^.Int < Low(LongInt)) then Exit;
+        PLongint(Data)^ := Cell^.Int;
+        Original^.Num := Cell^.Int;
       end;
     pkText:
       begin
-        if (C^.Kind <> dkText) or (A^.Cast = ckEncrypted) then Exit;
-        SetString(O^.Str, C^.P, C^.Len);
-        PAnsiString(P)^ := O^.Str;
+        if (Cell^.Kind <> dkText) or (Prop^.Cast = ckEncrypted) then Exit;
+        SetString(Original^.Str, Cell^.Data, Cell^.Len);
+        PAnsiString(Data)^ := Original^.Str;
       end;
     pkMoney:
       begin
-        if C^.Kind <> dkDecimal then Exit;
-        O^.Num := TextToMoney(C^.P, C^.Len);
-        PInt64(P)^ := O^.Num;
+        if Cell^.Kind <> dkDecimal then Exit;
+        Original^.Num := TextToMoney(Cell^.Data, Cell^.Len);
+        PInt64(Data)^ := Original^.Num;
       end;
     pkDate, pkDateTime, pkDouble:
       begin
-        if not (C^.Kind in [dkDate, dkDateTime, dkFloat]) then Exit;
-        PDouble(P)^ := C^.D;
-        if C^.D <> 0 then O^.Num := PInt64(@C^.D)^ else O^.Num := 0;
+        if not (Cell^.Kind in [dkDate, dkDateTime, dkFloat]) then Exit;
+        PDouble(Data)^ := Cell^.Float;
+        if Cell^.Float <> 0 then Original^.Num := PInt64(@Cell^.Float)^ else Original^.Num := 0;
       end;
     pkBool:
       begin
-        if C^.Kind <> dkInt then Exit;
-        O^.Num := Ord(C^.I <> 0);
-        SetOrdAt(P, A^.Size, O^.Num);
+        if Cell^.Kind <> dkInt then Exit;
+        Original^.Num := Ord(Cell^.Int <> 0);
+        SetOrdAt(Data, Prop^.Size, Original^.Num);
       end;
   else
     Exit;
   end;
-  O^.State := osValue;
+  Original^.State := osValue;
   Result := True;
 end;
 
 procedure TModelSink.Row(Cells: PDbCell);
 var
-  M: TModelBase;
-  I, P: Integer;
-  O: ^TOrig;
-  A: PModelProp;
-  C: PDbCell;
+  Model: TModelBase;
+  I, Prop: Integer;
+  Original: ^TOrig;
+  Props: PModelProp;
+  Cell: PDbCell;
 begin
-  if One <> nil then M := One
+  if One <> nil then Model := One
   else
   begin
     { FInfo before the constructor: that is how it knows not to set the initial values }
-    M := TModelBase(Info.Cls.NewInstance);
-    M.FInfo := Info;
-    M.Create;
-    List.Add(M);
+    Model := TModelBase(Info.Cls.NewInstance);
+    Model.FInfo := Info;
+    Model.Create;
+    List.Add(Model);
   end;
-  SetLength(M.FOrig, Length(Info.Props));
-  M.FExists := True;
-  C := Cells;
+  SetLength(Model.FOrig, Length(Info.Props));
+  Model.FExists := True;
+  Cell := Cells;
   for I := 0 to High(Map.Prop) do
   begin
-    P := Map.Prop[I];
-    if P < 0 then AddExtra(M, Map, I, C, Rel)
+    Prop := Map.Prop[I];
+    if Prop < 0 then AddExtra(Model, Map, I, Cell, Rel)
     else
     begin
-      O := @M.FOrig[P];
-      A := @Info.Props[P];
-      if C^.Kind = dkNull then
+      Original := @Model.FOrig[Prop];
+      Props := @Info.Props[Prop];
+      if Cell^.Kind = dkNull then
       begin
-        ClearProp(M, A);
-        O^.Num := 0;
-        O^.Str := '';
-        O^.State := osNull;
+        ClearProp(Model, Props);
+        Original^.Num := 0;
+        Original^.Str := '';
+        Original^.State := osNull;
       end
-      else if not StoreDirect(M, A, C, O) then
+      else if not StoreDirect(Model, Props, Cell, Original) then
       begin
-        WriteProp(M, A, C);
-        case A^.Kind of
-          pkInt64: O^.Num := PInt64(Pointer(M) + A^.Offset)^;
-          pkInt32: O^.Num := PLongint(Pointer(M) + A^.Offset)^;
-          pkText: if A^.Direct then O^.Str := PAnsiString(Pointer(M) + A^.Offset)^ else O^.Str := GetStrProp(M, A^.Info);
-          pkJson: SetString(O^.Str, C^.P, C^.Len);
+        WriteProp(Model, Props, Cell);
+        case Props^.Kind of
+          pkInt64: Original^.Num := PInt64(Pointer(Model) + Props^.Offset)^;
+          pkInt32: Original^.Num := PLongint(Pointer(Model) + Props^.Offset)^;
+          pkText: if Props^.Direct then Original^.Str := PAnsiString(Pointer(Model) + Props^.Offset)^ else Original^.Str := GetStrProp(Model, Props^.Info);
+          pkJson: SetString(Original^.Str, Cell^.Data, Cell^.Len);
         else
-          ReadProp(M, A, O^.Num, O^.Str);
+          ReadProp(Model, Props, Original^.Num, Original^.Str);
         end;
-        O^.State := osValue;
+        Original^.State := osValue;
       end;
     end;
-    Inc(C);
+    Inc(Cell);
   end;
 end;
 
@@ -183,42 +183,42 @@ begin
   Result := Pointer(Info) + 1;
 end;
 
-procedure TModelTextSink.Describe(const Col: TDbColumn; var R: TColJson);
+procedure TModelTextSink.Describe(const Col: TDbColumn; var ColumnJson: TColJson);
 var
-  I: Integer;
-  P: PModelProp;
+  Index: Integer;
+  Prop: PModelProp;
 begin
-  I := Info.PropOf(Col.Name);
-  if I < 0 then
+  Index := Info.PropOf(Col.Name);
+  if Index < 0 then
   begin
-    if Col.Name = RowCol then R.Mode := cmSkip
-    else if ListHas(Bools, Col.Name) then R.Mode := cmBool
-    else if Col.Kind = dkDateTime then R.Mode := cmDateTime;
+    if Col.Name = RowCol then ColumnJson.Mode := cmSkip
+    else if ListHas(Bools, Col.Name) then ColumnJson.Mode := cmBool
+    else if Col.Kind = dkDateTime then ColumnJson.Mode := cmDateTime;
     Exit;
   end;
-  P := @Info.Props[I];
-  R.Prefix := P^.Prefix;
-  if P^.Hidden then R.Mode := cmSkip
-  else if P^.Cast = ckFormat then
+  Prop := @Info.Props[Index];
+  ColumnJson.Prefix := Prop^.Prefix;
+  if Prop^.Hidden then ColumnJson.Mode := cmSkip
+  else if Prop^.Cast = ckFormat then
   begin
-    R.Mode := cmFormat;
-    R.Format := P^.CastArg;
+    ColumnJson.Mode := cmFormat;
+    ColumnJson.Format := Prop^.CastArg;
   end
-  else if P^.Cast = ckDecimal then
+  else if Prop^.Cast = ckDecimal then
   begin
-    R.Mode := cmDecimal;
-    R.Decimals := P^.Decimals;
+    ColumnJson.Mode := cmDecimal;
+    ColumnJson.Decimals := Prop^.Decimals;
   end
   else
-    case P^.Kind of
-      pkBool: R.Mode := cmBool;
-      pkDate: R.Mode := cmDate;
-      pkDateTime: R.Mode := cmDateTime;
-      pkText: R.Mode := cmText;
+    case Prop^.Kind of
+      pkBool: ColumnJson.Mode := cmBool;
+      pkDate: ColumnJson.Mode := cmDate;
+      pkDateTime: ColumnJson.Mode := cmDateTime;
+      pkText: ColumnJson.Mode := cmText;
       pkEnum:
         begin
-          R.Mode := cmEnum;
-          R.Names := P^.Names;
+          ColumnJson.Mode := cmEnum;
+          ColumnJson.Names := Prop^.Names;
         end;
     end;
 end;

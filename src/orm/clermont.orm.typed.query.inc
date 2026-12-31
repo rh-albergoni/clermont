@@ -21,33 +21,33 @@ begin
   Result := Self;
 end;
 
-function TQuery.WherePivot(const Col: string; const V: TDbValue): TQuery;
+function TQuery.WherePivot(const Col: string; const AValue: TDbValue): TQuery;
 begin
-  DoWherePivot('AND', Col, '=', V);
+  DoWherePivot('AND', Col, '=', AValue);
   Result := Self;
 end;
 
-function TQuery.WherePivot(const Col, Op: string; const V: TDbValue): TQuery;
+function TQuery.WherePivot(const Col, Op: string; const AValue: TDbValue): TQuery;
 begin
-  DoWherePivot('AND', Col, Op, V);
+  DoWherePivot('AND', Col, Op, AValue);
   Result := Self;
 end;
 
-function TQuery.OrWherePivot(const Col, Op: string; const V: TDbValue): TQuery;
+function TQuery.OrWherePivot(const Col, Op: string; const AValue: TDbValue): TQuery;
 begin
-  DoWherePivot('OR', Col, Op, V);
+  DoWherePivot('OR', Col, Op, AValue);
   Result := Self;
 end;
 
-function TQuery.WherePivotIn(const Col: string; const V: array of TDbValue): TQuery;
+function TQuery.WherePivotIn(const Col: string; const Values: array of TDbValue): TQuery;
 begin
-  DoWherePivotIn(Col, V, False);
+  DoWherePivotIn(Col, Values, False);
   Result := Self;
 end;
 
-function TQuery.WherePivotNotIn(const Col: string; const V: array of TDbValue): TQuery;
+function TQuery.WherePivotNotIn(const Col: string; const Values: array of TDbValue): TQuery;
 begin
-  DoWherePivotIn(Col, V, True);
+  DoWherePivotIn(Col, Values, True);
   Result := Self;
 end;
 
@@ -75,9 +75,9 @@ begin
   Result := Self;
 end;
 
-function TQuery.WithPivotValue(const Col: string; const V: TDbValue): TQuery;
+function TQuery.WithPivotValue(const Col: string; const AValue: TDbValue): TQuery;
 begin
-  DoWithPivotValue(Col, V);
+  DoWithPivotValue(Col, AValue);
   Result := Self;
 end;
 
@@ -92,9 +92,9 @@ begin
   FetchInto(Result);
 end;
 
-function TQuery.FirstWhere(const Col: string; const V: TDbValue): T;
+function TQuery.FirstWhere(const Col: string; const AValue: TDbValue): T;
 begin
-  Result := Clone.Where(Col, V).First;
+  Result := Clone.Where(Col, AValue).First;
 end;
 
 function TQuery.FindMany(const Keys: array of TDbValue): TList;
@@ -115,13 +115,13 @@ end;
 
 function TQuery.Paginate(PerPage: Integer; Page: Int64; const PageName: string): TPageOf;
 var
-  L: TList;
+  NewList: TList;
   Total: Int64;
 begin
   if PerPage < 1 then PerPage := Info.DefaultPerPage;
-  L := TList.Create;
-  Page := MakePage(PerPage, Page, L, Total);
-  Result := TPageOf.Create(L, Total, PerPage, Page, PageName);
+  NewList := TList.Create;
+  Page := MakePage(PerPage, Page, NewList, Total);
+  Result := TPageOf.Create(NewList, Total, PerPage, Page, PageName);
 end;
 
 function TQuery.SimplePaginate(PerPage: Integer): TSimplePageOf;
@@ -131,14 +131,14 @@ end;
 
 function TQuery.SimplePaginate(PerPage: Integer; Page: Int64; const PageName: string): TSimplePageOf;
 var
-  L: TList;
+  NewList: TList;
   More: Boolean;
 begin
   if PerPage < 1 then PerPage := Info.DefaultPerPage;
   if Page < 1 then Page := 1;
-  L := TList.Create;
-  More := MakeSimple(PerPage, Page, L);
-  Result := TSimplePageOf.Create(L, PerPage, Page, More, PageName);
+  NewList := TList.Create;
+  More := MakeSimple(PerPage, Page, NewList);
+  Result := TSimplePageOf.Create(NewList, PerPage, Page, More, PageName);
 end;
 
 function TQuery.CursorPaginate(PerPage: Integer): TCursorPageOf;
@@ -148,13 +148,13 @@ end;
 
 function TQuery.CursorPaginate(PerPage: Integer; const Cursor: string; const CursorName: string): TCursorPageOf;
 var
-  L: TList;
+  NewList: TList;
   Prev, Next: string;
 begin
   if PerPage < 1 then PerPage := Info.DefaultPerPage;
-  L := TList.Create;
-  MakeCursor(PerPage, Cursor, L, Prev, Next);
-  Result := TCursorPageOf.Create(L, PerPage, Prev, Next, CursorName);
+  NewList := TList.Create;
+  MakeCursor(PerPage, Cursor, NewList, Prev, Next);
+  Result := TCursorPageOf.Create(NewList, PerPage, Prev, Next, CursorName);
 end;
 
 function TQuery.First: T;
@@ -184,68 +184,68 @@ end;
 
 procedure TQuery.Chunk(Size: Integer; Proc: TListProc);
 var
-  R: TChunkReader;
-  L: TManagedList;
+  ChunkReader: TChunkReader;
+  Entries: TManagedList;
 begin
-  R := EachReader(Size, '', False, False);
+  ChunkReader := EachReader(Size, '', False, False);
   try
-    while ReadChunk(R, L, TList) do Proc(TList(L));
+    while ReadChunk(ChunkReader, Entries, TList) do Proc(TList(Entries));
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TQuery.ChunkById(Size: Integer; Proc: TListProc; const Col: string);
 var
-  R: TChunkReader;
-  L: TManagedList;
+  ChunkReader: TChunkReader;
+  Entries: TManagedList;
 begin
-  R := EachReader(Size, Col, False, True);
+  ChunkReader := EachReader(Size, Col, False, True);
   try
-    while ReadChunk(R, L, TList) do Proc(TList(L));
+    while ReadChunk(ChunkReader, Entries, TList) do Proc(TList(Entries));
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TQuery.Chunk(Size: Integer; Proc: TListMethod);
 var
-  R: TChunkReader;
-  L: TManagedList;
+  ChunkReader: TChunkReader;
+  Entries: TManagedList;
 begin
-  R := EachReader(Size, '', False, False);
+  ChunkReader := EachReader(Size, '', False, False);
   try
-    while ReadChunk(R, L, TList) do Proc(TList(L));
+    while ReadChunk(ChunkReader, Entries, TList) do Proc(TList(Entries));
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TQuery.ChunkById(Size: Integer; Proc: TListMethod; const Col: string);
 var
-  R: TChunkReader;
-  L: TManagedList;
+  ChunkReader: TChunkReader;
+  Entries: TManagedList;
 begin
-  R := EachReader(Size, Col, False, True);
+  ChunkReader := EachReader(Size, Col, False, True);
   try
-    while ReadChunk(R, L, TList) do Proc(TList(L));
+    while ReadChunk(ChunkReader, Entries, TList) do Proc(TList(Entries));
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TQuery.Each(Proc: TItemProc; Size: Integer);
 var
-  M: T;
+  Item: T;
 begin
-  for M in Lazy(Size) do Proc(M);
+  for Item in Lazy(Size) do Proc(Item);
 end;
 
 procedure TQuery.Each(Proc: TItemMethod; Size: Integer);
 var
-  M: T;
+  Item: T;
 begin
-  for M in Lazy(Size) do Proc(M);
+  for Item in Lazy(Size) do Proc(Item);
 end;
 
 function TQuery.Lazy(Size: Integer): TLazyList;

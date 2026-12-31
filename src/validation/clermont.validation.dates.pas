@@ -17,11 +17,11 @@ type
   now, today, midnight, noon, tomorrow, yesterday; +7 days, -18 years, 2 weeks ago, next month, last year.
   HasDate: a date is written out (day, month, year), which the "date" rule requires.
   Base: the "now" for relative dates (local time). }
-function ParseDate(const S: string; Base: TDateTime; out M: TMoment; out HasDate: Boolean): Boolean;
+function ParseDate(const Text: string; Base: TDateTime; out Moment: TMoment; out HasDate: Boolean): Boolean;
 
 { Format letters: d j m n M F D l Y y H G h g i s v u A a P p O T U, literals and \x.
   Checks the length, the leading zeros and whether the day exists. }
-function ParseDateFormat(const Format, S: string; out M: TMoment): Boolean;
+function ParseDateFormat(const Format, Text: string; out Moment: TMoment): Boolean;
 { unsupported letter in the format, or #0 }
 function BadDateFormat(const Format: string): Char;
 { instant of a local date }
@@ -37,30 +37,30 @@ const
   Days: array[0..6] of string = ('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday');
 
 { days since 1970-01-01, Gregorian calendar }
-function DaysFromCivil(Y, M, D: Int64): Int64;
+function DaysFromCivil(Year, Month, Day: Int64): Int64;
 var
-  Was, Yoe, Doy: Int64;
+  Era, Yoe, Doy: Int64;
 begin
-  if M <= 2 then Dec(Y);
-  if Y >= 0 then Was := Y div 400 else Was := (Y - 399) div 400;
-  Yoe := Y - Was * 400;
-  if M > 2 then Doy := (153 * (M - 3) + 2) div 5 + D - 1
-  else Doy := (153 * (M + 9) + 2) div 5 + D - 1;
-  Result := Was * 146097 + Yoe * 365 + Yoe div 4 - Yoe div 100 + Doy - 719468;
+  if Month <= 2 then Dec(Year);
+  if Year >= 0 then Era := Year div 400 else Era := (Year - 399) div 400;
+  Yoe := Year - Era * 400;
+  if Month > 2 then Doy := (153 * (Month - 3) + 2) div 5 + Day - 1
+  else Doy := (153 * (Month + 9) + 2) div 5 + Day - 1;
+  Result := Era * 146097 + Yoe * 365 + Yoe div 4 - Yoe div 100 + Doy - 719468;
 end;
 
-function DaysIn(Y, M: Integer): Integer;
+function DaysIn(Year, Month: Integer): Integer;
 begin
   Result := 31;
-  case M of
+  case Month of
     4, 6, 9, 11: Result := 30;
-    2: if IsLeapYear(Word(Y)) then Result := 29 else Result := 28;
+    2: if IsLeapYear(Word(Year)) then Result := 29 else Result := 28;
   end;
 end;
 
-function ValidDay(Y, M, D: Integer): Boolean;
+function ValidDay(Year, Month, Day: Integer): Boolean;
 begin
-  Result := (Y >= 0) and (Y <= 9999) and (M >= 1) and (M <= 12) and (D >= 1) and (D <= DaysIn(Y, M));
+  Result := (Year >= 0) and (Year <= 9999) and (Month >= 1) and (Month <= 12) and (Day >= 1) and (Day <= DaysIn(Year, Month));
 end;
 
 function LocalOffset: Int64;
@@ -70,145 +70,145 @@ end;
 
 function MomentOf(Local: TDateTime): TMoment;
 var
-  Y, M, D: Word;
+  Year, Month, Days: Word;
 begin
-  DecodeDate(Local, Y, M, D);
-  Result := DaysFromCivil(Y, M, D) * Day + Int64(MilliSecondOfTheDay(Local)) * 1000 + LocalOffset;
+  DecodeDate(Local, Year, Month, Days);
+  Result := DaysFromCivil(Year, Month, Days) * Day + Int64(MilliSecondOfTheDay(Local)) * 1000 + LocalOffset;
 end;
 
-function ParseDate(const S: string; Base: TDateTime; out M: TMoment; out HasDate: Boolean): Boolean;
+function ParseDate(const Text: string; Base: TDateTime; out Moment: TMoment; out HasDate: Boolean): Boolean;
 var
-  T: string;
-  P: PChar;
-  Y, Mo, D: Int64;          { written-out date }
+  Part: string;
+  Cursor: PChar;
+  Year, Mo, Days: Int64;          { written-out date }
   Time, Offset: Int64;
   AddY, AddM, AddD, AddT: Int64;
   TimeSet, ZoneSet: Boolean;
   Yy, Mm, Dd: Word;
   Word_: string;
 
-  procedure SetTime(V: Int64);
+  procedure SetTime(Value: Int64);
   begin
-    Time := V;
+    Time := Value;
     TimeSet := True;
   end;
 
-  function Digits(Min, Max: Integer; out V: Int64): Boolean;
+  function Digits(Min, Max: Integer; out Value: Int64): Boolean;
   var
-    N: Integer;
+    Count: Integer;
   begin
-    V := 0;
-    N := 0;
-    while (P^ in ['0'..'9']) and (N < Max) do
+    Value := 0;
+    Count := 0;
+    while (Cursor^ in ['0'..'9']) and (Count < Max) do
     begin
-      V := V * 10 + Ord(P^) - 48;
-      Inc(P);
-      Inc(N);
+      Value := Value * 10 + Ord(Cursor^) - 48;
+      Inc(Cursor);
+      Inc(Count);
     end;
-    Result := (N >= Min) and not (P^ in ['0'..'9']);
+    Result := (Count >= Min) and not (Cursor^ in ['0'..'9']);
   end;
 
   { time zone right after the time }
   function Zone: Boolean;
   var
-    H, N: Int64;
+    Hour, Minute: Int64;
     Neg: Boolean;
-    Q: PChar;
+    Scan: PChar;
   begin
     Result := True;
-    Q := P;
-    while Q^ = ' ' do Inc(Q);
-    if (Q^ = 'z') and not (Q[1] in ['a'..'z']) then
+    Scan := Cursor;
+    while Scan^ = ' ' do Inc(Scan);
+    if (Scan^ = 'z') and not (Scan[1] in ['a'..'z']) then
     begin
-      P := Q + 1;
+      Cursor := Scan + 1;
       ZoneSet := True;
     end
-    else if ((StrLComp(Q, 'utc', 3) = 0) or (StrLComp(Q, 'gmt', 3) = 0)) and not (Q[3] in ['a'..'z', '+', '-']) then
+    else if ((StrLComp(Scan, 'utc', 3) = 0) or (StrLComp(Scan, 'gmt', 3) = 0)) and not (Scan[3] in ['a'..'z', '+', '-']) then
     begin
-      P := Q + 3;
+      Cursor := Scan + 3;
       ZoneSet := True;
     end
-    else if (P^ in ['+', '-']) and (P[1] in ['0'..'9']) and (P[2] in ['0'..'9']) then
+    else if (Cursor^ in ['+', '-']) and (Cursor[1] in ['0'..'9']) and (Cursor[2] in ['0'..'9']) then
     begin
-      Neg := P^ = '-';
-      H := (Ord(P[1]) - 48) * 10 + Ord(P[2]) - 48;
-      Inc(P, 3);
-      if P^ = ':' then Inc(P);
-      N := 0;
-      if P^ in ['0'..'9'] then
-        if not Digits(2, 2, N) then Exit(False);
-      if (H > 14) or (N > 59) then Exit(False);
-      Offset := (H * 60 + N) * 60 * Second;
+      Neg := Cursor^ = '-';
+      Hour := (Ord(Cursor[1]) - 48) * 10 + Ord(Cursor[2]) - 48;
+      Inc(Cursor, 3);
+      if Cursor^ = ':' then Inc(Cursor);
+      Minute := 0;
+      if Cursor^ in ['0'..'9'] then
+        if not Digits(2, 2, Minute) then Exit(False);
+      if (Hour > 14) or (Minute > 59) then Exit(False);
+      Offset := (Hour * 60 + Minute) * 60 * Second;
       { local = UTC + offset }
       if not Neg then Offset := -Offset;
       ZoneSet := True;
     end;
   end;
 
-  { hour already read; P at the ":" }
-  function Clock(H: Int64): Boolean;
+  { hour already read; Position at the ":" }
+  function Clock(Hour: Int64): Boolean;
   var
-    N, Sec, Frac, Scale: Int64;
+    Minute, Sec, Frac, Scale: Int64;
   begin
-    Inc(P);
-    if TimeSet or not Digits(2, 2, N) then Exit(False);
+    Inc(Cursor);
+    if TimeSet or not Digits(2, 2, Minute) then Exit(False);
     Sec := 0;
     Frac := 0;
-    if P^ = ':' then
+    if Cursor^ = ':' then
     begin
-      Inc(P);
+      Inc(Cursor);
       if not Digits(2, 2, Sec) then Exit(False);
-      if P^ in ['.', ','] then
+      if Cursor^ in ['.', ','] then
       begin
-        Inc(P);
-        if not (P^ in ['0'..'9']) then Exit(False);
+        Inc(Cursor);
+        if not (Cursor^ in ['0'..'9']) then Exit(False);
         Scale := 100000;
-        while P^ in ['0'..'9'] do
+        while Cursor^ in ['0'..'9'] do
         begin
-          Inc(Frac, (Ord(P^) - 48) * Scale);
+          Inc(Frac, (Ord(Cursor^) - 48) * Scale);
           Scale := Scale div 10;
-          Inc(P);
+          Inc(Cursor);
         end;
       end;
     end;
-    if (H > 23) or (N > 59) or (Sec > 59) then Exit(False);
-    SetTime(((H * 60 + N) * 60 + Sec) * Second + Frac);
+    if (Hour > 23) or (Minute > 59) or (Sec > 59) then Exit(False);
+    SetTime(((Hour * 60 + Minute) * 60 + Sec) * Second + Frac);
     Result := Zone;
   end;
 
   function DateIs(AY, AM, AD: Int64): Boolean;
   begin
     Result := not HasDate and ValidDay(AY, AM, AD);
-    Y := AY;
+    Year := AY;
     Mo := AM;
-    D := AD;
+    Days := AD;
     HasDate := True;
     if not TimeSet then Time := 0;
   end;
 
   function ReadWord: string;
   var
-    Q: PChar;
+    Scan: PChar;
   begin
-    Q := P;
-    while P^ in ['a'..'z'] do Inc(P);
-    SetString(Result, Q, P - Q);
+    Scan := Cursor;
+    while Cursor^ in ['a'..'z'] do Inc(Cursor);
+    SetString(Result, Scan, Cursor - Scan);
   end;
 
-  function Relative(N: Int64; const U: string): Boolean;
+  function Relative(Count: Int64; const Url: string): Boolean;
   begin
     Result := True;
     { the limit prevents overflow }
-    if Abs(N) > 1000000 then Exit(False);
-    case U of
-      'sec', 'secs', 'second', 'seconds': Inc(AddT, N * Second);
-      'min', 'mins', 'minute', 'minutes': Inc(AddT, N * 60 * Second);
-      'hour', 'hours': Inc(AddT, N * 3600 * Second);
-      'day', 'days': Inc(AddD, N);
-      'week', 'weeks': Inc(AddD, N * 7);
-      'fortnight', 'fortnights': Inc(AddD, N * 14);
-      'month', 'months': Inc(AddM, N);
-      'year', 'years': Inc(AddY, N);
+    if Abs(Count) > 1000000 then Exit(False);
+    case Url of
+      'sec', 'secs', 'second', 'seconds': Inc(AddT, Count * Second);
+      'min', 'mins', 'minute', 'minutes': Inc(AddT, Count * 60 * Second);
+      'hour', 'hours': Inc(AddT, Count * 3600 * Second);
+      'day', 'days': Inc(AddD, Count);
+      'week', 'weeks': Inc(AddD, Count * 7);
+      'fortnight', 'fortnights': Inc(AddD, Count * 14);
+      'month', 'months': Inc(AddM, Count);
+      'year', 'years': Inc(AddY, Count);
     else
       Result := False;
     end;
@@ -216,98 +216,98 @@ var
 
   function NumberItem: Boolean;
   var
-    A, B, C: Int64;
+    Left, Right, Code: Int64;
     Sep: Char;
     Start: PChar;
     Neg, Signed: Boolean;
   begin
     Result := False;
     Neg := False;
-    Signed := P^ in ['+', '-'];
-    while P^ in ['+', '-'] do
+    Signed := Cursor^ in ['+', '-'];
+    while Cursor^ in ['+', '-'] do
     begin
-      if P^ = '-' then Neg := not Neg;
-      Inc(P);
+      if Cursor^ = '-' then Neg := not Neg;
+      Inc(Cursor);
     end;
-    Start := P;
-    if not Digits(1, 9, A) then Exit;
+    Start := Cursor;
+    if not Digits(1, 9, Left) then Exit;
     if not Signed then
     begin
-      Sep := P^;
+      Sep := Cursor^;
       if Sep = ':' then
       begin
-        if P - Start > 2 then Exit;
-        Exit(Clock(A));
+        if Cursor - Start > 2 then Exit;
+        Exit(Clock(Left));
       end;
-      if (Sep in ['-', '/', '.']) and (P[1] in ['0'..'9']) then
+      if (Sep in ['-', '/', '.']) and (Cursor[1] in ['0'..'9']) then
       begin
-        if P - Start = 4 then
+        if Cursor - Start = 4 then
         begin
           { year first }
           if Sep = '.' then Exit;
-          Inc(P);
-          if not Digits(1, 2, B) then Exit;
-          if P^ <> Sep then Exit((Sep = '-') and DateIs(A, B, 1));
-          Inc(P);
+          Inc(Cursor);
+          if not Digits(1, 2, Right) then Exit;
+          if Cursor^ <> Sep then Exit((Sep = '-') and DateIs(Left, Right, 1));
+          Inc(Cursor);
           { 2026-12-31T10:00 }
-          if not Digits(1, 2, C) or not DateIs(A, B, C) then Exit;
+          if not Digits(1, 2, Code) or not DateIs(Left, Right, Code) then Exit;
         end
         else
         begin
-          if P - Start > 2 then Exit;
-          Inc(P);
-          if not Digits(1, 2, B) or (P^ <> Sep) then Exit;
-          Inc(P);
-          if not Digits(4, 4, C) then Exit;
-          if Sep = '/' then Result := DateIs(C, A, B) else Result := DateIs(C, B, A);
+          if Cursor - Start > 2 then Exit;
+          Inc(Cursor);
+          if not Digits(1, 2, Right) or (Cursor^ <> Sep) then Exit;
+          Inc(Cursor);
+          if not Digits(4, 4, Code) then Exit;
+          if Sep = '/' then Result := DateIs(Code, Left, Right) else Result := DateIs(Code, Right, Left);
           if not Result then Exit;
         end;
-        if (P^ = 't') and (P[1] in ['0'..'9']) then
+        if (Cursor^ = 't') and (Cursor[1] in ['0'..'9']) then
         begin
-          Inc(P);
-          if not Digits(2, 2, A) or (P^ <> ':') then Exit(False);
-          Exit(Clock(A));
+          Inc(Cursor);
+          if not Digits(2, 2, Left) or (Cursor^ <> ':') then Exit(False);
+          Exit(Clock(Left));
         end;
         Exit(True);
       end;
     end;
-    while P^ = ' ' do Inc(P);
+    while Cursor^ = ' ' do Inc(Cursor);
     Word_ := ReadWord;
-    if Neg then A := -A;
-    Result := (Word_ <> '') and Relative(A, Word_);
+    if Neg then Left := -Left;
+    Result := (Word_ <> '') and Relative(Left, Word_);
   end;
 
 begin
-  M := 0;
+  Moment := 0;
   HasDate := False;
-  if (S = '') or (Length(S) > 100) or (StrLen(PChar(S)) <> SizeUInt(Length(S))) then Exit(False);
-  T := LowerCase(Trim(S));
-  P := PChar(T);
+  if (Text = '') or (Length(Text) > 100) or (StrLen(PChar(Text)) <> SizeUInt(Length(Text))) then Exit(False);
+  Part := LowerCase(Trim(Text));
+  Cursor := PChar(Part);
   AddY := 0; AddM := 0; AddD := 0; AddT := 0;
   Offset := 0;
   TimeSet := False;
   ZoneSet := False;
-  if P^ = '@' then
+  if Cursor^ = '@' then
   begin
-    Inc(P);
+    Inc(Cursor);
     AddY := 1;
-    if P^ = '-' then
+    if Cursor^ = '-' then
     begin
       AddY := -1;
-      Inc(P);
+      Inc(Cursor);
     end;
-    Result := Digits(1, 12, M) and (P^ = #0);
-    M := M * AddY * Second;
+    Result := Digits(1, 12, Moment) and (Cursor^ = #0);
+    Moment := Moment * AddY * Second;
     Exit;
   end;
   DecodeDate(Base, Yy, Mm, Dd);
-  Y := Yy; Mo := Mm; D := Dd;
+  Year := Yy; Mo := Mm; Days := Dd;
   Time := Int64(MilliSecondOfTheDay(Base)) * 1000;
   Result := False;
-  while P^ <> #0 do
+  while Cursor^ <> #0 do
   begin
-    case P^ of
-      ' ', #9, ',': Inc(P);
+    case Cursor^ of
+      ' ', #9, ',': Inc(Cursor);
       '0'..'9', '+', '-': if not NumberItem then Exit;
       'a'..'z':
         begin
@@ -324,7 +324,7 @@ begin
               end;
             'next', 'last', 'previous':
               begin
-                while P^ = ' ' do Inc(P);
+                while Cursor^ = ' ' do Inc(Cursor);
                 if Word_ = 'next' then
                 begin
                   if not Relative(1, ReadWord) then Exit;
@@ -342,85 +342,85 @@ begin
   end;
   { months overflow into the year; extra days roll into the next month }
   Mo := Mo - 1 + AddM;
-  Y := Y + AddY + Mo div 12;
+  Year := Year + AddY + Mo div 12;
   Mo := Mo mod 12;
   if Mo < 0 then
   begin
     Inc(Mo, 12);
-    Dec(Y);
+    Dec(Year);
   end;
-  if (Y < -9999) or (Y > 99999) then Exit;
-  M := (DaysFromCivil(Y, Mo + 1, D) + AddD) * Day + Time + AddT;
-  if ZoneSet then Inc(M, Offset) else Inc(M, LocalOffset);
+  if (Year < -9999) or (Year > 99999) then Exit;
+  Moment := (DaysFromCivil(Year, Mo + 1, Days) + AddD) * Day + Time + AddT;
+  if ZoneSet then Inc(Moment, Offset) else Inc(Moment, LocalOffset);
   Result := True;
 end;
 
 function BadDateFormat(const Format: string): Char;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := 1;
-  while I <= Length(Format) do
+  Index := 1;
+  while Index <= Length(Format) do
   begin
-    if Format[I] = '\' then Inc(I)
-    else if (Format[I] in ['a'..'z', 'A'..'Z']) and
-      not (Format[I] in ['d', 'j', 'm', 'n', 'M', 'F', 'D', 'l', 'Y', 'y', 'H', 'G', 'h', 'g', 'i', 's', 'v', 'u', 'A', 'a',
+    if Format[Index] = '\' then Inc(Index)
+    else if (Format[Index] in ['a'..'z', 'A'..'Z']) and
+      not (Format[Index] in ['d', 'j', 'm', 'n', 'M', 'F', 'D', 'l', 'Y', 'y', 'H', 'G', 'h', 'g', 'i', 's', 'v', 'u', 'A', 'a',
         'P', 'p', 'O', 'T', 'U']) then
-      Exit(Format[I]);
-    Inc(I);
+      Exit(Format[Index]);
+    Inc(Index);
   end;
   Result := #0;
 end;
 
-function ParseDateFormat(const Format, S: string; out M: TMoment): Boolean;
+function ParseDateFormat(const Format, Text: string; out Moment: TMoment): Boolean;
 var
-  F, P: PChar;
-  Y, Mo, D, H, N, Sec, Frac, Offset: Int64;
-  WeekDay, Half, I: Integer;
+  Cursor, Scan: PChar;
+  Year, Mo, Depth, Hour, Minute, Sec, Frac, Offset: Int64;
+  WeekDay, Half, Index: Integer;
   HasZone, Neg, Unix: Boolean;
   Start: PChar;
-  V: Int64;
+  Value: Int64;
 
-  function Fixed(Len: Integer; out X: Int64): Boolean;
+  function Fixed(Len: Integer; out First: Int64): Boolean;
   var
     K: Integer;
   begin
-    X := 0;
+    First := 0;
     for K := 1 to Len do
     begin
-      if not (P^ in ['0'..'9']) then Exit(False);
-      X := X * 10 + Ord(P^) - 48;
-      Inc(P);
+      if not (Scan^ in ['0'..'9']) then Exit(False);
+      First := First * 10 + Ord(Scan^) - 48;
+      Inc(Scan);
     end;
     Result := True;
   end;
 
   { no leading zero, up to 2 digits }
-  function Loose(out X: Int64): Boolean;
+  function Loose(out First: Int64): Boolean;
   begin
-    X := 0;
-    if not (P^ in ['0'..'9']) then Exit(False);
-    X := Ord(P^) - 48;
-    Inc(P);
-    if (P^ in ['0'..'9']) and (X > 0) then
+    First := 0;
+    if not (Scan^ in ['0'..'9']) then Exit(False);
+    First := Ord(Scan^) - 48;
+    Inc(Scan);
+    if (Scan^ in ['0'..'9']) and (First > 0) then
     begin
-      X := X * 10 + Ord(P^) - 48;
-      Inc(P);
+      First := First * 10 + Ord(Scan^) - 48;
+      Inc(Scan);
     end;
     Result := True;
   end;
 
   function Name(const List: array of string; Short: Boolean): Integer;
   var
-    K, L: Integer;
+    K, Size: Integer;
   begin
     for K := 0 to High(List) do
     begin
-      L := Length(List[K]);
-      if Short then L := 3;
-      if StrLComp(P, PChar(List[K]), L) = 0 then
+      Size := Length(List[K]);
+      if Short then Size := 3;
+      if StrLComp(Scan, PChar(List[K]), Size) = 0 then
       begin
-        Inc(P, L);
+        Inc(Scan, Size);
         Exit(K);
       end;
     end;
@@ -429,53 +429,53 @@ var
 
 begin
   Result := False;
-  M := 0;
-  if StrLen(PChar(S)) <> SizeUInt(Length(S)) then Exit;
-  Y := 1970; Mo := 1; D := 1; H := 0; N := 0; Sec := 0; Frac := 0; Offset := 0;
+  Moment := 0;
+  if StrLen(PChar(Text)) <> SizeUInt(Length(Text)) then Exit;
+  Year := 1970; Mo := 1; Depth := 1; Hour := 0; Minute := 0; Sec := 0; Frac := 0; Offset := 0;
   WeekDay := -1;
   Half := -1;
   HasZone := False;
   Unix := False;
-  F := PChar(Format);
-  P := PChar(S);
-  while F^ <> #0 do
+  Cursor := PChar(Format);
+  Scan := PChar(Text);
+  while Cursor^ <> #0 do
   begin
-    case F^ of
-      'd': if not Fixed(2, D) then Exit;
-      'j': if not Loose(D) then Exit;
+    case Cursor^ of
+      'd': if not Fixed(2, Depth) then Exit;
+      'j': if not Loose(Depth) then Exit;
       'm': if not Fixed(2, Mo) then Exit;
       'n': if not Loose(Mo) then Exit;
       'M', 'F':
         begin
-          I := Name(Months, F^ = 'M');
-          if I < 0 then Exit;
-          Mo := I + 1;
+          Index := Name(Months, Cursor^ = 'M');
+          if Index < 0 then Exit;
+          Mo := Index + 1;
         end;
       'D', 'l':
         begin
-          WeekDay := Name(Days, F^ = 'D');
+          WeekDay := Name(Days, Cursor^ = 'D');
           if WeekDay < 0 then Exit;
         end;
-      'Y': if not Fixed(4, Y) then Exit;
+      'Y': if not Fixed(4, Year) then Exit;
       'y':
         begin
-          if not Fixed(2, Y) then Exit;
-          if Y < 70 then Inc(Y, 2000) else Inc(Y, 1900);
+          if not Fixed(2, Year) then Exit;
+          if Year < 70 then Inc(Year, 2000) else Inc(Year, 1900);
         end;
-      'H': if not Fixed(2, H) or (H > 23) then Exit;
-      'G': if not Loose(H) or (H > 23) then Exit;
+      'H': if not Fixed(2, Hour) or (Hour > 23) then Exit;
+      'G': if not Loose(Hour) or (Hour > 23) then Exit;
       'h', 'g':
         begin
-          if F^ = 'h' then
+          if Cursor^ = 'h' then
           begin
-            if not Fixed(2, H) then Exit;
+            if not Fixed(2, Hour) then Exit;
           end
-          else if not Loose(H) then
+          else if not Loose(Hour) then
             Exit;
-          if (H < 1) or (H > 12) then Exit;
+          if (Hour < 1) or (Hour > 12) then Exit;
           if Half < 0 then Half := 0;
         end;
-      'i': if not Fixed(2, N) or (N > 59) then Exit;
+      'i': if not Fixed(2, Minute) or (Minute > 59) then Exit;
       's': if not Fixed(2, Sec) or (Sec > 59) then Exit;
       'v':
         begin
@@ -485,74 +485,74 @@ begin
       'u': if not Fixed(6, Frac) then Exit;
       'A', 'a':
         begin
-          if (P^ = 'A') and (F^ = 'A') and (P[1] = 'M') or (P^ = 'a') and (F^ = 'a') and (P[1] = 'm') then Half := 1
-          else if (P^ = 'P') and (F^ = 'A') and (P[1] = 'M') or (P^ = 'p') and (F^ = 'a') and (P[1] = 'm') then Half := 2
+          if (Scan^ = 'A') and (Cursor^ = 'A') and (Scan[1] = 'M') or (Scan^ = 'a') and (Cursor^ = 'a') and (Scan[1] = 'm') then Half := 1
+          else if (Scan^ = 'P') and (Cursor^ = 'A') and (Scan[1] = 'M') or (Scan^ = 'p') and (Cursor^ = 'a') and (Scan[1] = 'm') then Half := 2
           else Exit;
-          Inc(P, 2);
+          Inc(Scan, 2);
         end;
       'P', 'p', 'O', 'T':
         begin
           HasZone := True;
-          if (P^ = 'Z') and (F^ in ['p', 'T']) then Inc(P)
-          else if (F^ = 'T') and ((StrLComp(P, 'UTC', 3) = 0) or (StrLComp(P, 'GMT', 3) = 0)) then Inc(P, 3)
+          if (Scan^ = 'Z') and (Cursor^ in ['p', 'T']) then Inc(Scan)
+          else if (Cursor^ = 'T') and ((StrLComp(Scan, 'UTC', 3) = 0) or (StrLComp(Scan, 'GMT', 3) = 0)) then Inc(Scan, 3)
           else
           begin
-            if not (P^ in ['+', '-']) then Exit;
-            Neg := P^ = '-';
-            Inc(P);
-            if not Fixed(2, V) or (V > 14) then Exit;
-            Offset := V * 60;
-            if F^ <> 'O' then
+            if not (Scan^ in ['+', '-']) then Exit;
+            Neg := Scan^ = '-';
+            Inc(Scan);
+            if not Fixed(2, Value) or (Value > 14) then Exit;
+            Offset := Value * 60;
+            if Cursor^ <> 'O' then
             begin
-              if P^ <> ':' then Exit;
-              Inc(P);
+              if Scan^ <> ':' then Exit;
+              Inc(Scan);
             end;
-            if not Fixed(2, V) or (V > 59) then Exit;
-            Offset := (Offset + V) * 60 * Second;
+            if not Fixed(2, Value) or (Value > 59) then Exit;
+            Offset := (Offset + Value) * 60 * Second;
             if not Neg then Offset := -Offset;
           end;
         end;
       'U':
         begin
-          Neg := P^ = '-';
-          if Neg then Inc(P);
-          Start := P;
-          V := 0;
-          while (P^ in ['0'..'9']) and (P - Start < 12) do
+          Neg := Scan^ = '-';
+          if Neg then Inc(Scan);
+          Start := Scan;
+          Value := 0;
+          while (Scan^ in ['0'..'9']) and (Scan - Start < 12) do
           begin
-            V := V * 10 + Ord(P^) - 48;
-            Inc(P);
+            Value := Value * 10 + Ord(Scan^) - 48;
+            Inc(Scan);
           end;
-          if (P = Start) or ((Start^ = '0') and (P - Start > 1)) then Exit;
-          if Neg then V := -V;
-          M := V * Second;
+          if (Scan = Start) or ((Start^ = '0') and (Scan - Start > 1)) then Exit;
+          if Neg then Value := -Value;
+          Moment := Value * Second;
           Unix := True;
         end;
       '\':
         begin
-          Inc(F);
-          if (F^ = #0) or (P^ <> F^) then Exit;
-          Inc(P);
+          Inc(Cursor);
+          if (Cursor^ = #0) or (Scan^ <> Cursor^) then Exit;
+          Inc(Scan);
         end;
     else
-      if P^ <> F^ then Exit;
-      Inc(P);
+      if Scan^ <> Cursor^ then Exit;
+      Inc(Scan);
     end;
-    Inc(F);
+    Inc(Cursor);
   end;
-  if P^ <> #0 then Exit;
+  if Scan^ <> #0 then Exit;
   if Unix then Exit(True);
-  if not ValidDay(Y, Mo, D) then Exit;
+  if not ValidDay(Year, Mo, Depth) then Exit;
   { 12 AM = 0h; 12 PM = 12h }
   if Half >= 0 then
   begin
-    if H = 12 then H := 0;
-    if Half = 2 then Inc(H, 12);
+    if Hour = 12 then Hour := 0;
+    if Half = 2 then Inc(Hour, 12);
   end;
-  V := DaysFromCivil(Y, Mo, D);
-  if (WeekDay >= 0) and ((((V + 4) mod 7) + 7) mod 7 <> WeekDay) then Exit;
-  M := V * Day + ((H * 60 + N) * 60 + Sec) * Second + Frac;
-  if HasZone then Inc(M, Offset) else Inc(M, LocalOffset);
+  Value := DaysFromCivil(Year, Mo, Depth);
+  if (WeekDay >= 0) and ((((Value + 4) mod 7) + 7) mod 7 <> WeekDay) then Exit;
+  Moment := Value * Day + ((Hour * 60 + Minute) * 60 + Sec) * Second + Frac;
+  if HasZone then Inc(Moment, Offset) else Inc(Moment, LocalOffset);
   Result := True;
 end;
 

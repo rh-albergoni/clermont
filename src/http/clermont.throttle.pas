@@ -20,12 +20,12 @@ implementation
 { logged-in user, or domain and IP }
 function Signature(Request: TRequest): string;
 var
-  R: TRouteInfo;
+  Route: TRouteInfo;
 begin
   if Request.User <> nil then Exit('user:' + Request.User.ClassName + ':' + Request.User.GetRouteKey);
   Result := '';
-  R := Request.CurrentRoute;
-  if R is TRoute then Result := TRoute(R).DomainPattern;
+  Route := Request.CurrentRoute;
+  if Route is TRoute then Result := TRoute(Route).DomainPattern;
   Result := Result + '|' + Request.Ip;
 end;
 
@@ -38,22 +38,22 @@ begin
   raise E;
 end;
 
-function PickLimit(const S: string; Logged: Boolean): Int64;
+function PickLimit(const Text: string; Logged: Boolean): Int64;
 var
-  P: Integer;
+  Position: Integer;
   Part: string;
 begin
-  P := Pos('|', S);
-  Part := S;
-  if P > 0 then
-    if Logged then Part := Copy(S, P + 1, MaxInt) else Part := Copy(S, 1, P - 1);
+  Position := Pos('|', Text);
+  Part := Text;
+  if Position > 0 then
+    if Logged then Part := Copy(Text, Position + 1, MaxInt) else Part := Copy(Text, 1, Position - 1);
   if not TryStrToInt64(Part, Result) or (Result < 0) then
-    raise ERouting.CreateFmt('throttle:%s: there is no limiter with this name (RateLimiter.Define) and it is not a number', [S]);
+    raise ERouting.CreateFmt('throttle:%s: there is no limiter with this name (RateLimiter.Define) and it is not a number', [Text]);
 end;
 
 class function TThrottleRequests.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
-  R: TThrottleResult;
+  Throttle: TThrottleResult;
   Limits: TLimits;
   Decay: Double;
   Prefix, First: string;
@@ -66,9 +66,9 @@ begin
   begin
     Limits := RateLimiter.Resolve(First, Request);
     if Length(Limits) = 0 then Exit;
-    R := RateLimiter.Throttle(First, Limits);
-    if not R.Allowed and (R.Blocked >= 0) and Assigned(Limits[R.Blocked].OnExceeded) then
-      Exit(ToResponse(Limits[R.Blocked].OnExceeded(Request, R.Headers), Request));
+    Throttle := RateLimiter.Throttle(First, Limits);
+    if not Throttle.Allowed and (Throttle.Blocked >= 0) and Assigned(Limits[Throttle.Blocked].OnExceeded) then
+      Exit(ToResponse(Limits[Throttle.Blocked].OnExceeded(Request, Throttle.Headers), Request));
   end
   else
   begin
@@ -83,10 +83,10 @@ begin
     end;
     Prefix := '';
     if Length(Params) > 2 then Prefix := Params[2];
-    R := RateLimiter.Throttle(Prefix + Signature(Request), PickLimit(First, Request.User <> nil), Round(Decay * 60));
+    Throttle := RateLimiter.Throttle(Prefix + Signature(Request), PickLimit(First, Request.User <> nil), Round(Decay * 60));
   end;
-  if not R.Allowed then Deny(R.Headers);
-  Request.AddRawResponseHeaders(R.Headers);
+  if not Throttle.Allowed then Deny(Throttle.Headers);
+  Request.AddRawResponseHeaders(Throttle.Headers);
 end;
 
 initialization

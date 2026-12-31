@@ -38,10 +38,10 @@ type
   public
     Config: TDbConfig;
     Driver: TDbDriver;
-    constructor Create(const C: TDbConfig);
+    constructor Create(const Settings: TDbConfig);
     destructor Destroy; override;
     function Acquire: TDbConn;
-    procedure Release(C: TDbConn);
+    procedure Release(Connection: TDbConn);
     { closes the idle connections }
     procedure Disconnect;
     function Stats: TPoolStats;
@@ -117,7 +117,7 @@ type
     { unnamed: standalone connection, owned by whoever created it; not listed in Connection }
     constructor Create(const AName: string = '');
     destructor Destroy; override;
-    procedure Configure(const C: TDbConfig);
+    procedure Configure(const Settings: TDbConfig);
     function Configured: Boolean;
     { DB_DRIVER (mysql), DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_POOL, DB_TLS,
       DB_READ_HOST (separated by commas) and DB_STICKY }
@@ -126,7 +126,7 @@ type
 
     { Named connection. Register them all at boot with AddConnection }
     function Connection(const Name: string): TDatabase;
-    function AddConnection(const Name: string; const C: TDbConfig): TDatabase;
+    function AddConnection(const Name: string; const Settings: TDbConfig): TDatabase;
 
     { Statement on the write server (or in the open transaction). Sink can be nil }
     procedure Run(const Sql: string; const Params: TDbValues; Sink: TDbSink; out Res: TDbResult);
@@ -216,19 +216,19 @@ type
 
 var
   { Tests (Clermont.Testing): called before any connection is handed out; raise an exception to forbid database access }
-  ConnectionGuard: procedure(const C: TDbConfig) = nil;
+  ConnectionGuard: procedure(const Settings: TDbConfig) = nil;
 
 { default application database }
 function Db: TDatabase;
 { all connections configured so far }
 function Databases: TDatabases;
 function DefaultDbConfig: TDbConfig;
-function DbParams(const A: array of TDbValue): TDbValues;
+function DbParams(const Values: array of TDbValue): TDbValues;
 { The HTTP server and the queue worker call this at the start of each request/job: resets the "sticky" flag and the
   accumulated WhenQueryingForLongerThan time of this thread }
 procedure DbBeginRequest;
 { replaces each ? with its value; for debugging only }
-function InlineParams(D: TDbDialect; const Sql: string; const Params: TDbValues): string;
+function InlineParams(Dialect: TDbDialect; const Sql: string; const Params: TDbValues): string;
 
 { For validation: 'table,column[,ignore[,ignore column]]'. True = rule satisfied }
 function DbRuleCheck(const Args, Value: string; Unique: Boolean): Boolean;
@@ -271,9 +271,9 @@ begin
     end;
 end;
 
-function DbParams(const A: array of TDbValue): TDbValues;
+function DbParams(const Values: array of TDbValue): TDbValues;
 begin
-  Result := Clermont.Db.Driver.DbParams(A);
+  Result := Clermont.Db.Driver.DbParams(Values);
 end;
 
 procedure DbBeginRequest;
@@ -292,13 +292,13 @@ begin
   Result.MaxStatements := 256;
 end;
 
-function InlineParams(D: TDbDialect; const Sql: string; const Params: TDbValues): string;
+function InlineParams(Dialect: TDbDialect; const Sql: string; const Params: TDbValues): string;
 var
-  I, N: Integer;
+  I, Count: Integer;
   Quote: Char;
 begin
   Result := '';
-  N := 0;
+  Count := 0;
   Quote := #0;
   for I := 1 to Length(Sql) do
   begin
@@ -307,15 +307,15 @@ begin
       if Sql[I] = Quote then Quote := #0;
     end
     else if Sql[I] in ['''', '"', '`'] then Quote := Sql[I]
-    else if (Sql[I] = '?') and (N < Length(Params)) then
+    else if (Sql[I] = '?') and (Count < Length(Params)) then
     begin
-      case Params[N].Kind of
+      case Params[Count].Kind of
         dkNull: Result := Result + 'NULL';
-        dkInt, dkUInt, dkBool, dkFloat, dkDecimal: Result := Result + Params[N].AsText;
+        dkInt, dkUInt, dkBool, dkFloat, dkDecimal: Result := Result + Params[Count].AsText;
       else
-        Result := Result + D.QuoteText(Params[N].AsText);
+        Result := Result + Dialect.QuoteText(Params[Count].AsText);
       end;
-      Inc(N);
+      Inc(Count);
       Continue;
     end;
     Result := Result + Sql[I];
@@ -341,30 +341,30 @@ end;
 
 procedure TJsonSink.Row(Cells: PDbCell);
 var
-  O, V: TJson;
+  Json, Value: TJson;
   I: Integer;
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  O := TJson.New(jkObject);
+  Json := TJson.New(jkObject);
   for I := 0 to High(FStmt.Cols) do
   begin
     case Cells[I].Kind of
-      dkNull: V := TJson.New(jkNull);
-      dkInt, dkUInt, dkBool, dkDecimal: V := TJson.New(jkNumber, CellToText(@Cells[I]));
+      dkNull: Value := TJson.New(jkNull);
+      dkInt, dkUInt, dkBool, dkDecimal: Value := TJson.New(jkNumber, CellToText(@Cells[I]));
       dkFloat:
         begin
-          W.Len := 0;
-          W.Buf := '';
-          W.Float(Cells[I].D);
-          V := TJson.New(jkNumber, W.Done);
+          Writer.Len := 0;
+          Writer.Buf := '';
+          Writer.Float(Cells[I].Float);
+          Value := TJson.New(jkNumber, Writer.Done);
         end;
-      dkJson: V := ParseJson(CellToText(@Cells[I]));
+      dkJson: Value := ParseJson(CellToText(@Cells[I]));
     else
-      V := TJson.New(jkString, CellToText(@Cells[I]));
+      Value := TJson.New(jkString, CellToText(@Cells[I]));
     end;
-    O.Add(FStmt.Cols[I].Name, V);
+    Json.Add(FStmt.Cols[I].Name, Value);
   end;
-  List.Add('', O);
+  List.Add('', Json);
 end;
 
 procedure TScalarSink.Row(Cells: PDbCell);
@@ -375,11 +375,11 @@ end;
 
 { ---------- TDbPool ---------- }
 
-constructor TDbPool.Create(const C: TDbConfig);
+constructor TDbPool.Create(const Settings: TDbConfig);
 begin
   InitCriticalSection(FLock);
-  Config := C;
-  Driver := FindDbDriver(C.Driver);
+  Config := Settings;
+  Driver := FindDbDriver(Settings.Driver);
   if Config.Port = 0 then Config.Port := Driver.DefaultPort;
   if Config.MaxConns < 1 then Config.MaxConns := 1;
   SetLength(FIdle, Config.MaxConns);
@@ -394,20 +394,20 @@ end;
 
 procedure TDbPool.Disconnect;
 var
-  C: TDbConn;
+  Connection: TDbConn;
 begin
   repeat
-    C := nil;
+    Connection := nil;
     EnterCriticalSection(FLock);
     if FIdleCount > 0 then
     begin
       Dec(FIdleCount);
-      C := FIdle[FIdleCount];
+      Connection := FIdle[FIdleCount];
       Dec(FOpen);
     end;
     LeaveCriticalSection(FLock);
-    C.Free;
-  until C = nil;
+    Connection.Free;
+  until Connection = nil;
 end;
 
 function TDbPool.Stats: TPoolStats;
@@ -422,19 +422,19 @@ end;
 { A slot (counted in FOpen) was freed: hands it to the next in line, with or without a ready connection }
 procedure TDbPool.Leave(Conn: TDbConn);
 var
-  W: PWaiter;
+  Waiter: PWaiter;
 begin
   EnterCriticalSection(FLock);
-  W := FFirst;
-  if W <> nil then
+  Waiter := FFirst;
+  if Waiter <> nil then
   begin
-    FFirst := W^.Next;
+    FFirst := Waiter^.Next;
     if FFirst = nil then FLast := nil;
     Dec(FWaiting);
-    W^.Conn := Conn;
-    W^.Granted := True;
+    Waiter^.Conn := Conn;
+    Waiter^.Granted := True;
     { inside the lock: the waiter only frees the event after acquiring it }
-    RTLEventSetEvent(W^.Event);
+    RTLEventSetEvent(Waiter^.Event);
   end
   else if Conn <> nil then
   begin
@@ -448,8 +448,8 @@ end;
 
 function TDbPool.Acquire: TDbConn;
 var
-  W: TWaiter;
-  P, Before: PWaiter;
+  Waiter: TWaiter;
+  CurrentWaiter, Before: PWaiter;
 begin
   if ConnectionGuard <> nil then ConnectionGuard(Config);
   Result := nil;
@@ -468,32 +468,32 @@ begin
   else
   begin
     { pool full: joins the queue, in order of arrival }
-    W := Default(TWaiter);
-    W.Event := RTLEventCreate;
-    if FLast = nil then FFirst := @W else FLast^.Next := @W;
-    FLast := @W;
+    Waiter := Default(TWaiter);
+    Waiter.Event := RTLEventCreate;
+    if FLast = nil then FFirst := @Waiter else FLast^.Next := @Waiter;
+    FLast := @Waiter;
     Inc(FWaiting);
     LeaveCriticalSection(FLock);
-    RTLEventWaitFor(W.Event, Config.PoolTimeoutMs);
+    RTLEventWaitFor(Waiter.Event, Config.PoolTimeoutMs);
     EnterCriticalSection(FLock);
-    if not W.Granted then
+    if not Waiter.Granted then
     begin
       Before := nil;
-      P := FFirst;
-      while P <> @W do
+      CurrentWaiter := FFirst;
+      while CurrentWaiter <> @Waiter do
       begin
-        Before := P;
-        P := P^.Next;
+        Before := CurrentWaiter;
+        CurrentWaiter := CurrentWaiter^.Next;
       end;
-      if Before = nil then FFirst := W.Next else Before^.Next := W.Next;
-      if FLast = @W then FLast := Before;
+      if Before = nil then FFirst := Waiter.Next else Before^.Next := Waiter.Next;
+      if FLast = @Waiter then FLast := Before;
       Dec(FWaiting);
     end;
     LeaveCriticalSection(FLock);
-    RTLEventDestroy(W.Event);
-    if not W.Granted then
+    RTLEventDestroy(Waiter.Event);
+    if not Waiter.Granted then
       raise EHttp.Create(503, 'Database busy, try again');
-    Result := W.Conn;
+    Result := Waiter.Conn;
   end;
 
   { one poll per checkout (under 1 us): the server may have just gone down, and repeating a write after
@@ -512,14 +512,14 @@ begin
     end;
 end;
 
-procedure TDbPool.Release(C: TDbConn);
+procedure TDbPool.Release(Connection: TDbConn);
 begin
-  if C.Broken then
+  if Connection.Broken then
   begin
-    C.Free;
-    C := nil;
+    Connection.Free;
+    Connection := nil;
   end;
-  Leave(C);
+  Leave(Connection);
 end;
 
 { ---------- TDatabase ---------- }
@@ -542,37 +542,37 @@ end;
 
 destructor TDatabase.Destroy;
 var
-  P: TDbPool;
+  Pool: TDbPool;
 begin
-  for P in FReads do P.Free;
+  for Pool in FReads do Pool.Free;
   FWrite.Free;
   if (FIndex < MaxConnections) and (All[FIndex] = Self) then All[FIndex] := nil;
   inherited Destroy;
 end;
 
-procedure TDatabase.Configure(const C: TDbConfig);
+procedure TDatabase.Configure(const Settings: TDbConfig);
 var
-  P: TDbPool;
-  R: TDbConfig;
+  Pool: TDbPool;
+  CurrentSettings: TDbConfig;
   Host: string;
   Hosts: TStringArray;
 begin
   if (FWrite <> nil) and (FWrite.Stats.Open > 0) then
     raise EDb.Create(0, '', 'Configure the database before using it');
-  P := TDbPool.Create(C);
+  Pool := TDbPool.Create(Settings);
   FreeAndNil(FWrite);
-  FWrite := P;
-  for P in FReads do P.Free;
+  FWrite := Pool;
+  for Pool in FReads do Pool.Free;
   FReads := nil;
-  FSticky := C.Sticky;
-  Hosts := C.ReadHosts.Split([',']);
+  FSticky := Settings.Sticky;
+  Hosts := Settings.ReadHosts.Split([',']);
   for Host in Hosts do
   begin
     if Trim(Host) = '' then Continue;
-    R := C;
-    R.Host := Trim(Host);
+    CurrentSettings := Settings;
+    CurrentSettings.Host := Trim(Host);
     SetLength(FReads, Length(FReads) + 1);
-    FReads[High(FReads)] := TDbPool.Create(R);
+    FReads[High(FReads)] := TDbPool.Create(CurrentSettings);
   end;
 end;
 
@@ -583,20 +583,20 @@ end;
 
 procedure TDatabase.ConfigureFromEnv;
 var
-  C: TDbConfig;
+  Settings: TDbConfig;
 begin
-  C := DefaultDbConfig;
-  C.Driver := Env('DB_CONNECTION', Env('DB_DRIVER', C.Driver));
-  C.Host := Env('DB_HOST', C.Host);
-  C.Port := StrToInt(Env('DB_PORT', '0'));
-  C.Database := Env('DB_DATABASE', '');
-  C.User := Env('DB_USERNAME', '');
-  C.Password := Env('DB_PASSWORD', '');
-  C.Tls := Env('DB_TLS', '');
-  C.MaxConns := StrToInt(Env('DB_POOL', IntToStr(C.MaxConns)));
-  C.ReadHosts := Env('DB_READ_HOST', '');
-  C.Sticky := Env('DB_STICKY', 'false') = 'true';
-  Configure(C);
+  Settings := DefaultDbConfig;
+  Settings.Driver := Env('DB_CONNECTION', Env('DB_DRIVER', Settings.Driver));
+  Settings.Host := Env('DB_HOST', Settings.Host);
+  Settings.Port := StrToInt(Env('DB_PORT', '0'));
+  Settings.Database := Env('DB_DATABASE', '');
+  Settings.User := Env('DB_USERNAME', '');
+  Settings.Password := Env('DB_PASSWORD', '');
+  Settings.Tls := Env('DB_TLS', '');
+  Settings.MaxConns := StrToInt(Env('DB_POOL', IntToStr(Settings.MaxConns)));
+  Settings.ReadHosts := Env('DB_READ_HOST', '');
+  Settings.Sticky := Env('DB_STICKY', 'false') = 'true';
+  Configure(Settings);
 end;
 
 function TDatabase.GetDialect: TDbDialect;
@@ -622,7 +622,7 @@ begin
   raise EDb.Create(0, '', 'Database connection not registered: ' + Name);
 end;
 
-function TDatabase.AddConnection(const Name: string; const C: TDbConfig): TDatabase;
+function TDatabase.AddConnection(const Name: string; const Settings: TDbConfig): TDatabase;
 var
   I: Integer;
 begin
@@ -630,30 +630,30 @@ begin
     if (All[I] <> nil) and SameText(All[I].FName, Name) then
       raise EDb.Create(0, '', 'Duplicate database connection: ' + Name);
   Result := TDatabase.Create(Name);
-  Result.Configure(C);
+  Result.Configure(Settings);
 end;
 
 procedure TDatabase.Disconnect;
 var
-  P: TDbPool;
+  Pool: TDbPool;
 begin
   if FWrite <> nil then FWrite.Disconnect;
-  for P in FReads do P.Disconnect;
+  for Pool in FReads do Pool.Disconnect;
 end;
 
 function TDatabase.Stats: TPoolStats;
 var
-  P: TDbPool;
-  S: TPoolStats;
+  Pool: TDbPool;
+  PoolStats: TPoolStats;
 begin
   GetDialect;
   Result := FWrite.Stats;
-  for P in FReads do
+  for Pool in FReads do
   begin
-    S := P.Stats;
-    Inc(Result.Open, S.Open);
-    Inc(Result.Idle, S.Idle);
-    Inc(Result.Waiting, S.Waiting);
+    PoolStats := Pool.Stats;
+    Inc(Result.Open, PoolStats.Open);
+    Inc(Result.Idle, PoolStats.Idle);
+    Inc(Result.Waiting, PoolStats.Waiting);
   end;
 end;
 
@@ -664,15 +664,15 @@ begin
   Result := FReads[Cardinal(InterlockedIncrement(FNextRead)) mod Cardinal(Length(FReads))];
 end;
 
-function TxOf(D: TDatabase): TTransaction;
+function TxOf(Database: TDatabase): TTransaction;
 begin
   Result := TopTx;
-  while (Result <> nil) and (Result.FDb <> D) do Result := Result.FBelow;
+  while (Result <> nil) and (Result.FDb <> Database) do Result := Result.FBelow;
 end;
 
 procedure TDatabase.DoRun(const Sql: string; const Params: TDbValues; Sink: TDbSink; out Res: TDbResult; Read: Boolean);
 var
-  C: TDbConn;
+  Acquire: TDbConn;
   Tx: TTransaction;
   Pool: TDbPool;
   Began: Int64;
@@ -697,11 +697,11 @@ begin
     else
     begin
       if Read then Pool := ReadPool else Pool := FWrite;
-      C := Pool.Acquire;
+      Acquire := Pool.Acquire;
       try
-        C.Run(Sql, Params, Sink, Res);
+        Acquire.Run(Sql, Params, Sink, Res);
       finally
-        Pool.Release(C);
+        Pool.Release(Acquire);
       end;
     end;
   except
@@ -718,25 +718,25 @@ end;
 procedure TDatabase.Notify(const Sql: string; const Params: TDbValues; Micros: Int64);
 var
   Now_: Int64;
-  E: TQueryExecuted;
-  L: TQueryListener;
-  M: TQueryListenerMethod;
-  T: ^TThreadDb;
+  QueryExecuted: TQueryExecuted;
+  QueryListener: TQueryListener;
+  ListenerMethod: TQueryListenerMethod;
+  Value: ^TThreadDb;
 begin
   QueryPerformanceMicroSeconds(Now_);
-  E.Sql := Sql;
-  E.Bindings := Params;
-  E.Micros := Now_ - Micros;
-  E.Connection := Self;
-  E.ConnectionName := FName;
-  for L in FListeners do L(E);
-  for M in FMethods do M(E);
+  QueryExecuted.Sql := Sql;
+  QueryExecuted.Bindings := Params;
+  QueryExecuted.Micros := Now_ - Micros;
+  QueryExecuted.Connection := Self;
+  QueryExecuted.ConnectionName := FName;
+  for QueryListener in FListeners do QueryListener(QueryExecuted);
+  for ListenerMethod in FMethods do ListenerMethod(QueryExecuted);
   if FSlow = nil then Exit;
-  T := @Mine[FIndex];
-  Inc(T^.Micros, E.Micros);
-  if T^.Warned or (T^.Micros <= FSlowMicros) then Exit;
-  T^.Warned := True; { before: the notice may query the database }
-  FSlow(E);
+  Value := @Mine[FIndex];
+  Inc(Value^.Micros, QueryExecuted.Micros);
+  if Value^.Warned or (Value^.Micros <= FSlowMicros) then Exit;
+  Value^.Warned := True; { before: the notice may query the database }
+  FSlow(QueryExecuted);
 end;
 
 procedure TDatabase.Run(const Sql: string; const Params: TDbValues; Sink: TDbSink; out Res: TDbResult);
@@ -746,9 +746,9 @@ end;
 
 procedure TDatabase.Fetch(const Sql: string; const Params: TDbValues; Sink: TDbSink);
 var
-  R: TDbResult;
+  Reply: TDbResult;
 begin
-  DoRun(Sql, Params, Sink, R, True);
+  DoRun(Sql, Params, Sink, Reply, True);
 end;
 
 procedure TDatabase.Listen(Proc: TQueryListener);
@@ -774,15 +774,15 @@ end;
 
 function TDatabase.Select(const Sql: string; const Params: array of TDbValue): TJson;
 var
-  S: TJsonSink;
+  Sink: TJsonSink;
 begin
   Result := TJson.New(jkArray);
-  S := TJsonSink.Create;
+  Sink := TJsonSink.Create;
   try
-    S.List := Result;
-    Fetch(Dialect.Finish(Sql), DbParams(Params), S);
+    Sink.List := Result;
+    Fetch(Dialect.Finish(Sql), DbParams(Params), Sink);
   finally
-    S.Free;
+    Sink.Free;
   end;
 end;
 
@@ -793,10 +793,10 @@ end;
 
 function TDatabase.Execute(const Sql: string; const Params: array of TDbValue): Int64;
 var
-  R: TDbResult;
+  Reply: TDbResult;
 begin
-  Run(Dialect.Finish(Sql), DbParams(Params), nil, R);
-  Result := R.Affected;
+  Run(Dialect.Finish(Sql), DbParams(Params), nil, Reply);
+  Result := Reply.Affected;
 end;
 
 function TDatabase.Execute(const Sql: string): Int64;
@@ -832,7 +832,7 @@ end;
 
 procedure TDatabase.Unprepared(const Sql: string);
 var
-  C: TDbConn;
+  Acquire: TDbConn;
   Tx: TTransaction;
 begin
   GetDialect;
@@ -846,11 +846,11 @@ begin
   end
   else
   begin
-    C := FWrite.Acquire;
+    Acquire := FWrite.Acquire;
     try
-      C.Exec(Sql);
+      Acquire.Exec(Sql);
     finally
-      FWrite.Release(C);
+      FWrite.Release(Acquire);
     end;
   end;
   if FSticky then Mine[FIndex].Wrote := True;
@@ -858,15 +858,15 @@ end;
 
 function TDatabase.Scalar(const Sql: string; const Params: TDbValues): TDbValue;
 var
-  S: TScalarSink;
+  Sink: TScalarSink;
 begin
-  S := TScalarSink.Create;
+  Sink := TScalarSink.Create;
   try
-    S.Value := DbNull;
-    Fetch(Dialect.Finish(Sql), Params, S);
-    Result := S.Value;
+    Sink.Value := DbNull;
+    Fetch(Dialect.Finish(Sql), Params, Sink);
+    Result := Sink.Value;
   finally
-    S.Free;
+    Sink.Free;
   end;
 end;
 
@@ -937,9 +937,9 @@ begin
 end;
 
 { the test transaction does not belong to the app: as far as the app knows, there is none }
-function AppTx(D: TDatabase): TTransaction;
+function AppTx(Database: TDatabase): TTransaction;
 begin
-  Result := TxOf(D);
+  Result := TxOf(Database);
   if (Result <> nil) and Result.FTest and (Result.FOuter = nil) then Result := nil;
 end;
 
@@ -954,7 +954,7 @@ end;
 function TDatabase.BeginTransaction: TTransaction;
 var
   Outer: TTransaction;
-  C: TDbConn;
+  Conn: TDbConn;
 begin
   Scope; { requires a scope: it is what guarantees the rollback }
   { a pending CREATE would commit the transaction if it ran inside it }
@@ -966,14 +966,14 @@ begin
   Result.FOuter := Outer;
   if Outer = nil then
   begin
-    C := FWrite.Acquire;
+    Conn := FWrite.Acquire;
     try
-      C.Exec(Dialect.BeginSql);
+      Conn.Exec(Dialect.BeginSql);
     except
-      FWrite.Release(C);
+      FWrite.Release(Conn);
       raise;
     end;
-    Result.FConn := C;
+    Result.FConn := Conn;
     Result.FDepth := 1;
   end
   else
@@ -1010,9 +1010,9 @@ begin
   Tx.Rollback;
 end;
 
-procedure RunCallback(const C: TDbCallback);
+procedure RunCallback(const Callback: TDbCallback);
 begin
-  if C.Proc <> nil then C.Proc() else C.Method();
+  if Callback.Proc <> nil then Callback.Proc() else Callback.Method();
 end;
 
 { Uses the scope of the caller: whatever Proc creates stays valid after the transaction }
@@ -1052,20 +1052,20 @@ end;
 
 procedure TDatabase.Transaction(Proc: TDbMethod; Attempts: Integer);
 var
-  C: TDbCallback;
+  Callback: TDbCallback;
 begin
-  C.Proc := nil;
-  C.Method := Proc;
-  RunTransaction(C, Attempts);
+  Callback.Proc := nil;
+  Callback.Method := Proc;
+  RunTransaction(Callback, Attempts);
 end;
 
 procedure TDatabase.Transaction(Proc: TDbProc; Attempts: Integer);
 var
-  C: TDbCallback;
+  Callback: TDbCallback;
 begin
-  C.Proc := Proc;
-  C.Method := nil;
-  RunTransaction(C, Attempts);
+  Callback.Proc := Proc;
+  Callback.Method := nil;
+  RunTransaction(Callback, Attempts);
 end;
 
 procedure TDatabase.AddAfterCommit(const Call: TDbCallback);
@@ -1085,34 +1085,34 @@ end;
 
 procedure TDatabase.AfterCommit(Proc: TDbMethod);
 var
-  C: TDbCallback;
+  Callback: TDbCallback;
 begin
-  C.Proc := nil;
-  C.Method := Proc;
-  AddAfterCommit(C);
+  Callback.Proc := nil;
+  Callback.Method := Proc;
+  AddAfterCommit(Callback);
 end;
 
 procedure TDatabase.AfterCommit(Proc: TDbProc);
 var
-  C: TDbCallback;
+  Callback: TDbCallback;
 begin
-  C.Proc := Proc;
-  C.Method := nil;
-  AddAfterCommit(C);
+  Callback.Proc := Proc;
+  Callback.Method := nil;
+  AddAfterCommit(Callback);
 end;
 
 procedure TDatabase.AfterRollBack(Proc: TDbMethod);
 var
   Tx: TTransaction;
-  C: TDbCallback;
+  Callback: TDbCallback;
 begin
   Tx := TxOf(Self);
   while (Tx <> nil) and Tx.FPinned do Tx := Tx.FOuter;
   if Tx = nil then Exit;
-  C.Proc := nil;
-  C.Method := Proc;
+  Callback.Proc := nil;
+  Callback.Method := Proc;
   SetLength(Tx.FUndo, Length(Tx.FUndo) + 1);
-  Tx.FUndo[High(Tx.FUndo)] := C;
+  Tx.FUndo[High(Tx.FUndo)] := Callback;
 end;
 
 function TDatabase.TransactionScope: TScope;
@@ -1130,18 +1130,18 @@ end;
 
 procedure TDatabase.ForgetAfterCommit(Obj: TObject);
 
-  procedure Remove(var L: TDbCallbacks);
+  procedure Remove(var Callbacks: TDbCallbacks);
   var
-    I, N: Integer;
+    I, Count: Integer;
   begin
-    N := 0;
-    for I := 0 to High(L) do
-      if (L[I].Proc <> nil) or (TMethod(L[I].Method).Data <> Pointer(Obj)) then
+    Count := 0;
+    for I := 0 to High(Callbacks) do
+      if (Callbacks[I].Proc <> nil) or (TMethod(Callbacks[I].Method).Data <> Pointer(Obj)) then
       begin
-        L[N] := L[I];
-        Inc(N);
+        Callbacks[Count] := Callbacks[I];
+        Inc(Count);
       end;
-    SetLength(L, N);
+    SetLength(Callbacks, Count);
   end;
 
 var
@@ -1176,8 +1176,8 @@ procedure TTransaction.Commit;
 var
   Calls: TDbCallbacks;
   Up: TTransaction;
-  C: TDbCallback;
-  N, I: Integer;
+  Callback: TDbCallback;
+  Size, I: Integer;
 begin
   if not FActive then
     raise EDb.Create(0, '', 'The transaction has already ended');
@@ -1202,19 +1202,19 @@ begin
     FAfter := nil;
     FUndo := nil;
     Finish;
-    for C in Calls do RunCallback(C);
+    for Callback in Calls do RunCallback(Callback);
   end
   else
   begin
     Up := FOuter;
     while Up.FPinned do Up := Up.FOuter;
-    N := Length(Up.FAfter);
-    SetLength(Up.FAfter, N + Length(FAfter));
-    for I := 0 to High(FAfter) do Up.FAfter[N + I] := FAfter[I];
+    Size := Length(Up.FAfter);
+    SetLength(Up.FAfter, Size + Length(FAfter));
+    for I := 0 to High(FAfter) do Up.FAfter[Size + I] := FAfter[I];
     FAfter := nil;
-    N := Length(Up.FUndo);
-    SetLength(Up.FUndo, N + Length(FUndo));
-    for I := 0 to High(FUndo) do Up.FUndo[N + I] := FUndo[I];
+    Size := Length(Up.FUndo);
+    SetLength(Up.FUndo, Size + Length(FUndo));
+    for I := 0 to High(FUndo) do Up.FUndo[Size + I] := FUndo[I];
     FUndo := nil;
     Finish;
   end;
@@ -1223,7 +1223,7 @@ end;
 procedure TTransaction.Rollback;
 var
   Calls: TDbCallbacks;
-  C: TDbCallback;
+  Callback: TDbCallback;
 begin
   if not FActive then Exit;
   FAfter := nil;
@@ -1240,7 +1240,7 @@ begin
   Calls := FUndo;
   FUndo := nil;
   Finish;
-  for C in Calls do RunCallback(C);
+  for Callback in Calls do RunCallback(Callback);
 end;
 
 destructor TTransaction.Destroy;
@@ -1253,35 +1253,35 @@ end;
 
 function DbRuleCheck(const Args, Value: string; Unique: Boolean): Boolean;
 var
-  A: TStringArray;
+  Items: TStringArray;
   Sql, IdCol: string;
-  P: TDbValues;
+  Params: TDbValues;
 
-  function Name(const S: string): string;
+  function Name(const Text: string): string;
   var
-    C: Char;
+    Character: Char;
   begin
-    if S = '' then raise EDb.Create(0, '', 'Empty name in validation');
-    for C in S do
-      if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
-        raise EDb.Create(0, '', 'Invalid name in validation: ' + S);
-    Result := Db.Dialect.Quote(S);
+    if Text = '' then raise EDb.Create(0, '', 'Empty name in validation');
+    for Character in Text do
+      if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+        raise EDb.Create(0, '', 'Invalid name in validation: ' + Text);
+    Result := Db.Dialect.Quote(Text);
   end;
 
 begin
-  A := Args.Split([',']);
-  if Length(A) < 2 then
+  Items := Args.Split([',']);
+  if Length(Items) < 2 then
     raise EDb.Create(0, '', 'Use unique:table,column or exists:table,column');
-  Sql := 'SELECT 1 FROM ' + Name(A[0]) + ' WHERE ' + Name(A[1]) + ' = ?';
-  P := DbParams([Value]);
-  if Unique and (Length(A) > 2) and (A[2] <> '') and (A[2] <> '0') and not SameText(A[2], 'NULL') then
+  Sql := 'SELECT 1 FROM ' + Name(Items[0]) + ' WHERE ' + Name(Items[1]) + ' = ?';
+  Params := DbParams([Value]);
+  if Unique and (Length(Items) > 2) and (Items[2] <> '') and (Items[2] <> '0') and not SameText(Items[2], 'NULL') then
   begin
     IdCol := 'id';
-    if Length(A) > 3 then IdCol := A[3];
+    if Length(Items) > 3 then IdCol := Items[3];
     Sql := Sql + ' AND ' + Name(IdCol) + ' <> ?';
-    P := DbParams([Value, A[2]]);
+    Params := DbParams([Value, Items[2]]);
   end;
-  Result := Db.Scalar(Sql + ' LIMIT 1', P).IsNull = Unique;
+  Result := Db.Scalar(Sql + ' LIMIT 1', Params).IsNull = Unique;
 end;
 
 var

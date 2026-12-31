@@ -32,26 +32,26 @@ type
   { Value sent to the database. Accepts directly: 10, 'text', 1.5, True, Now, Currency, nil, TNullable }
   TDbValue = record
     Kind: TDbKind;
-    I: Int64;
-    D: Double;
-    S: string;
-    class operator := (V: Int64): TDbValue;
-    class operator := (const V: string): TDbValue;
-    class operator := (V: Double): TDbValue;
-    class operator := (V: TDateTime): TDbValue;
-    class operator := (V: Currency): TDbValue;
-    class operator := (V: Boolean): TDbValue;
-    class operator := (V: TDate): TDbValue;
+    Int: Int64;
+    Float: Double;
+    Text: string;
+    class operator := (Value: Int64): TDbValue;
+    class operator := (const Value: string): TDbValue;
+    class operator := (Number: Double): TDbValue;
+    class operator := (Moment: TDateTime): TDbValue;
+    class operator := (Amount: Currency): TDbValue;
+    class operator := (Flag: Boolean): TDbValue;
+    class operator := (Day: TDate): TDbValue;
     { nil only }
-    class operator := (V: Pointer): TDbValue;
-    class operator := (const V: TNullInt): TDbValue;
-    class operator := (const V: TNullInt32): TDbValue;
-    class operator := (const V: TNullFloat): TDbValue;
-    class operator := (const V: TNullMoney): TDbValue;
-    class operator := (const V: TNullText): TDbValue;
-    class operator := (const V: TNullBool): TDbValue;
-    class operator := (const V: TNullDateTime): TDbValue;
-    class operator := (const V: TNullDate): TDbValue;
+    class operator := (Address: Pointer): TDbValue;
+    class operator := (const NullInt: TNullInt): TDbValue;
+    class operator := (const NullInt: TNullInt32): TDbValue;
+    class operator := (const NullFloat: TNullFloat): TDbValue;
+    class operator := (const NullMoney: TNullMoney): TDbValue;
+    class operator := (const NullText: TNullText): TDbValue;
+    class operator := (const NullBool: TNullBool): TDbValue;
+    class operator := (const DateTime: TNullDateTime): TDbValue;
+    class operator := (const NullDate: TNullDate): TDbValue;
     function AsInt: Int64;
     function AsFloat: Double;
     function AsText: string;
@@ -71,9 +71,9 @@ type
     Kind: TDbKind;
     Len: SizeInt;
     case Integer of
-      0: (I: Int64);
-      1: (D: Double);
-      2: (P: PChar);
+      0: (Int: Int64);
+      1: (Float: Double);
+      2: (Data: PChar);
   end;
 
   TDbColumn = record
@@ -174,19 +174,19 @@ type
     IndexName: array[TIndexKind] of string;
     { table Constrained uses when not given one (ForeignIdFor) }
     ForeignTable: string;
-    function Nullable(V: Boolean = True): TColumnDef;
-    function Default(const V: TDbValue): TColumnDef; overload;
+    function Nullable(Flag: Boolean = True): TColumnDef;
+    function Default(const Value: TDbValue): TColumnDef; overload;
     { expression: Default(Raw('(JSON_ARRAY())')) }
-    function Default(const V: TRawSql): TColumnDef; overload;
+    function Default(const RawSql: TRawSql): TColumnDef; overload;
     function Unsigned: TColumnDef;
     function AutoIncrement: TColumnDef;
     { first autoincrement value }
-    function From(V: Int64): TColumnDef;
+    function From(Value: Int64): TColumnDef;
     function First: TColumnDef;
     function After(const Col: string): TColumnDef;
-    function Charset(const S: string): TColumnDef;
-    function Collation(const S: string): TColumnDef;
-    function Comment(const S: string): TColumnDef;
+    function Charset(const Text: string): TColumnDef;
+    function Collation(const Text: string): TColumnDef;
+    function Comment(const Text: string): TColumnDef;
     function UseCurrent: TColumnDef;
     function UseCurrentOnUpdate: TColumnDef;
     { generated column, stored (StoredAs) or not (VirtualAs) }
@@ -197,15 +197,15 @@ type
     { changes the existing column; any attribute not repeated is lost }
     function Change: TColumnDef;
     { False, together with Change, drops the index with the conventional name }
-    function Primary(V: Boolean = True): TColumnDef;
+    function Primary(Flag: Boolean = True): TColumnDef;
     function Unique(const Name_: string = ''): TColumnDef; overload;
-    function Unique(V: Boolean): TColumnDef; overload;
+    function Unique(Flag: Boolean): TColumnDef; overload;
     function Index(const Name_: string = ''): TColumnDef; overload;
-    function Index(V: Boolean): TColumnDef; overload;
+    function Index(Flag: Boolean): TColumnDef; overload;
     function FullText(const Name_: string = ''): TColumnDef; overload;
-    function FullText(V: Boolean): TColumnDef; overload;
+    function FullText(Flag: Boolean): TColumnDef; overload;
     function SpatialIndex(const Name_: string = ''): TColumnDef; overload;
-    function SpatialIndex(V: Boolean): TColumnDef; overload;
+    function SpatialIndex(Flag: Boolean): TColumnDef; overload;
     { MySQL: ALGORITHM=INSTANT and LOCK=none/shared/exclusive/default }
     function Instant: TColumnDef;
     function Lock(const Mode: string): TColumnDef;
@@ -220,7 +220,7 @@ type
     Name, Method: string;
     Columns: TStringArray;
     { btree or hash }
-    function Algorithm(const S: string): TIndexDef;
+    function Algorithm(const Text: string): TIndexDef;
     function Inplace: TIndexDef;
     function Lock(const Mode: string): TIndexDef;
   end;
@@ -262,7 +262,7 @@ type
   private
     FCommands: array of TTableCommand;
     FCount: Integer;
-    function GetCommand(I: Integer): TTableCommand;
+    function GetCommand(Index: Integer): TTableCommand;
   public
     TableName, EngineName, CharsetName, CollationName, CommentText: string;
     IsNew, IsTemporary, HasComment: Boolean;
@@ -270,7 +270,7 @@ type
     IsBuilt: Boolean;
     destructor Destroy; override;
     { the table becomes the owner of the step }
-    procedure Add(C: TTableCommand);
+    procedure Add(TableCommand: TTableCommand);
     { customers_name_unique; shortened with a hash if it exceeds the database limit }
     function IndexNameFor(const Cols: array of string; const Suffix: string): string;
     property Count: Integer read FCount;
@@ -287,11 +287,11 @@ type
     { True if ROLLBACK undoes CREATE/ALTER: each migration runs in a transaction }
     SchemaTransactions: Boolean;
     { statements that create or alter the table, in execution order }
-    function CompileTable(T: TTableDef): TStringArray; virtual; abstract;
+    function CompileTable(Table: TTableDef): TStringArray; virtual; abstract;
     function DropTableSql(const Name: string; IfExists: Boolean): string; virtual;
     function DropViewSql(const Name: string): string; virtual;
     function RenameTableSql(const Old, New_: string): string; virtual;
-    function QuoteText(const S: string): string; virtual;
+    function QuoteText(const Text: string): string; virtual;
     { validates (letters, numbers and _) and adds quotes }
     function Ident(const Name: string): string;
     { any name that comes from the database itself }
@@ -383,32 +383,32 @@ procedure RegisterDbDriver(const Name: string; Driver: TDbDriver);
 function FindDbDriver(const Name: string): TDbDriver;
 
 { schema: customer -> customers, category -> categories }
-function PluralName(const S: string): string;
+function PluralName(const Text: string): string;
 
 function DbNull: TDbValue;
 function DbBlob(const Bytes: string): TDbValue;
 { SQL pasted as is: never concatenate user data into it }
 function DbRaw(const Sql: string): TDbValue;
-function DbParams(const A: array of TDbValue): TDbValues;
-function ParseIsoDate(const S: string; out D: TDateTime): Boolean;
-function ParseIsoDate(const S: string; out D: TDateTime; out HasZone: Boolean): Boolean;
+function DbParams(const Values: array of TDbValue): TDbValues;
+function ParseIsoDate(const Text: string; out Moment: TDateTime): Boolean;
+function ParseIsoDate(const Text: string; out Moment: TDateTime; out HasZone: Boolean): Boolean;
 
-function CellToInt(C: PDbCell): Int64;
-function CellToFloat(C: PDbCell): Double;
-function CellToText(C: PDbCell): string;
+function CellToInt(Cell: PDbCell): Int64;
+function CellToFloat(Cell: PDbCell): Double;
+function CellToText(Cell: PDbCell): string;
 { money as an integer with 4 decimal places, without going through floating point }
-function CellToMoney(C: PDbCell): Int64;
-function CellToValue(C: PDbCell): TDbValue;
-function TextToMoney(P: PChar; Len: SizeInt): Int64;
+function CellToMoney(Cell: PDbCell): Int64;
+function CellToValue(Cell: PDbCell): TDbValue;
+function TextToMoney(Cursor: PChar; Len: SizeInt): Int64;
 { plain decimal number (-1.5, 2e3); False if it is not one, or if it does not fit in a Double }
-function TryTextToFloat(const S: string; out V: Double): Boolean;
-function MoneyToText(V: Int64): string;
+function TryTextToFloat(const Text: string; out Number: Double): Boolean;
+function MoneyToText(Value: Int64): string;
 { with a fixed number of decimal places (0 to 4), rounded: 10.5 -> '10.50' }
-function FixedMoney(V: Int64; Decimals: Integer): string;
+function FixedMoney(Value: Int64; Decimals: Integer): string;
 { `table` AS `alias` }
 function WithAlias(const QTable, QAlias: string): string;
 { days and microseconds of the day. Snap removes leftovers of fraction math (up to 1 us off a whole millisecond) }
-procedure SplitDateTime(V: Double; out Days: Integer; out Micros: Int64; Snap: Boolean);
+procedure SplitDateTime(Number: Double; out Days: Integer; out Micros: Int64; Snap: Boolean);
 
 implementation
 
@@ -430,94 +430,94 @@ end;
 
 { TDbValue }
 
-class operator TDbValue.:= (V: Int64): TDbValue;
+class operator TDbValue.:= (Value: Int64): TDbValue;
 begin
-  Result.Kind := dkInt; Result.I := V; Result.D := 0; Result.S := '';
+  Result.Kind := dkInt; Result.Int := Value; Result.Float := 0; Result.Text := '';
 end;
 
-class operator TDbValue.:= (const V: string): TDbValue;
+class operator TDbValue.:= (const Value: string): TDbValue;
 begin
-  Result.Kind := dkText; Result.I := 0; Result.D := 0; Result.S := V;
+  Result.Kind := dkText; Result.Int := 0; Result.Float := 0; Result.Text := Value;
 end;
 
-function Pick(Has: Boolean; const V: TDbValue): TDbValue;
+function Pick(Has: Boolean; const Value: TDbValue): TDbValue;
 begin
-  if Has then Result := V else Result := DbNull;
+  if Has then Result := Value else Result := DbNull;
 end;
 
-class operator TDbValue.:= (V: TDate): TDbValue;
+class operator TDbValue.:= (Day: TDate): TDbValue;
 begin
-  Result.Kind := dkDate; Result.I := 0; Result.D := V; Result.S := '';
+  Result.Kind := dkDate; Result.Int := 0; Result.Float := Day; Result.Text := '';
 end;
 
-class operator TDbValue.:= (V: Pointer): TDbValue;
+class operator TDbValue.:= (Address: Pointer): TDbValue;
 begin
-  if V <> nil then raise EDb.Create(0, '', 'An object cannot be used as a database value');
+  if Address <> nil then raise EDb.Create(0, '', 'An object cannot be used as a database value');
   Result := DbNull;
 end;
 
-class operator TDbValue.:= (const V: TNullInt): TDbValue;
+class operator TDbValue.:= (const NullInt: TNullInt): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(0));
+  Result := Pick(NullInt.HasValue, NullInt.ValueOr(0));
 end;
 
-class operator TDbValue.:= (const V: TNullInt32): TDbValue;
+class operator TDbValue.:= (const NullInt: TNullInt32): TDbValue;
 begin
-  Result := Pick(V.HasValue, Int64(V.ValueOr(0)));
+  Result := Pick(NullInt.HasValue, Int64(NullInt.ValueOr(0)));
 end;
 
-class operator TDbValue.:= (const V: TNullFloat): TDbValue;
+class operator TDbValue.:= (const NullFloat: TNullFloat): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(0));
+  Result := Pick(NullFloat.HasValue, NullFloat.ValueOr(0));
   { TNullable<TDateTime> and <TDate> also end up here }
-  if V.HasValue then
-    if V.DataType = TypeInfo(TDateTime) then Result.Kind := dkDateTime
-    else if V.DataType = TypeInfo(TDate) then Result.Kind := dkDate;
+  if NullFloat.HasValue then
+    if NullFloat.DataType = TypeInfo(TDateTime) then Result.Kind := dkDateTime
+    else if NullFloat.DataType = TypeInfo(TDate) then Result.Kind := dkDate;
 end;
 
-class operator TDbValue.:= (const V: TNullMoney): TDbValue;
+class operator TDbValue.:= (const NullMoney: TNullMoney): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(0));
+  Result := Pick(NullMoney.HasValue, NullMoney.ValueOr(0));
 end;
 
-class operator TDbValue.:= (const V: TNullText): TDbValue;
+class operator TDbValue.:= (const NullText: TNullText): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(''));
+  Result := Pick(NullText.HasValue, NullText.ValueOr(''));
 end;
 
-class operator TDbValue.:= (const V: TNullBool): TDbValue;
+class operator TDbValue.:= (const NullBool: TNullBool): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(False));
+  Result := Pick(NullBool.HasValue, NullBool.ValueOr(False));
 end;
 
-class operator TDbValue.:= (const V: TNullDateTime): TDbValue;
+class operator TDbValue.:= (const DateTime: TNullDateTime): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(0));
+  Result := Pick(DateTime.HasValue, DateTime.ValueOr(0));
 end;
 
-class operator TDbValue.:= (const V: TNullDate): TDbValue;
+class operator TDbValue.:= (const NullDate: TNullDate): TDbValue;
 begin
-  Result := Pick(V.HasValue, V.ValueOr(0));
+  Result := Pick(NullDate.HasValue, NullDate.ValueOr(0));
 end;
 
-class operator TDbValue.:= (V: Double): TDbValue;
+class operator TDbValue.:= (Number: Double): TDbValue;
 begin
-  Result.Kind := dkFloat; Result.I := 0; Result.D := V; Result.S := '';
+  Result.Kind := dkFloat; Result.Int := 0; Result.Float := Number; Result.Text := '';
 end;
 
-class operator TDbValue.:= (V: TDateTime): TDbValue;
+class operator TDbValue.:= (Moment: TDateTime): TDbValue;
 begin
-  Result.Kind := dkDateTime; Result.I := 0; Result.D := V; Result.S := '';
+  Result.Kind := dkDateTime; Result.Int := 0; Result.Float := Moment; Result.Text := '';
 end;
 
-class operator TDbValue.:= (V: Currency): TDbValue;
+class operator TDbValue.:= (Amount: Currency): TDbValue;
 begin
-  Result.Kind := dkDecimal; Result.I := 0; Result.D := 0; Result.S := MoneyToText(PInt64(@V)^);
+  Result.Kind := dkDecimal; Result.Int := 0; Result.Float := 0; Result.Text := MoneyToText(PInt64(@Amount)^);
 end;
 
-class operator TDbValue.:= (V: Boolean): TDbValue;
+class operator TDbValue.:= (Flag: Boolean): TDbValue;
 begin
-  Result.Kind := dkBool; Result.I := Ord(V); Result.D := 0; Result.S := '';
+  Result.Kind := dkBool; Result.Int := Ord(Flag); Result.Float := 0; Result.Text := '';
 end;
 
 function TDbValue.IsNull: Boolean;
@@ -525,47 +525,47 @@ begin
   Result := Kind = dkNull;
 end;
 
-procedure ValueCell(const V: TDbValue; out C: TDbCell);
+procedure ValueCell(const Value: TDbValue; out Cell: TDbCell);
 begin
-  C.Kind := V.Kind;
-  C.Len := Length(V.S);
-  C.I := 0;
-  case V.Kind of
-    dkInt, dkUInt, dkBool: C.I := V.I;
-    dkFloat, dkDate, dkDateTime, dkTime: C.D := V.D;
-    dkDecimal, dkText, dkJson, dkBlob, dkRaw: C.P := PChar(V.S);
+  Cell.Kind := Value.Kind;
+  Cell.Len := Length(Value.Text);
+  Cell.Int := 0;
+  case Value.Kind of
+    dkInt, dkUInt, dkBool: Cell.Int := Value.Int;
+    dkFloat, dkDate, dkDateTime, dkTime: Cell.Float := Value.Float;
+    dkDecimal, dkText, dkJson, dkBlob, dkRaw: Cell.Data := PChar(Value.Text);
   end;
 end;
 
 function TDbValue.AsInt: Int64;
 var
-  C: TDbCell;
+  Cell: TDbCell;
 begin
-  ValueCell(Self, C);
-  Result := CellToInt(@C);
+  ValueCell(Self, Cell);
+  Result := CellToInt(@Cell);
 end;
 
 function TDbValue.AsFloat: Double;
 var
-  C: TDbCell;
+  Cell: TDbCell;
 begin
-  ValueCell(Self, C);
-  Result := CellToFloat(@C);
+  ValueCell(Self, Cell);
+  Result := CellToFloat(@Cell);
 end;
 
 function TDbValue.AsText: string;
 var
-  C: TDbCell;
+  Cell: TDbCell;
 begin
-  ValueCell(Self, C);
-  Result := CellToText(@C);
+  ValueCell(Self, Cell);
+  Result := CellToText(@Cell);
 end;
 
 function TDbValue.AsBool: Boolean;
 begin
   case Kind of
     dkNull: Result := False;
-    dkText: Result := (S <> '') and (S <> '0') and (LowerCase(S) <> 'false');
+    dkText: Result := (Text <> '') and (Text <> '0') and (LowerCase(Text) <> 'false');
   else
     Result := AsFloat <> 0;
   end;
@@ -573,69 +573,69 @@ end;
 
 function TDbValue.AsMoney: Currency;
 var
-  C: TDbCell;
-  M: Int64;
+  Cell: TDbCell;
+  Number: Int64;
 begin
-  ValueCell(Self, C);
-  M := CellToMoney(@C);
-  Result := PCurrency(@M)^;
+  ValueCell(Self, Cell);
+  Number := CellToMoney(@Cell);
+  Result := PCurrency(@Number)^;
 end;
 
 function TDbValue.AsDateTime: TDateTime;
 begin
   case Kind of
     dkNull: Result := 0;
-    dkDate, dkDateTime, dkTime, dkFloat: Result := D;
-    dkInt: Result := I;
+    dkDate, dkDateTime, dkTime, dkFloat: Result := Float;
+    dkInt: Result := Int;
   else
-    if not ParseIsoDate(S, Result) then
-      raise EDb.Create(0, '', 'Value is not a date: ' + S);
+    if not ParseIsoDate(Text, Result) then
+      raise EDb.Create(0, '', 'Value is not a date: ' + Text);
   end;
 end;
 
 { YYYY-MM-DD, with optional time (T or space) and fraction. With Z or +hh:mm, returns the time in UTC
   and the caller converts it (HasZone) }
-function ParseIsoDate(const S: string; out D: TDateTime; out HasZone: Boolean): Boolean;
+function ParseIsoDate(const Text: string; out Moment: TDateTime; out HasZone: Boolean): Boolean;
 var
-  Y, M, Day, H, N, Sec, Ms, I, Digits, Sign, Zh, Zn: Integer;
-  T, Clock: TDateTime;
+  Year, Month, Day, Hour, Minute, Sec, Ms, Index, Digits, Sign, Zh, Zn: Integer;
+  Instant, Clock: TDateTime;
 
-  function Num(At, Len: Integer; out V: Integer): Boolean;
+  function Num(At, Len: Integer; out Value: Integer): Boolean;
   var
     K: Integer;
   begin
-    V := 0;
-    if Length(S) < At + Len - 1 then Exit(False);
+    Value := 0;
+    if Length(Text) < At + Len - 1 then Exit(False);
     for K := At to At + Len - 1 do
-      if S[K] in ['0'..'9'] then V := V * 10 + Ord(S[K]) - 48 else Exit(False);
+      if Text[K] in ['0'..'9'] then Value := Value * 10 + Ord(Text[K]) - 48 else Exit(False);
     Result := True;
   end;
 
 begin
-  D := 0;
+  Moment := 0;
   HasZone := False;
   Result := False;
-  if not (Num(1, 4, Y) and Num(6, 2, M) and Num(9, 2, Day)) or (S[5] <> '-') or (S[8] <> '-') then Exit;
-  if not TryEncodeDate(Y, M, Day, T) then Exit;
-  if Length(S) > 10 then
+  if not (Num(1, 4, Year) and Num(6, 2, Month) and Num(9, 2, Day)) or (Text[5] <> '-') or (Text[8] <> '-') then Exit;
+  if not TryEncodeDate(Year, Month, Day, Instant) then Exit;
+  if Length(Text) > 10 then
   begin
-    if not (S[11] in ['T', ' ']) or not (Num(12, 2, H) and Num(15, 2, N)) or (S[14] <> ':') then Exit;
+    if not (Text[11] in ['T', ' ']) or not (Num(12, 2, Hour) and Num(15, 2, Minute)) or (Text[14] <> ':') then Exit;
     Sec := 0;
     Ms := 0;
-    I := 17;
-    if (Length(S) >= I) and (S[I] = ':') then
+    Index := 17;
+    if (Length(Text) >= Index) and (Text[Index] = ':') then
     begin
       if not Num(18, 2, Sec) then Exit;
-      I := 20;
-      if (Length(S) >= I) and (S[I] = '.') then
+      Index := 20;
+      if (Length(Text) >= Index) and (Text[Index] = '.') then
       begin
-        Inc(I);
+        Inc(Index);
         Digits := 0;
-        while (I <= Length(S)) and (S[I] in ['0'..'9']) do
+        while (Index <= Length(Text)) and (Text[Index] in ['0'..'9']) do
         begin
-          if Digits < 3 then Ms := Ms * 10 + Ord(S[I]) - 48;
+          if Digits < 3 then Ms := Ms * 10 + Ord(Text[Index]) - 48;
           Inc(Digits);
-          Inc(I);
+          Inc(Index);
         end;
         if Digits = 0 then Exit;
         while Digits < 3 do
@@ -645,79 +645,79 @@ begin
         end;
       end;
     end;
-    if not TryEncodeTime(H, N, Sec, Ms, Clock) then Exit;
-    if T < 0 then T := T - Clock else T := T + Clock;
-    if I <= Length(S) then
+    if not TryEncodeTime(Hour, Minute, Sec, Ms, Clock) then Exit;
+    if Instant < 0 then Instant := Instant - Clock else Instant := Instant + Clock;
+    if Index <= Length(Text) then
     begin
       HasZone := True;
-      if S[I] = 'Z' then
+      if Text[Index] = 'Z' then
       begin
-        if I <> Length(S) then Exit;
+        if Index <> Length(Text) then Exit;
       end
       else
       begin
-        if S[I] = '+' then Sign := 1 else if S[I] = '-' then Sign := -1 else Exit;
-        if not Num(I + 1, 2, Zh) then Exit;
-        Inc(I, 3);
-        if (I <= Length(S)) and (S[I] = ':') then Inc(I);
-        if not Num(I, 2, Zn) or (I + 1 <> Length(S)) or (Zh > 14) or (Zn > 59) then Exit;
-        T := T - Sign * (Zh * 60 + Zn) / 1440;
+        if Text[Index] = '+' then Sign := 1 else if Text[Index] = '-' then Sign := -1 else Exit;
+        if not Num(Index + 1, 2, Zh) then Exit;
+        Inc(Index, 3);
+        if (Index <= Length(Text)) and (Text[Index] = ':') then Inc(Index);
+        if not Num(Index, 2, Zn) or (Index + 1 <> Length(Text)) or (Zh > 14) or (Zn > 59) then Exit;
+        Instant := Instant - Sign * (Zh * 60 + Zn) / 1440;
       end;
     end;
   end;
-  D := T;
+  Moment := Instant;
   Result := True;
 end;
 
-function ParseIsoDate(const S: string; out D: TDateTime): Boolean;
+function ParseIsoDate(const Text: string; out Moment: TDateTime): Boolean;
 var
   Zone: Boolean;
 begin
-  Result := ParseIsoDate(S, D, Zone);
+  Result := ParseIsoDate(Text, Moment, Zone);
 end;
 
 function DbRaw(const Sql: string): TDbValue;
 begin
-  Result.Kind := dkRaw; Result.I := 0; Result.D := 0; Result.S := Sql;
+  Result.Kind := dkRaw; Result.Int := 0; Result.Float := 0; Result.Text := Sql;
 end;
 
-function DbParams(const A: array of TDbValue): TDbValues;
+function DbParams(const Values: array of TDbValue): TDbValues;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := A[I];
+  SetLength(Result, Length(Values));
+  for I := 0 to High(Values) do Result[I] := Values[I];
 end;
 
 function DbNull: TDbValue;
 begin
-  Result.Kind := dkNull; Result.I := 0; Result.D := 0; Result.S := '';
+  Result.Kind := dkNull; Result.Int := 0; Result.Float := 0; Result.Text := '';
 end;
 
 function DbBlob(const Bytes: string): TDbValue;
 begin
-  Result.Kind := dkBlob; Result.I := 0; Result.D := 0; Result.S := Bytes;
+  Result.Kind := dkBlob; Result.Int := 0; Result.Float := 0; Result.Text := Bytes;
 end;
 
 { cells }
 
-function TryTextToFloat(const S: string; out V: Double): Boolean;
+function TryTextToFloat(const Text: string; out Number: Double): Boolean;
 var
-  X: Extended;
+  Amount: Extended;
   Code, I: Integer;
 begin
-  V := 0;
+  Number := 0;
   Result := False;
-  if S = '' then Exit;
+  if Text = '' then Exit;
   { Val also accepts $FF, nan, inf and spaces }
-  for I := 1 to Length(S) do
-    if not (S[I] in ['0'..'9', '-', '+', '.', 'e', 'E']) then Exit;
+  for I := 1 to Length(Text) do
+    if not (Text[I] in ['0'..'9', '-', '+', '.', 'e', 'E']) then Exit;
   try
-    Val(S, X, Code);
+    Val(Text, Amount, Code);
     { converting an Extended that is too large would only fail later, far from here }
-    if (Code <> 0) or not (Abs(X) <= 1.7976931348623157e308) then Exit;
-    V := X;
+    if (Code <> 0) or not (Abs(Amount) <= 1.7976931348623157e308) then Exit;
+    Number := Amount;
     Result := True;
   except
     on EMathError do Result := False; { e.g. 1e99999 }
@@ -725,81 +725,81 @@ begin
 end;
 
 { kept apart from the ones below: a local string costs a try/finally on every call, even when unused }
-function TextCellToInt(C: PDbCell): Int64;
+function TextCellToInt(Cell: PDbCell): Int64;
 var
   Code: Integer;
-  S: string;
-  F: Double;
+  Text: string;
+  Number: Double;
 begin
-  SetString(S, C^.P, C^.Len);
-  Val(S, Result, Code);
+  SetString(Text, Cell^.Data, Cell^.Len);
+  Val(Text, Result, Code);
   if Code <> 0 then
   begin
-    if not TryTextToFloat(S, F) or (Abs(F) > 9.2e18) then
-      raise EDb.Create(0, '', 'Database value is not an integer: ' + S);
-    Result := Round(F);
+    if not TryTextToFloat(Text, Number) or (Abs(Number) > 9.2e18) then
+      raise EDb.Create(0, '', 'Database value is not an integer: ' + Text);
+    Result := Round(Number);
   end;
 end;
 
-function TextCellToFloat(C: PDbCell): Double;
+function TextCellToFloat(Cell: PDbCell): Double;
 var
-  S: string;
+  Text: string;
 begin
-  SetString(S, C^.P, C^.Len);
-  if not TryTextToFloat(S, Result) then
-    raise EDb.Create(0, '', 'Database value is not a number: ' + S);
+  SetString(Text, Cell^.Data, Cell^.Len);
+  if not TryTextToFloat(Text, Result) then
+    raise EDb.Create(0, '', 'Database value is not a number: ' + Text);
 end;
 
-function CellToInt(C: PDbCell): Int64;
+function CellToInt(Cell: PDbCell): Int64;
 begin
-  case C^.Kind of
+  case Cell^.Kind of
     dkNull: Result := 0;
-    dkInt, dkUInt, dkBool: Result := C^.I;
-    dkFloat, dkDate, dkDateTime, dkTime: Result := Round(C^.D);
+    dkInt, dkUInt, dkBool: Result := Cell^.Int;
+    dkFloat, dkDate, dkDateTime, dkTime: Result := Round(Cell^.Float);
   else
-    Result := TextCellToInt(C);
+    Result := TextCellToInt(Cell);
   end;
 end;
 
-function CellToFloat(C: PDbCell): Double;
+function CellToFloat(Cell: PDbCell): Double;
 begin
-  case C^.Kind of
+  case Cell^.Kind of
     dkNull: Result := 0;
-    dkInt, dkBool: Result := C^.I;
-    dkUInt: Result := QWord(C^.I);
-    dkFloat, dkDate, dkDateTime, dkTime: Result := C^.D;
+    dkInt, dkBool: Result := Cell^.Int;
+    dkUInt: Result := QWord(Cell^.Int);
+    dkFloat, dkDate, dkDateTime, dkTime: Result := Cell^.Float;
   else
-    Result := TextCellToFloat(C);
+    Result := TextCellToFloat(Cell);
   end;
 end;
 
 { the shortest text that converts back to the same value }
-function FloatText(V: Double): string;
+function FloatText(Number: Double): string;
 var
-  F: TFormatSettings;
+  Settings: TFormatSettings;
   Back: Double;
   Code: Integer;
 begin
-  F := DefaultFormatSettings;
-  F.DecimalSeparator := '.';
-  Result := FloatToStrF(V, ffGeneral, 15, 0, F);
-  if Abs(V) >= 1e300 then Exit(FloatToStrF(V, ffGeneral, 17, 0, F));
+  Settings := DefaultFormatSettings;
+  Settings.DecimalSeparator := '.';
+  Result := FloatToStrF(Number, ffGeneral, 15, 0, Settings);
+  if Abs(Number) >= 1e300 then Exit(FloatToStrF(Number, ffGeneral, 17, 0, Settings));
   Val(Result, Back, Code);
-  if Back <> V then Result := FloatToStrF(V, ffGeneral, 17, 0, F);
+  if Back <> Number then Result := FloatToStrF(Number, ffGeneral, 17, 0, Settings);
 end;
 
-procedure SplitDateTime(V: Double; out Days: Integer; out Micros: Int64; Snap: Boolean);
+procedure SplitDateTime(Number: Double; out Days: Integer; out Micros: Int64; Snap: Boolean);
 const
   DayMicros = Int64(86400000000);
 var
-  R: Int64;
+  Remainder: Int64;
 begin
-  Days := Trunc(V);
-  Micros := Round(Abs(V - Days) * DayMicros);
+  Days := Trunc(Number);
+  Micros := Round(Abs(Number - Days) * DayMicros);
   if Snap then
   begin
-    R := (Micros + 1) mod 1000;
-    if R <= 2 then Micros := Micros + 1 - R;
+    Remainder := (Micros + 1) mod 1000;
+    if Remainder <= 2 then Micros := Micros + 1 - Remainder;
   end;
   if Micros >= DayMicros then
   begin
@@ -819,73 +819,73 @@ end;
 
 function ClockText(Micros: Int64): string;
 var
-  S: Integer;
+  Size: Integer;
 begin
-  S := Micros div 1000000;
-  Result := Format('%.2d:%.2d:%.2d', [S div 3600, S div 60 mod 60, S mod 60]) + FractionText(Micros);
+  Size := Micros div 1000000;
+  Result := Format('%.2d:%.2d:%.2d', [Size div 3600, Size div 60 mod 60, Size mod 60]) + FractionText(Micros);
 end;
 
-function CellToText(C: PDbCell): string;
+function CellToText(Cell: PDbCell): string;
 var
   Days: Integer;
   Micros: Int64;
 begin
-  case C^.Kind of
+  case Cell^.Kind of
     dkNull: Result := '';
-    dkInt, dkBool: Result := IntToStr(C^.I);
-    dkUInt: Result := UIntToStr(QWord(C^.I));
-    dkFloat: Result := FloatText(C^.D);
-    dkDate: Result := FormatDateTime('yyyy-mm-dd', C^.D);
+    dkInt, dkBool: Result := IntToStr(Cell^.Int);
+    dkUInt: Result := UIntToStr(QWord(Cell^.Int));
+    dkFloat: Result := FloatText(Cell^.Float);
+    dkDate: Result := FormatDateTime('yyyy-mm-dd', Cell^.Float);
     dkDateTime:
       begin
-        SplitDateTime(C^.D, Days, Micros, False);
+        SplitDateTime(Cell^.Float, Days, Micros, False);
         Result := FormatDateTime('yyyy-mm-dd', Days) + ' ' + ClockText(Micros);
       end;
     dkTime: { TIME ranges from -838 to 838 hours }
       begin
-        SplitDateTime(Abs(C^.D), Days, Micros, False);
+        SplitDateTime(Abs(Cell^.Float), Days, Micros, False);
         Result := ClockText(Int64(Days) * 86400000000 + Micros);
-        if C^.D < 0 then Result := '-' + Result;
+        if Cell^.Float < 0 then Result := '-' + Result;
       end;
   else
-    SetString(Result, C^.P, C^.Len);
+    SetString(Result, Cell^.Data, Cell^.Len);
   end;
 end;
 
-function TextToMoney(P: PChar; Len: SizeInt): Int64;
+function TextToMoney(Cursor: PChar; Len: SizeInt): Int64;
 var
   Stop: PChar;
   Neg, Up: Boolean;
   Dec: Integer;
 begin
-  Stop := P + Len;
-  Neg := (P < Stop) and (P^ = '-');
-  if (P < Stop) and (P^ in ['-', '+']) then Inc(P);
-  if P = Stop then raise EConvertError.Create('Invalid decimal value');
+  Stop := Cursor + Len;
+  Neg := (Cursor < Stop) and (Cursor^ = '-');
+  if (Cursor < Stop) and (Cursor^ in ['-', '+']) then Inc(Cursor);
+  if Cursor = Stop then raise EConvertError.Create('Invalid decimal value');
   Result := 0;
   Dec := -1;
   Up := False;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    case P^ of
+    case Cursor^ of
       '.': if Dec >= 0 then raise EConvertError.Create('Invalid decimal value') else Dec := 0;
       '0'..'9':
         if Dec < 4 then
         begin
           if Result > (High(Int64) - 9) div 10 then
             raise ERangeError.Create('Value does not fit in Currency');
-          Result := Result * 10 + Ord(P^) - 48;
+          Result := Result * 10 + Ord(Cursor^) - 48;
           if Dec >= 0 then Inc(Dec);
         end
         else
         begin
-          if Dec = 4 then Up := P^ >= '5';
+          if Dec = 4 then Up := Cursor^ >= '5';
           Inc(Dec);
         end;
     else
       raise EConvertError.Create('Invalid decimal value');
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
   if Dec < 0 then Dec := 0;
   while Dec < 4 do
@@ -899,32 +899,32 @@ begin
   if Neg then Result := -Result;
 end;
 
-function MoneyToText(V: Int64): string;
+function MoneyToText(Value: Int64): string;
 var
-  Q: QWord;
-  F: string;
+  Count: QWord;
+  FileName: string;
 begin
-  if V < 0 then Q := QWord(-(V + 1)) + 1 else Q := V;
-  F := IntToStr(10000 + Int64(Q mod 10000));
-  Result := UIntToStr(Q div 10000) + '.' + Copy(F, 2, 4);
-  if V < 0 then Result := '-' + Result;
+  if Value < 0 then Count := QWord(-(Value + 1)) + 1 else Count := Value;
+  FileName := IntToStr(10000 + Int64(Count mod 10000));
+  Result := UIntToStr(Count div 10000) + '.' + Copy(FileName, 2, 4);
+  if Value < 0 then Result := '-' + Result;
 end;
 
-function FixedMoney(V: Int64; Decimals: Integer): string;
+function FixedMoney(Value: Int64; Decimals: Integer): string;
 const
   Unit_: array[0..4] of Int64 = (10000, 1000, 100, 10, 1);
 var
-  R: Int64;
+  Remainder: Int64;
 begin
   if Decimals > 4 then Decimals := 4;
-  R := Unit_[Decimals];
-  if V < 0 then V := (V - R div 2) div R * R else V := (V + R div 2) div R * R;
-  Result := MoneyToText(V);
+  Remainder := Unit_[Decimals];
+  if Value < 0 then Value := (Value - Remainder div 2) div Remainder * Remainder else Value := (Value + Remainder div 2) div Remainder * Remainder;
+  Result := MoneyToText(Value);
   SetLength(Result, Length(Result) - 4 + Decimals);
   if Decimals = 0 then SetLength(Result, Length(Result) - 1);
 end;
 
-function CellToMoney(C: PDbCell): Int64;
+function CellToMoney(Cell: PDbCell): Int64;
 const
   Top = High(Int64) div 10000;
 
@@ -934,33 +934,33 @@ const
   end;
 
 begin
-  case C^.Kind of
+  case Cell^.Kind of
     dkNull: Result := 0;
     dkInt, dkUInt, dkBool:
       begin
-        if (C^.I > Top) or (C^.I < -Top) or ((C^.Kind = dkUInt) and (C^.I < 0)) then Overflow;
-        Result := C^.I * 10000;
+        if (Cell^.Int > Top) or (Cell^.Int < -Top) or ((Cell^.Kind = dkUInt) and (Cell^.Int < 0)) then Overflow;
+        Result := Cell^.Int * 10000;
       end;
     dkFloat:
       begin
-        if not (Abs(C^.D) <= Top) then Overflow;
-        Result := Round(C^.D * 10000);
+        if not (Abs(Cell^.Float) <= Top) then Overflow;
+        Result := Round(Cell^.Float * 10000);
       end;
   else
-    Result := TextToMoney(C^.P, C^.Len);
+    Result := TextToMoney(Cell^.Data, Cell^.Len);
   end;
 end;
 
-function CellToValue(C: PDbCell): TDbValue;
+function CellToValue(Cell: PDbCell): TDbValue;
 begin
-  Result.Kind := C^.Kind;
-  Result.I := 0;
-  Result.D := 0;
-  Result.S := '';
-  case C^.Kind of
-    dkInt, dkUInt, dkBool: Result.I := C^.I;
-    dkFloat, dkDate, dkDateTime, dkTime: Result.D := C^.D;
-    dkDecimal, dkText, dkJson, dkBlob: SetString(Result.S, C^.P, C^.Len);
+  Result.Kind := Cell^.Kind;
+  Result.Int := 0;
+  Result.Float := 0;
+  Result.Text := '';
+  case Cell^.Kind of
+    dkInt, dkUInt, dkBool: Result.Int := Cell^.Int;
+    dkFloat, dkDate, dkDateTime, dkTime: Result.Float := Cell^.Float;
+    dkDecimal, dkText, dkJson, dkBlob: SetString(Result.Text, Cell^.Data, Cell^.Len);
   end;
 end;
 
@@ -1000,21 +1000,21 @@ begin
   inherited Destroy;
 end;
 
-function TTableDef.GetCommand(I: Integer): TTableCommand;
+function TTableDef.GetCommand(Index: Integer): TTableCommand;
 begin
-  Result := FCommands[I];
+  Result := FCommands[Index];
 end;
 
-procedure TTableDef.Add(C: TTableCommand);
+procedure TTableDef.Add(TableCommand: TTableCommand);
 begin
   if IsBuilt then
   begin
-    C.Free;
+    TableCommand.Free;
     raise EDb.Create(0, '', 'The table ' + TableName + ' has already been saved. To continue, call Schema.Table(''' + TableName + ''')');
   end;
-  C.Table := Self;
+  TableCommand.Table := Self;
   if FCount = Length(FCommands) then SetLength(FCommands, FCount * 2 + 8);
-  FCommands[FCount] := C;
+  FCommands[FCount] := TableCommand;
   Inc(FCount);
 end;
 
@@ -1023,39 +1023,39 @@ const
   MaxName = 64;
 var
   I: Integer;
-  H: Cardinal;
+  Hash: Cardinal;
 begin
   Result := TableName;
   for I := 0 to High(Cols) do Result := Result + '_' + Cols[I];
   Result := LowerCase(Result + '_' + Suffix);
   if Length(Result) <= MaxName then Exit;
-  H := 2166136261;
+  Hash := 2166136261;
   {$push}{$Q-}{$R-}
-  for I := 1 to Length(Result) do H := (H xor Ord(Result[I])) * 16777619;
+  for I := 1 to Length(Result) do Hash := (Hash xor Ord(Result[I])) * 16777619;
   {$pop}
-  Result := Copy(Result, 1, MaxName - Length(Suffix) - 10) + '_' + LowerCase(IntToHex(H, 8)) + '_' + Suffix;
+  Result := Copy(Result, 1, MaxName - Length(Suffix) - 10) + '_' + LowerCase(IntToHex(Hash, 8)) + '_' + Suffix;
 end;
 
 { TColumnDef }
 
-function TColumnDef.Nullable(V: Boolean): TColumnDef;
+function TColumnDef.Nullable(Flag: Boolean): TColumnDef;
 begin
-  if V then NullState := tsYes else NullState := tsNo;
+  if Flag then NullState := tsYes else NullState := tsNo;
   Result := Self;
 end;
 
-function TColumnDef.Default(const V: TDbValue): TColumnDef;
+function TColumnDef.Default(const Value: TDbValue): TColumnDef;
 begin
   HasDefault := True;
   DefaultExpr := '';
-  DefaultValue := V;
+  DefaultValue := Value;
   Result := Self;
 end;
 
-function TColumnDef.Default(const V: TRawSql): TColumnDef;
+function TColumnDef.Default(const RawSql: TRawSql): TColumnDef;
 begin
   HasDefault := True;
-  DefaultExpr := V.Sql;
+  DefaultExpr := RawSql.Sql;
   Result := Self;
 end;
 
@@ -1071,9 +1071,9 @@ begin
   Result := Self;
 end;
 
-function TColumnDef.From(V: Int64): TColumnDef;
+function TColumnDef.From(Value: Int64): TColumnDef;
 begin
-  StartValue := V;
+  StartValue := Value;
   Result := Self;
 end;
 
@@ -1089,21 +1089,21 @@ begin
   Result := Self;
 end;
 
-function TColumnDef.Charset(const S: string): TColumnDef;
+function TColumnDef.Charset(const Text: string): TColumnDef;
 begin
-  CharsetName := S;
+  CharsetName := Text;
   Result := Self;
 end;
 
-function TColumnDef.Collation(const S: string): TColumnDef;
+function TColumnDef.Collation(const Text: string): TColumnDef;
 begin
-  CollationName := S;
+  CollationName := Text;
   Result := Self;
 end;
 
-function TColumnDef.Comment(const S: string): TColumnDef;
+function TColumnDef.Comment(const Text: string): TColumnDef;
 begin
-  CommentText := S;
+  CommentText := Text;
   HasComment := True;
   Result := Self;
 end;
@@ -1144,16 +1144,16 @@ begin
   Result := Self;
 end;
 
-function SetIndex(C: TColumnDef; Kind: TIndexKind; V: Boolean; const Name: string): TColumnDef;
+function SetIndex(Column: TColumnDef; Kind: TIndexKind; Flag: Boolean; const Name: string): TColumnDef;
 begin
-  if V then C.IndexState[Kind] := tsYes else C.IndexState[Kind] := tsNo;
-  C.IndexName[Kind] := Name;
-  Result := C;
+  if Flag then Column.IndexState[Kind] := tsYes else Column.IndexState[Kind] := tsNo;
+  Column.IndexName[Kind] := Name;
+  Result := Column;
 end;
 
-function TColumnDef.Primary(V: Boolean): TColumnDef;
+function TColumnDef.Primary(Flag: Boolean): TColumnDef;
 begin
-  Result := SetIndex(Self, ikPrimary, V, '');
+  Result := SetIndex(Self, ikPrimary, Flag, '');
 end;
 
 function TColumnDef.Unique(const Name_: string): TColumnDef;
@@ -1161,9 +1161,9 @@ begin
   Result := SetIndex(Self, ikUnique, True, Name_);
 end;
 
-function TColumnDef.Unique(V: Boolean): TColumnDef;
+function TColumnDef.Unique(Flag: Boolean): TColumnDef;
 begin
-  Result := SetIndex(Self, ikUnique, V, '');
+  Result := SetIndex(Self, ikUnique, Flag, '');
 end;
 
 function TColumnDef.Index(const Name_: string): TColumnDef;
@@ -1171,9 +1171,9 @@ begin
   Result := SetIndex(Self, ikIndex, True, Name_);
 end;
 
-function TColumnDef.Index(V: Boolean): TColumnDef;
+function TColumnDef.Index(Flag: Boolean): TColumnDef;
 begin
-  Result := SetIndex(Self, ikIndex, V, '');
+  Result := SetIndex(Self, ikIndex, Flag, '');
 end;
 
 function TColumnDef.FullText(const Name_: string): TColumnDef;
@@ -1181,9 +1181,9 @@ begin
   Result := SetIndex(Self, ikFullText, True, Name_);
 end;
 
-function TColumnDef.FullText(V: Boolean): TColumnDef;
+function TColumnDef.FullText(Flag: Boolean): TColumnDef;
 begin
-  Result := SetIndex(Self, ikFullText, V, '');
+  Result := SetIndex(Self, ikFullText, Flag, '');
 end;
 
 function TColumnDef.SpatialIndex(const Name_: string): TColumnDef;
@@ -1191,9 +1191,9 @@ begin
   Result := SetIndex(Self, ikSpatial, True, Name_);
 end;
 
-function TColumnDef.SpatialIndex(V: Boolean): TColumnDef;
+function TColumnDef.SpatialIndex(Flag: Boolean): TColumnDef;
 begin
-  Result := SetIndex(Self, ikSpatial, V, '');
+  Result := SetIndex(Self, ikSpatial, Flag, '');
 end;
 
 function TColumnDef.Instant: TColumnDef;
@@ -1209,32 +1209,32 @@ begin
 end;
 
 { customer_id -> customers. Short rule on purpose: a name outside it needs the table in Constrained('...') }
-function PluralName(const S: string): string;
+function PluralName(const Text: string): string;
 var
-  L: Integer;
+  Size: Integer;
 begin
-  L := Length(S);
-  if L < 2 then Exit(S + 's');
-  if (S[L] = 'y') and not (S[L - 1] in ['a', 'e', 'i', 'o', 'u']) then Exit(Copy(S, 1, L - 1) + 'ies');
-  if (L > 3) and (Copy(S, L - 2, 3) = 'cao') then Exit(Copy(S, 1, L - 2) + 'oes');
-  if (S[L] in ['s', 'x', 'z']) or (Copy(S, L - 1, 2) = 'ch') or (Copy(S, L - 1, 2) = 'sh') then Exit(S + 'es');
-  Result := S + 's';
+  Size := Length(Text);
+  if Size < 2 then Exit(Text + 's');
+  if (Text[Size] = 'y') and not (Text[Size - 1] in ['a', 'e', 'i', 'o', 'u']) then Exit(Copy(Text, 1, Size - 1) + 'ies');
+  if (Size > 3) and (Copy(Text, Size - 2, 3) = 'cao') then Exit(Copy(Text, 1, Size - 2) + 'oes');
+  if (Text[Size] in ['s', 'x', 'z']) or (Copy(Text, Size - 1, 2) = 'ch') or (Copy(Text, Size - 1, 2) = 'sh') then Exit(Text + 'es');
+  Result := Text + 's';
 end;
 
 function TColumnDef.Constrained(const ATable: string; const Column: string; const Name_: string): TForeignDef;
 var
-  T, Tail: string;
+  Text, Tail: string;
 begin
-  T := ATable;
-  if T = '' then T := ForeignTable;
-  if T = '' then
+  Text := ATable;
+  if Text = '' then Text := ForeignTable;
+  if Text = '' then
   begin
     Tail := '_' + Column;
     if Copy(Name, Length(Name) - Length(Tail) + 1, MaxInt) <> Tail then
       raise EDb.Create(0, '', Table.TableName + '.' + Name + ': provide the table in Constrained(''table'')');
-    T := PluralName(Copy(Name, 1, Length(Name) - Length(Tail)));
+    Text := PluralName(Copy(Name, 1, Length(Name) - Length(Tail)));
   end;
-  Result := References(Column, Name_).On(T);
+  Result := References(Column, Name_).On(Text);
 end;
 
 function TColumnDef.References(const Column: string; const Name_: string): TForeignDef;
@@ -1250,9 +1250,9 @@ end;
 
 { TIndexDef }
 
-function TIndexDef.Algorithm(const S: string): TIndexDef;
+function TIndexDef.Algorithm(const Text: string): TIndexDef;
 begin
-  Method := S;
+  Method := Text;
   Result := Self;
 end;
 
@@ -1379,11 +1379,11 @@ end;
 
 function TDbDialect.Ident(const Name: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   if Name = '' then raise EDb.Create(0, '', 'Empty table, column or index name');
-  for C in Name do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+  for Character in Name do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
       raise EDb.Create(0, '', 'Invalid name: ' + Name);
   Result := Quote(Name);
 end;
@@ -1421,9 +1421,9 @@ begin
   raise EDb.Create(0, '', 'schema:dump is not supported on this database');
 end;
 
-function TDbDialect.QuoteText(const S: string): string;
+function TDbDialect.QuoteText(const Text: string): string;
 begin
-  Result := '''' + StringReplace(S, '''', '''''', [rfReplaceAll]) + '''';
+  Result := '''' + StringReplace(Text, '''', '''''', [rfReplaceAll]) + '''';
 end;
 
 function TDbDialect.MigrationLockSql(TimeoutSeconds: Integer): string;
@@ -1538,18 +1538,18 @@ end;
 
 function FindDbDriver(const Name: string): TDbDriver;
 var
-  E: TEntry;
+  Entry: TEntry;
 begin
-  for E in Drivers do
-    if SameText(E.Name, Name) then Exit(E.Driver);
+  for Entry in Drivers do
+    if SameText(Entry.Name, Name) then Exit(Entry.Driver);
   raise EDb.Create(0, '', 'Database driver not registered: ' + Name + ' (is its unit missing from uses?)');
 end;
 
 procedure FreeDrivers;
 var
-  E: TEntry;
+  Entry: TEntry;
 begin
-  for E in Drivers do E.Driver.Free;
+  for Entry in Drivers do Entry.Driver.Free;
   Drivers := nil;
 end;
 

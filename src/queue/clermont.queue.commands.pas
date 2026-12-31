@@ -132,25 +132,25 @@ end;
 { --hours=48 }
 function Natural(Command: TCommand; const Name: string; Default: Integer): Integer;
 var
-  S: string;
+  Option: string;
 begin
-  S := Command.Option(Name);
-  if S = '' then Exit(Default);
-  if not TryStrToInt(S, Result) or (Result < 0) then Command.Fail('--' + Name + ' expects a number');
+  Option := Command.Option(Name);
+  if Option = '' then Exit(Default);
+  if not TryStrToInt(Option, Result) or (Result < 0) then Command.Fail('--' + Name + ' expects a number');
 end;
 
 { '0.5' s -> 500 ms }
 function Millis(Command: TCommand; const Name: string; Default: Integer): Integer;
 var
-  S: string;
-  V: Double;
+  Option: string;
+  Number: Double;
   Code: Integer;
 begin
-  S := Command.Option(Name);
-  if S = '' then Exit(Default);
-  Val(S, V, Code);
-  if (Code <> 0) or (V < 0) or (V > 86400) then Command.Fail('--' + Name + ' expects a number of seconds');
-  Result := Round(V * 1000);
+  Option := Command.Option(Name);
+  if Option = '' then Exit(Default);
+  Val(Option, Number, Code);
+  if (Code <> 0) or (Number < 0) or (Number > 86400) then Command.Fail('--' + Name + ' expects a number of seconds');
+  Result := Round(Number * 1000);
 end;
 
 function NeedFailed(Command: TCommand): TFailedStore;
@@ -183,51 +183,51 @@ const
   Values: array[0..9] of string = ('queue', 'workers', 'max-jobs', 'max-time', 'memory', 'sleep', 'rest', 'tries', 'timeout',
     'backoff');
 var
-  O: TWorkerOptions;
+  WorkerOptions: TWorkerOptions;
   Args: TStringArray;
   I: Integer;
 
-  procedure Add(const S: string);
+  procedure Add(const Text: string);
   begin
     SetLength(Args, Length(Args) + 1);
-    Args[High(Args)] := S;
+    Args[High(Args)] := Text;
   end;
 
 begin
-  O := DefaultWorkerOptions;
-  O.Connection := Argument('connection');
-  O.Queues := SplitList(Option('queue'));
-  O.Workers := Natural(Self, 'workers', 1);
-  if (O.Workers < 1) or (O.Workers > 256) then Fail('--workers must be between 1 and 256');
-  O.Once := HasOption('once');
-  O.StopWhenEmpty := HasOption('stop-when-empty');
-  O.Force := HasOption('force');
-  O.MaxJobs := Natural(Self, 'max-jobs', 0);
-  O.MaxTime := Natural(Self, 'max-time', 0);
-  O.MemoryMb := Natural(Self, 'memory', 128);
-  O.Sleep := Millis(Self, 'sleep', 3000);
-  O.Rest := Millis(Self, 'rest', 0);
-  O.Run.Tries := Natural(Self, 'tries', 1);
-  O.Run.Timeout := Natural(Self, 'timeout', 60);
-  O.Run.Backoff := Option('backoff');
-  O.Quiet := Output.Quiet;
+  WorkerOptions := DefaultWorkerOptions;
+  WorkerOptions.Connection := Argument('connection');
+  WorkerOptions.Queues := SplitList(Option('queue'));
+  WorkerOptions.Workers := Natural(Self, 'workers', 1);
+  if (WorkerOptions.Workers < 1) or (WorkerOptions.Workers > 256) then Fail('--workers must be between 1 and 256');
+  WorkerOptions.Once := HasOption('once');
+  WorkerOptions.StopWhenEmpty := HasOption('stop-when-empty');
+  WorkerOptions.Force := HasOption('force');
+  WorkerOptions.MaxJobs := Natural(Self, 'max-jobs', 0);
+  WorkerOptions.MaxTime := Natural(Self, 'max-time', 0);
+  WorkerOptions.MemoryMb := Natural(Self, 'memory', 128);
+  WorkerOptions.Sleep := Millis(Self, 'sleep', 3000);
+  WorkerOptions.Rest := Millis(Self, 'rest', 0);
+  WorkerOptions.Run.Tries := Natural(Self, 'tries', 1);
+  WorkerOptions.Run.Timeout := Natural(Self, 'timeout', 60);
+  WorkerOptions.Run.Backoff := Option('backoff');
+  WorkerOptions.Quiet := Output.Quiet;
   { fails here, not in the child process }
-  if Queue.Connection(O.Connection).Immediate then Fail('The connection ' + Queue.Connection(O.Connection).Name + ' runs jobs immediately: it has no worker');
+  if Queue.Connection(WorkerOptions.Connection).Immediate then Fail('The connection ' + Queue.Connection(WorkerOptions.Connection).Name + ' runs jobs immediately: it has no worker');
 
-  if not IsSupervised and Db.Configured and (Db.Config.MaxConns < O.Workers) then
-    Warn(Format('DB_POOL=%d is less than --workers=%d: jobs will wait for a connection', [Db.Config.MaxConns, O.Workers]));
+  if not IsSupervised and Db.Configured and (Db.Config.MaxConns < WorkerOptions.Workers) then
+    Warn(Format('DB_POOL=%d is less than --workers=%d: jobs will wait for a connection', [Db.Config.MaxConns, WorkerOptions.Workers]));
 
-  if O.Once or HasOption('no-supervisor') or IsSupervised then Exit(RunWorker(O));
+  if WorkerOptions.Once or HasOption('no-supervisor') or IsSupervised then Exit(RunWorker(WorkerOptions));
 
   Args := nil;
   Add('queue:work');
-  if O.Connection <> '' then Add(O.Connection);
+  if WorkerOptions.Connection <> '' then Add(WorkerOptions.Connection);
   for I := 0 to High(Values) do
     if Option(Values[I]) <> '' then Add('--' + Values[I] + '=' + Option(Values[I]));
-  if O.StopWhenEmpty then Add('--stop-when-empty');
-  if O.Force then Add('--force');
-  if O.Quiet then Add('--quiet') else
-    Info('Processing the queue ' + Queue.Connection(O.Connection).Name + ' with ' + IntToStr(O.Workers) + ' thread(s)');
+  if WorkerOptions.StopWhenEmpty then Add('--stop-when-empty');
+  if WorkerOptions.Force then Add('--force');
+  if WorkerOptions.Quiet then Add('--quiet') else
+    Info('Processing the queue ' + Queue.Connection(WorkerOptions.Connection).Name + ' with ' + IntToStr(WorkerOptions.Workers) + ' thread(s)');
   Result := Supervise(Args);
 end;
 
@@ -253,17 +253,17 @@ end;
 { 'redis:emails', 'emails' or --all }
 procedure Target(Command: TCommand; out ConnectionName, QueueName: string);
 var
-  P: Integer;
-  S: string;
+  Position: Integer;
+  Argument: string;
 begin
   ConnectionName := '';
   QueueName := '';
   if Command.HasOption('all') then Exit;
-  S := Command.Argument('queue');
-  if S = '' then Command.Fail('Provide connection:queue or --all');
-  P := Pos(':', S);
-  ConnectionName := Queue.Connection(Copy(S, 1, P - 1)).Name;
-  QueueName := Copy(S, P + 1, MaxInt);
+  Argument := Command.Argument('queue');
+  if Argument = '' then Command.Fail('Provide connection:queue or --all');
+  Position := Pos(':', Argument);
+  ConnectionName := Queue.Connection(Copy(Argument, 1, Position - 1)).Name;
+  QueueName := Copy(Argument, Position + 1, MaxInt);
 end;
 
 function TQueuePauseCommand.Signature: string;
@@ -278,11 +278,11 @@ end;
 
 function TQueuePauseCommand.Handle: Integer;
 var
-  C, Q: string;
+  Column, Query: string;
 begin
-  Target(Self, C, Q);
-  PauseQueue(C, Q);
-  if C = '' then Info('All queues paused') else Info('Queue ' + C + ':' + Q + ' paused');
+  Target(Self, Column, Query);
+  PauseQueue(Column, Query);
+  if Column = '' then Info('All queues paused') else Info('Queue ' + Column + ':' + Query + ' paused');
   Result := 0;
 end;
 
@@ -303,11 +303,11 @@ end;
 
 function TQueueContinueCommand.Handle: Integer;
 var
-  C, Q: string;
+  Column, Query: string;
 begin
-  Target(Self, C, Q);
-  ResumeQueue(C, Q);
-  if C = '' then Info('Queues resumed') else Info('Queue ' + C + ':' + Q + ' resumed');
+  Target(Self, Column, Query);
+  ResumeQueue(Column, Query);
+  if Column = '' then Info('Queues resumed') else Info('Queue ' + Column + ':' + Query + ' resumed');
   Result := 0;
 end;
 
@@ -325,65 +325,65 @@ end;
 
 function JobName(const Payload: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
   Result := '?';
   try
-    J := ParseJson(Payload).Find('displayName');
-    if J <> nil then Result := J.AsString;
+    Json := ParseJson(Payload).Find('displayName');
+    if Json <> nil then Result := Json.AsString;
   except
     on EJson do ;
   end;
 end;
 
-function FirstLine(const S: string): string;
+function FirstLine(const Text: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  Result := S;
-  P := Pos(#10, Result);
-  if P > 0 then SetLength(Result, P - 1);
+  Result := Text;
+  Position := Pos(#10, Result);
+  if Position > 0 then SetLength(Result, Position - 1);
   if Length(Result) > 80 then Result := Copy(Result, 1, 77) + '...';
 end;
 
 function TQueueFailedCommand.Handle: Integer;
 var
-  L: TFailedJobs;
+  FailedJobs: TFailedJobs;
   Cells: TStringArray;
   I: Integer;
 begin
-  L := NeedFailed(Self).All;
+  FailedJobs := NeedFailed(Self).All;
   Result := 0;
-  if L = nil then
+  if FailedJobs = nil then
   begin
     Info('No failed jobs');
     Exit;
   end;
   Cells := nil;
-  SetLength(Cells, Length(L) * 5);
-  for I := 0 to High(L) do
+  SetLength(Cells, Length(FailedJobs) * 5);
+  for I := 0 to High(FailedJobs) do
   begin
-    Cells[I * 5] := L[I].FailedAt;
-    Cells[I * 5 + 1] := L[I].Uuid;
-    Cells[I * 5 + 2] := L[I].Connection + ':' + L[I].Queue;
-    Cells[I * 5 + 3] := JobName(L[I].Payload);
-    Cells[I * 5 + 4] := FirstLine(L[I].Error);
+    Cells[I * 5] := FailedJobs[I].FailedAt;
+    Cells[I * 5 + 1] := FailedJobs[I].Uuid;
+    Cells[I * 5 + 2] := FailedJobs[I].Connection + ':' + FailedJobs[I].Queue;
+    Cells[I * 5 + 3] := JobName(FailedJobs[I].Payload);
+    Cells[I * 5 + 4] := FirstLine(FailedJobs[I].Error);
   end;
   Table(['When', 'ID', 'Queue', 'Job', 'Error'], Cells);
 end;
 
-function RetryOne(Command: TCommand; Store: TFailedStore; const F: TFailedJob): Boolean;
+function RetryOne(Command: TCommand; Store: TFailedStore; const FailedJob: TFailedJob): Boolean;
 begin
   try
     { queue first: if it crashes halfway, the job runs twice but is not lost }
-    RetryFailed(F);
-    Store.Forget(F.Uuid);
-    Command.Info('Job ' + F.Uuid + ' back on the queue');
+    RetryFailed(FailedJob);
+    Store.Forget(FailedJob.Uuid);
+    Command.Info('Job ' + FailedJob.Uuid + ' back on the queue');
     Result := True;
   except
     on E: Exception do
     begin
-      Command.Error('Job ' + F.Uuid + ': ' + E.Message);
+      Command.Error('Job ' + FailedJob.Uuid + ': ' + E.Message);
       Result := False;
     end;
   end;
@@ -403,35 +403,35 @@ function TQueueRetryCommand.Handle: Integer;
 var
   Store: TFailedStore;
   Ids: TStringArray;
-  L: TFailedJobs;
-  F: TFailedJob;
-  I, N: Integer;
+  FailedJobs: TFailedJobs;
+  FailedJob: TFailedJob;
+  I, Count: Integer;
 begin
   Store := NeedFailed(Self);
   Ids := ArgumentList('id');
   Result := 0;
-  N := 0;
+  Count := 0;
   if (Option('queue') <> '') or ((Length(Ids) = 1) and (Ids[0] = 'all')) then
   begin
-    L := Store.All;
+    FailedJobs := Store.All;
     { from oldest to newest }
-    for I := High(L) downto 0 do
-      if (Option('queue') = '') or (L[I].Queue = Option('queue')) then
+    for I := High(FailedJobs) downto 0 do
+      if (Option('queue') = '') or (FailedJobs[I].Queue = Option('queue')) then
       begin
-        Inc(N);
-        if not RetryOne(Self, Store, L[I]) then Result := 1;
+        Inc(Count);
+        if not RetryOne(Self, Store, FailedJobs[I]) then Result := 1;
       end;
-    if N = 0 then Info('No failed jobs');
+    if Count = 0 then Info('No failed jobs');
     Exit;
   end;
   if Ids = nil then Fail('Provide the IDs, all or --queue');
   for I := 0 to High(Ids) do
-    if not Store.Find(Ids[I], F) then
+    if not Store.Find(Ids[I], FailedJob) then
     begin
       Error('Failed job ' + Ids[I] + ' not found');
       Result := 1;
     end
-    else if not RetryOne(Self, Store, F) then Result := 1;
+    else if not RetryOne(Self, Store, FailedJob) then Result := 1;
 end;
 
 function TQueueRetryBatchCommand.Signature: string;
@@ -446,18 +446,18 @@ end;
 
 function TQueueRetryBatchCommand.Handle: Integer;
 var
-  B: TBatch;
+  Batch: TBatch;
   Store: TFailedStore;
-  F: TFailedJob;
+  FailedJob: TFailedJob;
   I: Integer;
 begin
   Store := NeedFailed(Self);
-  B := Bus.FindBatch(Argument('id'));
-  if B = nil then Fail('Batch not found');
+  Batch := Bus.FindBatch(Argument('id'));
+  if Batch = nil then Fail('Batch not found');
   Result := 0;
-  for I := 0 to High(B.FailedJobIds) do
-    if not Store.Find(B.FailedJobIds[I], F) then Error('Failed job ' + B.FailedJobIds[I] + ' not found')
-    else if not RetryOne(Self, Store, F) then Result := 1;
+  for I := 0 to High(Batch.FailedJobIds) do
+    if not Store.Find(Batch.FailedJobIds[I], FailedJob) then Error('Failed job ' + Batch.FailedJobIds[I] + ' not found')
+    else if not RetryOne(Self, Store, FailedJob) then Result := 1;
 end;
 
 function TQueueForgetCommand.Signature: string;
@@ -541,17 +541,17 @@ end;
 
 function TQueueClearCommand.Handle: Integer;
 var
-  C: TQueueConnection;
-  Q: string;
+  Connection: TQueueConnection;
+  Query: string;
 begin
   if App.IsProduction and not HasOption('force') and not Confirm('Production environment. Delete the jobs in the queue?') then
   begin
     Warn('Canceled');
     Exit(1);
   end;
-  C := Queue.Connection(Argument('connection'));
-  Q := C.QueueOr(Option('queue'));
-  Info(IntToStr(C.Clear(Q)) + ' job(s) deleted from ' + C.Name + ':' + Q);
+  Connection := Queue.Connection(Argument('connection'));
+  Query := Connection.QueueOr(Option('queue'));
+  Info(IntToStr(Connection.Clear(Query)) + ' job(s) deleted from ' + Connection.Name + ':' + Query);
   Result := 0;
 end;
 
@@ -567,33 +567,33 @@ end;
 
 function TQueueMonitorCommand.Handle: Integer;
 var
-  L, Cells: TStringArray;
-  I, P, Max: Integer;
-  C: TQueueConnection;
-  Q, Status: string;
-  N: Int64;
+  Items, Cells: TStringArray;
+  I, Position, Max: Integer;
+  Connection: TQueueConnection;
+  Query, Status: string;
+  Size: Int64;
 begin
-  L := SplitList(Argument('queues'));
+  Items := SplitList(Argument('queues'));
   Max := Natural(Self, 'max', 1000);
   Cells := nil;
-  SetLength(Cells, Length(L) * 6);
-  for I := 0 to High(L) do
+  SetLength(Cells, Length(Items) * 6);
+  for I := 0 to High(Items) do
   begin
-    P := Pos(':', L[I]);
-    C := Queue.Connection(Copy(L[I], 1, P - 1));
-    Q := C.QueueOr(Copy(L[I], P + 1, MaxInt));
-    N := C.Size(Q);
+    Position := Pos(':', Items[I]);
+    Connection := Queue.Connection(Copy(Items[I], 1, Position - 1));
+    Query := Connection.QueueOr(Copy(Items[I], Position + 1, MaxInt));
+    Size := Connection.Size(Query);
     Status := 'OK';
-    if N >= Max then
+    if Size >= Max then
     begin
       Status := 'ALERT';
-      if QueueBusyHook <> nil then QueueBusyHook(C.Name, Q, N);
+      if QueueBusyHook <> nil then QueueBusyHook(Connection.Name, Query, Size);
     end;
-    Cells[I * 6] := C.Name + ':' + Q;
-    Cells[I * 6 + 1] := IntToStr(N);
-    Cells[I * 6 + 2] := IntToStr(C.PendingSize(Q));
-    Cells[I * 6 + 3] := IntToStr(C.DelayedSize(Q));
-    Cells[I * 6 + 4] := IntToStr(C.ReservedSize(Q));
+    Cells[I * 6] := Connection.Name + ':' + Query;
+    Cells[I * 6 + 1] := IntToStr(Size);
+    Cells[I * 6 + 2] := IntToStr(Connection.PendingSize(Query));
+    Cells[I * 6 + 3] := IntToStr(Connection.DelayedSize(Query));
+    Cells[I * 6 + 4] := IntToStr(Connection.ReservedSize(Query));
     Cells[I * 6 + 5] := Status;
   end;
   Table(['Queue', 'Total', 'Waiting', 'Postponed', 'Reserved', 'State'], Cells);

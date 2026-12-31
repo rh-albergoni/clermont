@@ -53,10 +53,10 @@ type
   end;
 
 class function TCustomer.ResolveRouteBinding(const Value, Field: string): TBindable;
-var C: TCustomer;
+var Customer: TCustomer;
 begin
   if StrToIntDef(Value, 0) <= 0 then Exit(nil);
-  C := TCustomer.Create; C.Id := StrToInt(Value); C.Name := 'Customer ' + Value; Result := C;
+  Customer := TCustomer.Create; Customer.Id := StrToInt(Value); Customer.Name := 'Customer ' + Value; Result := Customer;
 end;
 function TNew.Rules: TStringArray; begin Result := ['name', 'required|string|min:3']; end;
 procedure TBroken.AfterConstruction; begin inherited; raise EBroken.Create('at birth'); end;
@@ -65,11 +65,11 @@ function TC.Broken(Request: TBroken): TObject; begin Result := nil; end;
 function TC.Ping(Request: TRequest): TObject; begin Result := Response.JsonText('{"ok":true}'); end;
 function TC.Echo(Request: TRequest): TObject; begin Result := Request.All; end;
 function TC.Files(Request: TRequest): TObject;
-var F: TUploadedFile; L: TJson;
+var UploadedFile: TUploadedFile; List: TJson;
 begin
-  L := TJson.New(jkObject);
-  for F in Request.Files do L.Put(F.Field, string(Md5(F.Content)) + ' ' + F.ClientName);
-  Result := L;
+  List := TJson.New(jkObject);
+  for UploadedFile in Request.Files do List.Put(UploadedFile.Field, string(Md5(UploadedFile.Content)) + ' ' + UploadedFile.ClientName);
+  Result := List;
 end;
 function TC.Slow(Request: TRequest): TObject; begin Sleep(Request.QueryInt('ms')); Result := Obj(['ok', True]); end;
 function TC.Doc(Request: TRequest): TObject; begin Result := Response.Download(GetEnvironmentVariable('DOC'), 'data.bin'); end;
@@ -94,23 +94,23 @@ begin
 end;
 
 procedure Routes;
-var C: TC;
+var Value: TC;
 begin
-  C := Route.Controller<TC>;
-  Route.Get('/ping', C.Ping);
-  Route.Any('/echo', C.Echo);
-  Route.Post('/files', C.Files);
-  Route.Get('/slow', C.Slow);
-  Route.Get('/doc', C.Doc);
-  Route.Get('/flow', C.Flow);
-  Route.Get('/big', C.Big);
-  Route.Get('/count', C.Count);
-  Route.Get('/blowUp', C.BlowUp);
-  Route.Any('/data', C.Data);
-  Route.Get('/after', C.Ping).Middleware(TAfter);
-  Route.Get('/afterbig', C.Big).Middleware(TAfter);
-  Route.Post<TBroken>('/broken', C.Broken);
-  Route.Post<TNew, TCustomer>('/customers/{customer}', C.Create);
+  Value := Route.Controller<TC>;
+  Route.Get('/ping', Value.Ping);
+  Route.Any('/echo', Value.Echo);
+  Route.Post('/files', Value.Files);
+  Route.Get('/slow', Value.Slow);
+  Route.Get('/doc', Value.Doc);
+  Route.Get('/flow', Value.Flow);
+  Route.Get('/big', Value.Big);
+  Route.Get('/count', Value.Count);
+  Route.Get('/blowUp', Value.BlowUp);
+  Route.Any('/data', Value.Data);
+  Route.Get('/after', Value.Ping).Middleware(TAfter);
+  Route.Get('/afterbig', Value.Big).Middleware(TAfter);
+  Route.Post<TBroken>('/broken', Value.Broken);
+  Route.Post<TNew, TCustomer>('/customers/{customer}', Value.Create);
 end;
 
 begin

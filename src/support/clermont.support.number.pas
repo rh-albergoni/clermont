@@ -36,25 +36,25 @@ var
 { ---------- Number ---------- }
 
 { shortest decimal text that reads back as the same Double, without exponent: '-1234.5' }
-function ShortestDecimal(V: Double): string;
+function ShortestDecimal(Number: Double): string;
 var
   Digits, Exp, Code: Integer;
   Back: Double;
-  S, Mant: string;
+  Text, Mant: string;
   Neg: Boolean;
 begin
   for Digits := 15 to 17 do
   begin
-    S := FloatToStrF(V, ffExponent, Digits, 1, DefaultFormatSettings);
-    S := StringReplace(S, DefaultFormatSettings.DecimalSeparator, '.', []);
-    Val(S, Back, Code);
-    if Back = V then Break;
+    Text := FloatToStrF(Number, ffExponent, Digits, 1, DefaultFormatSettings);
+    Text := StringReplace(Text, DefaultFormatSettings.DecimalSeparator, '.', []);
+    Val(Text, Back, Code);
+    if Back = Number then Break;
   end;
-  Neg := S[1] = '-';
-  if Neg then Delete(S, 1, 1);
-  Code := Pos('E', S);
-  Exp := StrToInt(StringReplace(Copy(S, Code + 1, MaxInt), '+', '', []));
-  Mant := StringReplace(Copy(S, 1, Code - 1), '.', '', []);
+  Neg := Text[1] = '-';
+  if Neg then Delete(Text, 1, 1);
+  Code := Pos('E', Text);
+  Exp := StrToInt(StringReplace(Copy(Text, Code + 1, MaxInt), '+', '', []));
+  Mant := StringReplace(Copy(Text, 1, Code - 1), '.', '', []);
   while (Length(Mant) > 1) and (Mant[Length(Mant)] = '0') do SetLength(Mant, Length(Mant) - 1);
   if Exp < 0 then Result := '0.' + StringOfChar('0', -Exp - 1) + Mant
   else if Exp + 1 >= Length(Mant) then Result := Mant + StringOfChar('0', Exp + 1 - Length(Mant))
@@ -65,61 +65,61 @@ end;
 { rounds like ICU (half to even) and groups the thousands }
 function FormatDecimal(const Text: string; MinDec, MaxDec: Integer; const Locale: string): string;
 var
-  S, I, F: string;
+  Content, Other, FileName: string;
   Neg, Up: Boolean;
-  P, N: Integer;
+  Position, Count: Integer;
   Group, Point: Char;
 begin
-  S := Text;
-  Neg := (S <> '') and (S[1] = '-');
-  if Neg then Delete(S, 1, 1);
-  P := Pos('.', S);
-  if P = 0 then P := Length(S) + 1;
-  I := Copy(S, 1, P - 1);
-  F := Copy(S, P + 1, MaxInt);
-  if Length(F) > MaxDec then
+  Content := Text;
+  Neg := (Content <> '') and (Content[1] = '-');
+  if Neg then Delete(Content, 1, 1);
+  Position := Pos('.', Content);
+  if Position = 0 then Position := Length(Content) + 1;
+  Other := Copy(Content, 1, Position - 1);
+  FileName := Copy(Content, Position + 1, MaxInt);
+  if Length(FileName) > MaxDec then
   begin
-    N := Length(I) + MaxDec;
-    S := I + Copy(F, 1, MaxDec);
-    Up := F[MaxDec + 1] > '5';
-    if F[MaxDec + 1] = '5' then
+    Count := Length(Other) + MaxDec;
+    Content := Other + Copy(FileName, 1, MaxDec);
+    Up := FileName[MaxDec + 1] > '5';
+    if FileName[MaxDec + 1] = '5' then
     begin
-      P := MaxDec + 2;
-      while (P <= Length(F)) and (F[P] = '0') do Inc(P);
-      Up := (P <= Length(F)) or Odd(Ord(S[N]));
+      Position := MaxDec + 2;
+      while (Position <= Length(FileName)) and (FileName[Position] = '0') do Inc(Position);
+      Up := (Position <= Length(FileName)) or Odd(Ord(Content[Count]));
     end;
-    P := N;
-    while Up and (P > 0) do
-      if S[P] = '9' then
+    Position := Count;
+    while Up and (Position > 0) do
+      if Content[Position] = '9' then
       begin
-        S[P] := '0';
-        Dec(P);
+        Content[Position] := '0';
+        Dec(Position);
       end
       else
       begin
-        Inc(S[P]);
+        Inc(Content[Position]);
         Up := False;
       end;
     if Up then
     begin
-      S := '1' + S;
-      Inc(N);
+      Content := '1' + Content;
+      Inc(Count);
     end;
-    I := Copy(S, 1, N - MaxDec);
-    F := Copy(S, N - MaxDec + 1, MaxInt);
+    Other := Copy(Content, 1, Count - MaxDec);
+    FileName := Copy(Content, Count - MaxDec + 1, MaxInt);
   end;
-  while (Length(F) > MinDec) and (F[Length(F)] = '0') do SetLength(F, Length(F) - 1);
-  while Length(F) < MinDec do F := F + '0';
+  while (Length(FileName) > MinDec) and (FileName[Length(FileName)] = '0') do SetLength(FileName, Length(FileName) - 1);
+  while Length(FileName) < MinDec do FileName := FileName + '0';
   if Copy(Locale, 1, 2) = 'pt' then begin Group := '.'; Point := ','; end
   else begin Group := ','; Point := '.'; end;
-  P := Length(I) - 2;
-  while P > 1 do
+  Position := Length(Other) - 2;
+  while Position > 1 do
   begin
-    Insert(Group, I, P);
-    Dec(P, 3);
+    Insert(Group, Other, Position);
+    Dec(Position, 3);
   end;
-  Result := I;
-  if F <> '' then Result := Result + Point + F;
+  Result := Other;
+  if FileName <> '' then Result := Result + Point + FileName;
   if Neg then Result := '-' + Result;
 end;
 
@@ -133,12 +133,12 @@ begin
   NumberCurrency := UpperCase(Code);
 end;
 
-function NotFinite(V: Double; out S: string): Boolean;
+function NotFinite(Number: Double; out Text: string): Boolean;
 begin
   Result := True;
-  if IsNan(V) then S := 'NaN'
-  else if IsInfinite(V) then
-    if V > 0 then S := '∞' else S := '-∞'
+  if IsNan(Number) then Text := 'NaN'
+  else if IsInfinite(Number) then
+    if Number > 0 then Text := '∞' else Text := '-∞'
   else Result := False;
 end;
 
@@ -153,33 +153,33 @@ class function Number.Currency(Value: System.Currency; const Code, Locale: strin
 const
   Nbsp = #$C2#$A0;
 var
-  C, L, Sym, S: string;
-  W: TJsonWriter;
+  Column, Line, Sym, Text: string;
+  Writer: TJsonWriter;
   Dec_: Integer;
   Neg, Pt: Boolean;
 begin
-  L := LocaleOr(Locale, NumberLocale);
-  Pt := Copy(L, 1, 2) = 'pt';
-  C := UpperCase(Code);
-  if C = '' then C := NumberCurrency;
-  case C of
+  Line := LocaleOr(Locale, NumberLocale);
+  Pt := Copy(Line, 1, 2) = 'pt';
+  Column := UpperCase(Code);
+  if Column = '' then Column := NumberCurrency;
+  case Column of
     'BRL': Sym := 'R$';
     'USD': if Pt then Sym := 'US$' else Sym := '$';
     'EUR': Sym := '€';
     'GBP': Sym := '£';
     'JPY': if Pt then Sym := 'JP¥' else Sym := '¥';
   else
-    Sym := C;
+    Sym := Column;
   end;
   Dec_ := 2;
-  if (C = 'JPY') or (C = 'CLP') or (C = 'PYG') or (C = 'KRW') then Dec_ := 0;
-  InitWriter(W, 32);
-  W.Money(PInt64(@Value)^);
-  S := FormatDecimal(W.Done, Dec_, Dec_, L);
-  Neg := S[1] = '-';
-  if Neg then Delete(S, 1, 1);
-  if Pt or (Sym = C) then Sym := Sym + Nbsp;
-  Result := Sym + S;
+  if (Column = 'JPY') or (Column = 'CLP') or (Column = 'PYG') or (Column = 'KRW') then Dec_ := 0;
+  InitWriter(Writer, 32);
+  Writer.Money(PInt64(@Value)^);
+  Text := FormatDecimal(Writer.Done, Dec_, Dec_, Line);
+  Neg := Text[1] = '-';
+  if Neg then Delete(Text, 1, 1);
+  if Pt or (Sym = Column) then Sym := Sym + Nbsp;
+  Result := Sym + Text;
   if Neg then Result := '-' + Result;
 end;
 
@@ -193,47 +193,47 @@ class function Number.FileSize(Bytes: Int64; Precision: Integer; const Locale: s
 const
   Units: array[0..6] of string = ('B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB');
 var
-  V: Double;
-  I: Integer;
+  Amount: Double;
+  Index: Integer;
 begin
-  V := Bytes;
-  I := 0;
-  while (I < High(Units)) and (V / 1024 > 0.9) do
+  Amount := Bytes;
+  Index := 0;
+  while (Index < High(Units)) and (Amount / 1024 > 0.9) do
   begin
-    V := V / 1024;
-    Inc(I);
+    Amount := Amount / 1024;
+    Inc(Index);
   end;
-  Result := Format(V, Precision, Locale) + ' ' + Units[I];
+  Result := Format(Amount, Precision, Locale) + ' ' + Units[Index];
 end;
 
 class function Number.Abbreviate(Value: Double; Precision: Integer): string;
 const
   Units: array[0..5] of string = ('', 'K', 'M', 'B', 'T', 'Q');
 var
-  I: Integer;
-  V: Double;
+  Index: Integer;
+  Amount: Double;
 begin
   if NotFinite(Value, Result) then Exit;
-  V := Abs(Value);
-  I := 0;
-  while (V >= 1000) and (I < High(Units)) do
+  Amount := Abs(Value);
+  Index := 0;
+  while (Amount >= 1000) and (Index < High(Units)) do
   begin
-    V := V / 1000;
-    Inc(I);
+    Amount := Amount / 1000;
+    Inc(Index);
   end;
-  if Value < 0 then V := -V;
-  Result := Format(V, Precision, 'en') + Units[I];
+  if Value < 0 then Amount := -Amount;
+  Result := Format(Amount, Precision, 'en') + Units[Index];
 end;
 
 class function Number.Ordinal(Value: Int64; const Locale: string): string;
 var
-  N: Int64;
+  Count: Int64;
 begin
   Result := FormatDecimal(IntToStr(Value), 0, 0, LocaleOr(Locale, NumberLocale));
   if Copy(LocaleOr(Locale, NumberLocale), 1, 2) = 'pt' then Exit(Result + 'º');
-  N := Abs(Value) mod 100;
-  if (N >= 11) and (N <= 13) then Exit(Result + 'th');
-  case N mod 10 of
+  Count := Abs(Value) mod 100;
+  if (Count >= 11) and (Count <= 13) then Exit(Result + 'th');
+  case Count mod 10 of
     1: Result := Result + 'st';
     2: Result := Result + 'nd';
     3: Result := Result + 'rd';

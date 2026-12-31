@@ -196,13 +196,13 @@ begin
 end;
 
 { a single write per line: threads do not get mixed up }
-procedure Print(const S: string);
+procedure Print(const Text: string);
 var
-  L: string;
+  Line: string;
 begin
   if Opt.Quiet then Exit;
-  L := '  ' + Carbon.Now.ToDateTimeString + ' ' + S + #10;
-  fpWrite(1, PChar(L)^, Length(L));
+  Line := '  ' + Carbon.Now.ToDateTimeString + ' ' + Text + #10;
+  fpWrite(1, PChar(Line)^, Length(Line));
 end;
 
 { sleeps in slices, so it can stop quickly }
@@ -217,50 +217,50 @@ end;
 { False = there was no job }
 function TWorkThread.Work: Boolean;
 var
-  J: TQueuedJob;
+  Job: TQueuedJob;
   I, Limit: Integer;
   Began: QWord;
   Ok: Boolean;
   Tag: string;
 begin
   Result := False;
-  J := nil;
+  Job := nil;
   BeginScope;
   try
     for I := 0 to High(Opt.Queues) do
     begin
       if Paused[I] <> 0 then Continue;
-      J := Conn.Pop(Opt.Queues[I], I);
-      if J <> nil then Break;
+      Job := Conn.Pop(Opt.Queues[I], I);
+      if Job <> nil then Break;
     end;
-    if J = nil then Exit;
+    if Job = nil then Exit;
     Result := True;
     { each job is like a request for what the database keeps per thread (read after write, accumulated time) }
     if RequestStarting <> nil then RequestStarting();
     Began := GetTickCount64;
-    Limit := EffectiveTimeout(J.Envelope, Opt.Run);
+    Limit := EffectiveTimeout(Job.Envelope, Opt.Run);
     EnterCriticalSection(Slot.Lock);
     Slot.State := JobRunning;
-    Slot.Queue := J.Queue;
-    Slot.Id := J.Id;
-    Slot.Body := J.RawBody;
-    Slot.Reserved := J.Reserved;
-    Slot.Attempts := J.Attempts;
+    Slot.Queue := Job.Queue;
+    Slot.Id := Job.Id;
+    Slot.Body := Job.RawBody;
+    Slot.Reserved := Job.Reserved;
+    Slot.Attempts := Job.Attempts;
     Slot.Deadline := 0;
     if Limit > 0 then Slot.Deadline := Began + QWord(Limit) * 1000;
     Slot.Active := True;
     LeaveCriticalSection(Slot.Lock);
-    J.TimeLimit := Limit;
-    J.State := @Slot.State;
-    J.Stop := @StopFlag;
-    Ok := RunQueuedJob(J, Opt.Run);
+    Job.TimeLimit := Limit;
+    Job.State := @Slot.State;
+    Job.Stop := @StopFlag;
+    Ok := RunQueuedJob(Job, Opt.Run);
     EnterCriticalSection(Slot.Lock);
     Slot.Active := False;
     LeaveCriticalSection(Slot.Lock);
     if Slot.Taken then Exit;
-    if J.IsReleased then Tag := 'RELEASED' else if Ok then Tag := 'DONE' else Tag := 'FAIL';
+    if Job.IsReleased then Tag := 'RELEASED' else if Ok then Tag := 'DONE' else Tag := 'FAIL';
     if not Opt.Quiet then
-      Print(J.Name + ' ' + J.Uuid + ' ' + IntToStr(GetTickCount64 - Began) + 'ms ' + Tag);
+      Print(Job.Name + ' ' + Job.Uuid + ' ' + IntToStr(GetTickCount64 - Began) + 'ms ' + Tag);
   finally
     UnwindScope(nil);
   end;
@@ -338,21 +338,21 @@ end;
 
 function MemoryMb: Integer;
 var
-  F: TextFile;
-  S: string;
-  A: TStringArray;
+  Func: TextFile;
+  Text: string;
+  Items: TStringArray;
 begin
   Result := 0;
   {$push}{$I-}
-  AssignFile(F, '/proc/self/statm');
-  Reset(F);
+  AssignFile(Func, '/proc/self/statm');
+  Reset(Func);
   if IOResult <> 0 then Exit;
-  ReadLn(F, S);
-  CloseFile(F);
+  ReadLn(Func, Text);
+  CloseFile(Func);
   if IOResult <> 0 then Exit;
   {$pop}
-  A := SplitList(StringReplace(S, ' ', ',', [rfReplaceAll]));
-  if Length(A) > 1 then Result := StrToInt64Def(A[1], 0) * 4 div 1024;
+  Items := SplitList(StringReplace(Text, ' ', ',', [rfReplaceAll]));
+  if Length(Items) > 1 then Result := StrToInt64Def(Items[1], 0) * 4 div 1024;
 end;
 
 { with the cache down, the last answer stands }
@@ -394,25 +394,25 @@ begin
 end;
 
 { does the stuck job now belong to the monitor? }
-function TakeExpired(S: TSlot): Boolean;
+function TakeExpired(Slot: TSlot): Boolean;
 begin
-  EnterCriticalSection(S.Lock);
-  Result := S.Active and not S.Taken and (S.Deadline <> 0) and (GetTickCount64 > S.Deadline) and
-    (InterlockedCompareExchange(S.State, JobSettling, JobRunning) = JobRunning);
-  if Result then S.Taken := True;
-  LeaveCriticalSection(S.Lock);
+  EnterCriticalSection(Slot.Lock);
+  Result := Slot.Active and not Slot.Taken and (Slot.Deadline <> 0) and (GetTickCount64 > Slot.Deadline) and
+    (InterlockedCompareExchange(Slot.State, JobSettling, JobRunning) = JobRunning);
+  if Result then Slot.Taken := True;
+  LeaveCriticalSection(Slot.Lock);
 end;
 
-procedure SettleTaken(S: TSlot);
+procedure SettleTaken(Slot: TSlot);
 var
-  J: TQueuedJob;
+  Job: TQueuedJob;
 begin
   BeginScope;
   try
-    J := TQueuedJob.Create(Conn, S.Queue, S.Id, S.Body, S.Attempts);
-    J.Reserved := S.Reserved;
-    Print(J.Name + ' ' + J.Uuid + ' TIMEOUT');
-    SettleTimedOut(J, Opt.Run);
+    Job := TQueuedJob.Create(Conn, Slot.Queue, Slot.Id, Slot.Body, Slot.Attempts);
+    Job.Reserved := Slot.Reserved;
+    Print(Job.Name + ' ' + Job.Uuid + ' TIMEOUT');
+    SettleTimedOut(Job, Opt.Run);
   finally
     UnwindScope(nil);
   end;
@@ -582,33 +582,33 @@ var
   Signaled: Boolean;
   WasPaused: LongInt;
 
-  procedure Tell(P: TProcess; Sig: cint);
+  procedure Tell(Process: TProcess; Sig: cint);
   begin
-    if P.Running then fpKill(P.ProcessID, Sig);
+    if Process.Running then fpKill(Process.ProcessID, Sig);
   end;
 
   procedure TellAll(Sig: cint);
   var
-    N: Integer;
+    Count: Integer;
   begin
     if Child <> nil then Tell(Child, Sig);
-    for N := 0 to High(Old) do Tell(Old[N], Sig);
+    for Count := 0 to High(Old) do Tell(Old[Count], Sig);
   end;
 
   { removes those that have already exited }
   procedure Sweep;
   var
-    N, K: Integer;
+    Count, Index: Integer;
   begin
-    K := 0;
-    for N := 0 to High(Old) do
-      if Old[N].Running then
+    Index := 0;
+    for Count := 0 to High(Old) do
+      if Old[Count].Running then
       begin
-        Old[K] := Old[N];
-        Inc(K);
+        Old[Index] := Old[Count];
+        Inc(Index);
       end
-      else Old[N].Free;
-    SetLength(Old, K);
+      else Old[Count].Free;
+    SetLength(Old, Index);
   end;
 
   procedure Wait(Ms: Integer);

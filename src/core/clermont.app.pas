@@ -57,7 +57,7 @@ type
     function WithProviders(const List: array of TServiceProviderClass): TApp;
     function WithCommands(const List: array of TCommandClass): TApp;
     { a single provider; used by framework modules }
-    procedure Provider(C: TServiceProviderClass);
+    procedure Provider(AProvider: TServiceProviderClass);
     { called at the end of boot }
     procedure Booted(Proc: TAppProc);
     { called when the app shuts down, before the singletons are freed }
@@ -167,15 +167,15 @@ begin
   Result := Self;
 end;
 
-procedure TApp.Provider(C: TServiceProviderClass);
+procedure TApp.Provider(AProvider: TServiceProviderClass);
 var
   I: Integer;
 begin
-  if FReady then raise Exception.Create('Provider registered after boot: ' + C.ClassName);
+  if FReady then raise Exception.Create('Provider registered after boot: ' + AProvider.ClassName);
   for I := 0 to High(FClasses) do
-    if FClasses[I] = C then Exit;
+    if FClasses[I] = AProvider then Exit;
   SetLength(FClasses, Length(FClasses) + 1);
-  FClasses[High(FClasses)] := C;
+  FClasses[High(FClasses)] := AProvider;
 end;
 
 function TApp.WithProviders(const List: array of TServiceProviderClass): TApp;
@@ -218,7 +218,7 @@ end;
 
 procedure TApp.Boot;
 var
-  I, N: Integer;
+  I, Size: Integer;
   Outer: TScope;
   Keys, Old: TStringArray;
 begin
@@ -260,8 +260,8 @@ begin
     end;
     for I := 0 to High(FMiddlewareProcs) do FMiddlewareProcs[I](Middlewares);
     for I := 0 to High(FExceptionProcs) do FExceptionProcs[I](Exceptions);
-    N := Length(FProviders);
-    for I := 0 to N - 1 do FProviders[I].Boot;
+    Size := Length(FProviders);
+    for I := 0 to Size - 1 do FProviders[I].Boot;
     RegisterRoutes;
     if Assigned(FCommandsProc) then FCommandsProc();
     Route.Prepare;
@@ -322,11 +322,11 @@ end;
 function TApp.Environment(const Names: array of string): Boolean;
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
-  S := Self.Environment();
+  Text := Self.Environment();
   for I := 0 to High(Names) do
-    if Clermont.Http.MatchesPattern(Names[I], S) then Exit(True);
+    if Clermont.Http.MatchesPattern(Names[I], Text) then Exit(True);
   Result := False;
 end;
 
@@ -381,7 +381,7 @@ end;
 
 function TApp.Handle(const Raw: TRawRequest): TResponse;
 var
-  D: TDispatched;
+  Dispatched: TDispatched;
   Bag: TManaged;
   Locale: string;
 begin
@@ -390,11 +390,11 @@ begin
   Locale := Lang.Locale;
   Bag := BeginLifetime;
   try
-    Route.Dispatch(Raw, D);
+    Route.Dispatch(Raw, Dispatched);
     try
-      Result := D.Response;
+      Result := Dispatched.Response;
     finally
-      Route.Finish(D);
+      Route.Finish(Dispatched);
     end;
   finally
     EndLifetime(Bag);
@@ -436,11 +436,11 @@ begin
 end;
 
 { end of the request: Terminate, if any, and memory }
-procedure CloseRequest(var D: TDispatched; Outer: TScope);
+procedure CloseRequest(var Dispatched: TDispatched; Outer: TScope);
 var
   Error: ShortString;
 begin
-  if D.Active then Route.Finish(D);
+  if Dispatched.Active then Route.Finish(Dispatched);
   CloseScopes(Outer, Error);
   if Error <> '' then ReportScope(Error);
 end;
@@ -484,24 +484,24 @@ const
   { up to this size mORMot sends the response on this same thread and calls OnAfterResponse }
   SmallBody = 8 * 1024;
 var
-  D: TDispatched;
+  Dispatched: TDispatched;
   Outer: TScope;
 begin
   FlushPending;
-  D.Active := False;
+  Dispatched.Active := False;
   Outer := CurrentScope;
   BeginScope;
   try
     if Ctxt.RemoteIP = '' then { mORMot leaves it empty for the local machine }
-      Route.Dispatch(Ctxt.Method, Ctxt.Url, Ctxt.InHeaders, RawUtf8(Pointer(Ctxt.InContent)), LocalIp, hsrHttps in Ctxt.ConnectionFlags, nil, D)
+      Route.Dispatch(Ctxt.Method, Ctxt.Url, Ctxt.InHeaders, RawUtf8(Pointer(Ctxt.InContent)), LocalIp, hsrHttps in Ctxt.ConnectionFlags, nil, Dispatched)
     else
-      Route.Dispatch(Ctxt.Method, Ctxt.Url, Ctxt.InHeaders, RawUtf8(Pointer(Ctxt.InContent)), Ctxt.RemoteIP, hsrHttps in Ctxt.ConnectionFlags, nil, D);
-    Result := D.Response.Status;
-    SendResponse(Ctxt, D.Response);
-    if TRouter.NeedsTerminate(D) and (Length(Ctxt.OutContent) <= SmallBody) and
-       (Ctxt.OutContentStream = nil) and (D.Response.FilePath = '') then
+      Route.Dispatch(Ctxt.Method, Ctxt.Url, Ctxt.InHeaders, RawUtf8(Pointer(Ctxt.InContent)), Ctxt.RemoteIP, hsrHttps in Ctxt.ConnectionFlags, nil, Dispatched);
+    Result := Dispatched.Response.Status;
+    SendResponse(Ctxt, Dispatched.Response);
+    if TRouter.NeedsTerminate(Dispatched) and (Length(Ctxt.OutContent) <= SmallBody) and
+       (Ctxt.OutContentStream = nil) and (Dispatched.Response.FilePath = '') then
     begin
-      Pending := D;
+      Pending := Dispatched;
       PendingScope := Outer;
       Exit;
     end;
@@ -512,7 +512,7 @@ begin
       Result := 500;
     end;
   end;
-  CloseRequest(D, Outer);
+  CloseRequest(Dispatched, Outer);
 end;
 
 procedure TApp.OnAfterResponse(var Context: TOnHttpServerAfterResponseContext);
@@ -539,7 +539,7 @@ end;
 
 function TApp.Serve(const Host: string; Port: Word; Threads: Integer): Integer;
 var
-  S: THttpAsyncServer;
+  AsyncServer: THttpAsyncServer;
   Limit: Int64;
 begin
   Boot;
@@ -551,18 +551,18 @@ begin
   fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
   {$endif}
   Config.Freeze;
-  S := nil;
+  AsyncServer := nil;
   try
     try
       { created stopped: no request gets in before the limits are in place }
-      S := THttpAsyncServer.Create(Host + ':' + IntToStr(Port), @OnThreadStart, @OnThreadStop, 'api', Threads,
+      AsyncServer := THttpAsyncServer.Create(Host + ':' + IntToStr(Port), @OnThreadStart, @OnThreadStop, 'api', Threads,
         ConfigInt('server.keep_alive', 30) * 1000,
         [hsoNoXPoweredHeader, hsoNoStats, hsoHeadersUnfiltered, hsoTextError, hsoIncludeDateHeader, hsoCreateSuspended]);
-      S.MaximumAllowedContentLength := ConfigInt('server.max_body', 2 * 1024 * 1024);
-      S.OnRequest := @OnRequest;
-      S.OnAfterResponse := @OnAfterResponse;
-      S.Start;
-      S.WaitStarted;
+      AsyncServer.MaximumAllowedContentLength := ConfigInt('server.max_body', 2 * 1024 * 1024);
+      AsyncServer.OnRequest := @OnRequest;
+      AsyncServer.OnAfterResponse := @OnAfterResponse;
+      AsyncServer.Start;
+      AsyncServer.WaitStarted;
     except
       on E: Exception do
       begin
@@ -577,10 +577,10 @@ begin
     while not Stopping do RTLEventWaitFor(StopEvent, 100);
     { finishes what has already started, up to the configured limit }
     Limit := GetTickCount64 + ConfigInt('server.shutdown_timeout', 10) * 1000;
-    while (S.CurrentProcess > 0) and (GetTickCount64 < Limit) do Sleep(10);
+    while (AsyncServer.CurrentProcess > 0) and (GetTickCount64 < Limit) do Sleep(10);
     Result := 0;
   finally
-    S.Free;
+    AsyncServer.Free;
     Config.Unfreeze;
   end;
 end;

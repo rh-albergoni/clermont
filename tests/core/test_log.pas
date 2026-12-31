@@ -9,17 +9,17 @@ uses
 var
   Dir: string;
 
-function Read(const F: string): string;
+function Read(const FileName: string): string;
 var
-  L: TStringStream;
+  Stream: TStringStream;
 begin
-  if not FileExists(F) then Exit('');
-  L := TStringStream.Create('');
+  if not FileExists(FileName) then Exit('');
+  Stream := TStringStream.Create('');
   try
-    L.LoadFromFile(F);
-    Result := L.DataString;
+    Stream.LoadFromFile(FileName);
+    Result := Stream.DataString;
   finally
-    L.Free;
+    Stream.Free;
   end;
 end;
 
@@ -37,10 +37,10 @@ end;
 
 function Last: string;
 var
-  L: TStringArray;
+  Lines: TStringArray;
 begin
-  L := Memory.Lines;
-  if L = nil then Result := '' else Result := L[High(L)];
+  Lines := Memory.Lines;
+  if Lines = nil then Result := '' else Result := Lines[High(Lines)];
 end;
 
 procedure WrongChannel; begin Log.Channel('does-not-exist').Info('x'); end;
@@ -48,8 +48,8 @@ procedure WithoutScope; begin Log.WithContext(['a', 1]); end;
 
 procedure CheckFormat;
 var
-  C: TLogConfig;
-  J: TJson;
+  Settings: TLogConfig;
+  Json: TJson;
   E: Exception;
 begin
   Log.AddChannel('single', Conf('single', 'fresh/sub/clermont.log'));
@@ -64,16 +64,16 @@ begin
     '[2026-12-31 03:00:00] production.INFO: no context'#10 +
     '[2026-12-31 03:00:00] production.WARNING: line1\r\n[2026-12-31 03:00:00] production.EMERGENCY: fake\x1b[31m'#10, 'line format and line break neutralized');
 
-  C := DefaultLogConfig('array');
-  Log.AddChannel('mem', C);
+  Settings := DefaultLogConfig('array');
+  Log.AddChannel('mem', Settings);
   Log.SetDefault('mem');
   Log.Info('User {id} from {city} {nothing}', ['id', 7, 'city', 'Mogi']);
   Same(Last, 'INFO: User 7 from Mogi {nothing} {"id":7,"city":"Mogi"}', 'replaces {key} from the context');
   Log.Info('login {password}', ['email', 'a@b', 'password', 'abc123', 'Token', 'xyz', 'data', ParseJson('{"a":{"password":"1","b":2},"l":[{"api_key":"k"}]}')]);
   Same(Last, 'INFO: login [hidden] {"email":"a@b","password":"[hidden]","Token":"[hidden]","data":{"a":{"password":"[hidden]","b":2},"l":[{"api_key":"[hidden]"}]}}', 'secrets hidden');
-  J := ParseJson('{"x":1,"cpf":"123"}');
+  Json := ParseJson('{"x":1,"cpf":"123"}');
   Log.Hide(['cpf']);
-  Log.Debug('json', J);
+  Log.Debug('json', Json);
   Same(Last, 'DEBUG: json {"x":1,"cpf":"[hidden]"}', 'context as TJson and Hide');
   E := Exception.Create('reason');
   Log.Error('it broke', ['exception', E]);
@@ -84,8 +84,8 @@ begin
   Log.Emergency('1'); Log.Alert('2'); Log.Critical('3'); Log.Notice('4');
   Ok(Memory.Has('EMERGENCY: 1') and Memory.Has('ALERT: 2') and Memory.Has('CRITICAL: 3') and Memory.Has('NOTICE: 4'), 'all levels');
 
-  C.Level := llWarning;
-  Log.AddChannel('notice', C);
+  Settings.Level := llWarning;
+  Log.AddChannel('notice', Settings);
   Log.Channel('notice').Info('left out');
   Log.Channel('notice').Warning('logIn');
   Log.Stack(['mem', 'notice']).Info('stack');
@@ -110,9 +110,9 @@ end;
 
 procedure Contexts;
 var
-  S: string;
+  Text: string;
   I, Bad: Integer;
-  L: TStringArray;
+  Lines: TStringArray;
 begin
   BeginScope;
   Log.WithContext(['request-id', 'abc', 'n', 1]);
@@ -133,22 +133,22 @@ begin
   Log.Info('five', ['a', 1]);
   Same(Last, 'INFO: five {"url":"/x","a":1} {"trace_id":"t-1","attempt":3}', 'Context goes in after the context');
   Ok((Context.Get('trace_id') = 't-1') and (Context.GetHidden('user') = '42') and (Context.Get('user') = '') and Context.Has('attempt'), 'Context.Get');
-  S := Context.Dehydrate;
+  Text := Context.Dehydrate;
   EndScope;
   BeginScope;
   Log.Info('six');
   Same(Last, 'INFO: six', 'the context ends with the request');
-  Context.Hydrate(S);
+  Context.Hydrate(Text);
   Log.Info('seven');
   Same(Last + Context.GetHidden('user'), 'INFO: seven {"trace_id":"t-1","attempt":3}42', 'Context carried to a job');
   EndScope;
   Memory.Clear;
   Ok(InThreads(6, @AskContext), 'context in 6 threads');
   Bad := 0;
-  L := Memory.Lines;
-  for I := 0 to High(L) do
-    if Str.Between(L[I], 't', ' {') <> Str.Between(L[I], '"req":', '}') then Inc(Bad);
-  Ok((Length(L) = 1200) and (Bad = 0), 'each request sees only its own context');
+  Lines := Memory.Lines;
+  for I := 0 to High(Lines) do
+    if Str.Between(Lines[I], 't', ' {') <> Str.Between(Lines[I], '"req":', '}') then Inc(Bad);
+  Ok((Length(Lines) = 1200) and (Bad = 0), 'each request sees only its own context');
 end;
 
 procedure Write(Index: Integer);
@@ -160,20 +160,20 @@ end;
 
 procedure Files;
 var
-  C: TLogConfig;
-  L: TStringList;
-  I, T, Bad: Integer;
+  Settings: TLogConfig;
+  Lines: TStringList;
+  I, Ticks, Bad: Integer;
   Seen: array[0..5] of Integer;
-  S: string;
+  Text: string;
 begin
   { daily }
   ForceDirectories(Dir + '/d');
   for I := 1 to 20 do FileClose(FileCreate(Dir + '/d/clermont-2026-11-' + Format('%.2d', [I]) + '.log'));
   FileClose(FileCreate(Dir + '/d/clermont-important.log'));
   FileClose(FileCreate(Dir + '/d/other-2026-11-01.log'));
-  C := Conf('daily', 'd/clermont.log');
-  C.MaxFiles := 5;
-  Log.AddChannel('daily', C);
+  Settings := Conf('daily', 'd/clermont.log');
+  Settings.MaxFiles := 5;
+  Log.AddChannel('daily', Settings);
   Carbon.SetTestNow(Carbon.Parse('2026-12-30 23:59:59'));
   Log.Channel('daily').Info('yesterday');
   Carbon.Travel(1);
@@ -186,38 +186,38 @@ begin
   Carbon.SetTestNow;
 
   { JSON per line }
-  C := Conf('single', 'json.log');
-  C.Json := True;
-  Log.AddChannel('json', C);
+  Settings := Conf('single', 'json.log');
+  Settings.Json := True;
+  Log.AddChannel('json', Settings);
   Log.Channel('json').Critical('failure'#10'x'#$E1, ['a', 1]);
   Log.Channel('json').Info('without');
   Log.Channel('json').Flush;
-  S := Read(Dir + '/json.log');
-  Same(Str.Before(S, ',"datetime"'), '{"message":"failure\\nx?","context":{"a":1},"level":500,"level_name":"CRITICAL","channel":"production"', 'JSON per line');
-  Ok(Arr.GetString(ParseJson(Str.Before(S, #10)), 'datetime') <> '', 'valid JSON');
+  Text := Read(Dir + '/json.log');
+  Same(Str.Before(Text, ',"datetime"'), '{"message":"failure\\nx?","context":{"a":1},"level":500,"level_name":"CRITICAL","channel":"production"', 'JSON per line');
+  Ok(Arr.GetString(ParseJson(Str.Before(Text, #10)), 'datetime') <> '', 'valid JSON');
 
   { many threads and nothing lost }
   Log.AddChannel('batch', Conf('single', 'batch.log'));
   Ok(InThreads(6, @Write), '6 threads x 20 thousand messages');
   Log.FlushAll;
-  L := TStringList.Create;
-  Scope.Own(L);
-  L.LoadFromFile(Dir + '/batch.log');
+  Lines := TStringList.Create;
+  Scope.Own(Lines);
+  Lines.LoadFromFile(Dir + '/batch.log');
   FillChar(Seen, SizeOf(Seen), 0);
   Bad := 0;
-  for I := 0 to L.Count - 1 do
+  for I := 0 to Lines.Count - 1 do
   begin
-    S := L[I];
-    if not Str.EndsWith(S, '}') or (Pos('] production.INFO: load message {"thread":', S) <> 21) then Inc(Bad)
+    Text := Lines[I];
+    if not Str.EndsWith(Text, '}') or (Pos('] production.INFO: load message {"thread":', Text) <> 21) then Inc(Bad)
     else
     begin
-      T := StrToInt(Str.BetweenFirst(S, '"thread":', ','));
-      Inc(Seen[T]);
+      Ticks := StrToInt(Str.BetweenFirst(Text, '"thread":', ','));
+      Inc(Seen[Ticks]);
       { the order within each thread is kept }
-      if StrToInt(Str.Between(S, '"i":', '}')) <> Seen[T] then Inc(Bad);
+      if StrToInt(Str.Between(Text, '"i":', '}')) <> Seen[Ticks] then Inc(Bad);
     end;
   end;
-  Ok((L.Count = 120000) and (Bad = 0), 'no line lost, mixed up or out of order (' + IntToStr(L.Count) + ', ' + IntToStr(Bad) + ')');
+  Ok((Lines.Count = 120000) and (Bad = 0), 'no line lost, mixed up or out of order (' + IntToStr(Lines.Count) + ', ' + IntToStr(Bad) + ')');
 
   { logrotate }
   RenameFile(Dir + '/batch.log', Dir + '/batch.log.1');
@@ -226,9 +226,9 @@ begin
   Ok(Str.Contains(Read(Dir + '/batch.log'), 'after the switch'), 'notices the file replaced by logrotate');
 
   { memory limit }
-  C := Conf('single', 'limit.log');
-  C.MaxPending := 1000;
-  Log.AddChannel('limit', C);
+  Settings := Conf('single', 'limit.log');
+  Settings.MaxPending := 1000;
+  Log.AddChannel('limit', Settings);
   for I := 1 to 5000 do Log.Channel('limit').Info(StringOfChar('x', 100));
   Log.Channel('limit').Flush;
   Ok(Str.Contains(Read(Dir + '/limit.log'), 'log messages dropped'), 'above the limit it discards and warns');
@@ -241,23 +241,23 @@ end;
 
 procedure Webhook;
 var
-  C: TLogConfig;
+  Settings: TLogConfig;
 begin
   Http.Fake('hooks.test/*', 'ok');
-  C := DefaultLogConfig('slack');
-  C.Name := 'production';
-  C.Url := 'https://hooks.test/secret';
-  C.Username := 'App';
-  C.Level := llError;
-  Log.AddChannel('slack', C);
+  Settings := DefaultLogConfig('slack');
+  Settings.Name := 'production';
+  Settings.Url := 'https://hooks.test/secret';
+  Settings.Username := 'App';
+  Settings.Level := llError;
+  Log.AddChannel('slack', Settings);
   Log.Channel('slack').Info('does not go');
   Log.Channel('slack').Error('broke <!channel>', ['id', 1]);
   Log.Channel('slack').Flush;
   Sleep(100);
   Http.AssertSentCount(1);
   Same(Http.Recorded(0).Body, '{"username":"App","text":"*production.ERROR*: broke &lt;!channel&gt;\n```{\"id\":1}```"}', 'slack');
-  C.Driver := 'webhook';
-  Log.AddChannel('slack', C);
+  Settings.Driver := 'webhook';
+  Log.AddChannel('slack', Settings);
   Log.Channel('slack').Error('other', ['id', 2]);
   Log.Channel('slack').Flush;
   Sleep(100);
@@ -268,16 +268,16 @@ end;
 { another process: writes and exits without Flush; everything must be in the file }
 procedure Shutdown;
 var
-  L: TStringList;
+  Lines: TStringList;
 begin
   Capture(ParamStr(0), ['child', Dir + '/finish.log', 'normal']);
-  L := TStringList.Create;
-  Scope.Own(L);
-  L.LoadFromFile(Dir + '/finish.log');
-  SameInt(L.Count, 50000, 'ending the program does not lose messages');
+  Lines := TStringList.Create;
+  Scope.Own(Lines);
+  Lines.LoadFromFile(Dir + '/finish.log');
+  SameInt(Lines.Count, 50000, 'ending the program does not lose messages');
   Capture(ParamStr(0), ['child', Dir + '/halt.log', 'halt']);
-  L.LoadFromFile(Dir + '/halt.log');
-  SameInt(L.Count, 50000, 'Halt does not lose any either');
+  Lines.LoadFromFile(Dir + '/halt.log');
+  SameInt(Lines.Count, 50000, 'Halt does not lose any either');
   Same(Capture('/bin/sh', ['-c', 'LOG_CHANNEL=stdout LOG_LEVEL=info APP_ENV=test ' + ParamStr(0) + ' child x env | cut -d, -f1,3-5']),
     '{"message":"hello","level":200,"level_name":"INFO","channel":"test"'#10, 'ConfigureFromEnv and stdout in JSON');
 end;
@@ -285,7 +285,7 @@ end;
 procedure Child;
 var
   I: Integer;
-  C: TLogConfig;
+  Settings: TLogConfig;
 begin
   if ParamStr(3) = 'env' then
   begin
@@ -294,9 +294,9 @@ begin
     Log.Info('hello');
     Exit;
   end;
-  C := DefaultLogConfig('single');
-  C.Path := ParamStr(2);
-  Log.AddChannel('single', C);
+  Settings := DefaultLogConfig('single');
+  Settings.Path := ParamStr(2);
+  Log.AddChannel('single', Settings);
   Log.SetDefault('single');
   for I := 1 to 50000 do Log.Info('n', ['i', I]);
   if ParamStr(3) = 'halt' then Halt(0);
@@ -304,27 +304,27 @@ end;
 
 procedure Speed;
 var
-  T: Int64;
+  Ticks: Int64;
   I: Integer;
 begin
   Log.AddChannel('speed', Conf('single', 'speed.log'));
   Log.SetDefault('speed');
   for I := 1 to 1000 do Log.Info('warmUp');
-  T := NowNanos;
+  Ticks := NowNanos;
   for I := 1 to 200000 do Log.Info('Order paid');
-  WriteLn('Log.Info without context: ', NanosPer(T, 200000):0:0, ' ns');
+  WriteLn('Log.Info without context: ', NanosPer(Ticks, 200000):0:0, ' ns');
   Log.FlushAll;
-  T := NowNanos;
+  Ticks := NowNanos;
   for I := 1 to 200000 do Log.Info('Order {id} paid', ['id', I, 'value', 10.5, 'customer', 'Maria']);
-  WriteLn('Log.Info with 3 fields and {id}: ', NanosPer(T, 200000):0:0, ' ns');
+  WriteLn('Log.Info with 3 fields and {id}: ', NanosPer(Ticks, 200000):0:0, ' ns');
   Log.FlushAll;
   Log.WithContext(['request-id', 'abc']);
-  T := NowNanos;
+  Ticks := NowNanos;
   for I := 1 to 200000 do Log.Info('Order paid', ['id', I]);
-  WriteLn('Log.Info with 1 field and WithContext: ', NanosPer(T, 200000):0:0, ' ns');
-  T := NowNanos;
+  WriteLn('Log.Info with 1 field and WithContext: ', NanosPer(Ticks, 200000):0:0, ' ns');
+  Ticks := NowNanos;
   for I := 1 to 2000000 do Log.Channel('notice').Info('Order paid', ['id', I]);
-  WriteLn('below the minimum level: ', NanosPer(T, 2000000):0:0, ' ns');
+  WriteLn('below the minimum level: ', NanosPer(Ticks, 2000000):0:0, ' ns');
 end;
 
 begin

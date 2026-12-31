@@ -13,7 +13,7 @@ uses
 
 var
   Args, Rest: TStringArray;
-  First, S: string;
+  First, Name: string;
   Watching: Boolean;
   Mode: TBuildMode;
 
@@ -78,12 +78,12 @@ begin
     end;
     Rest := nil;
     Watching := False;
-    for S in Args do
-      if (First = 'serve') and (S = '--watch') then Watching := True
+    for Name in Args do
+      if (First = 'serve') and (Name = '--watch') then Watching := True
       else
       begin
         SetLength(Rest, Length(Rest) + 1);
-        Rest[High(Rest)] := S;
+        Rest[High(Rest)] := Name;
       end;
     if Watching then ExitCode := Watch(Mode, Rest)
     else if Build(Mode, False) then ExitCode := ExecApp(Mode, Rest)

@@ -35,7 +35,7 @@ type
     class function Undot(Data: TJson): TJson; static;
     class function First(Data: TJson): TJson; static;
     class function Last(Data: TJson): TJson; static;
-    { data_get with wildcard: DataGet(J, 'items.*.name') returns a list }
+    { data_get with wildcard: DataGet(Data, 'items.*.name') returns a list }
     class function DataGet(Data: TJson; const Path: string): TJson; static;
   end;
 
@@ -46,33 +46,33 @@ uses
 
 { ---------- Arr ---------- }
 
-function NextPart(const Path: string; var P: Integer; out Part: string): Boolean;
+function NextPart(const Path: string; var Position: Integer; out Part: string): Boolean;
 var
-  E: Integer;
+  Finish: Integer;
 begin
-  Result := P <= Length(Path);
+  Result := Position <= Length(Path);
   if not Result then Exit;
-  E := P;
-  while (E <= Length(Path)) and (Path[E] <> '.') do Inc(E);
-  Part := Copy(Path, P, E - P);
-  P := E + 1;
+  Finish := Position;
+  while (Finish <= Length(Path)) and (Path[Finish] <> '.') do Inc(Finish);
+  Part := Copy(Path, Position, Finish - Position);
+  Position := Finish + 1;
 end;
 
 function Child(Data: TJson; const Part: string): TJson;
 var
-  I, Code: Integer;
+  Index, Code: Integer;
 begin
   Result := nil;
   if Data = nil then Exit;
   if Data.Kind = jkObject then Exit(Data.Find(Part));
   if Data.Kind <> jkArray then Exit;
-  Val(Part, I, Code);
-  if (Code = 0) and (I >= 0) and (I < Data.Count) then Result := Data[I];
+  Val(Part, Index, Code);
+  if (Code = 0) and (Index >= 0) and (Index < Data.Count) then Result := Data[Index];
 end;
 
 class function Arr.Get(Data: TJson; const Path: string): TJson;
 var
-  P: Integer;
+  Position: Integer;
   Part: string;
 begin
   if Path = '' then Exit(Data);
@@ -84,40 +84,40 @@ begin
     if Result <> nil then Exit;
   end;
   Result := Data;
-  P := 1;
-  while (Result <> nil) and NextPart(Path, P, Part) do Result := Child(Result, Part);
+  Position := 1;
+  while (Result <> nil) and NextPart(Path, Position, Part) do Result := Child(Result, Part);
 end;
 
 class function Arr.GetString(Data: TJson; const Path, Default: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Get(Data, Path);
-  if (J = nil) or (J.Kind = jkNull) then Result := Default else Result := J.AsString;
+  Json := Get(Data, Path);
+  if (Json = nil) or (Json.Kind = jkNull) then Result := Default else Result := Json.AsString;
 end;
 
 class function Arr.GetInt(Data: TJson; const Path: string; Default: Int64): Int64;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Get(Data, Path);
-  if (J = nil) or not J.TryInt(Result) then Result := Default;
+  Json := Get(Data, Path);
+  if (Json = nil) or not Json.TryInt(Result) then Result := Default;
 end;
 
 class function Arr.GetFloat(Data: TJson; const Path: string; Default: Double): Double;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Get(Data, Path);
-  if (J = nil) or not J.TryFloat(Result) then Result := Default;
+  Json := Get(Data, Path);
+  if (Json = nil) or not Json.TryFloat(Result) then Result := Default;
 end;
 
 class function Arr.GetBool(Data: TJson; const Path: string; Default: Boolean): Boolean;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := Get(Data, Path);
-  if (J = nil) or (J.Kind = jkNull) then Result := Default else Result := J.AsBool;
+  Json := Get(Data, Path);
+  if (Json = nil) or (Json.Kind = jkNull) then Result := Default else Result := Json.AsBool;
 end;
 
 class function Arr.Has(Data: TJson; const Path: string): Boolean;
@@ -136,14 +136,14 @@ end;
 
 class procedure Arr.Put(Data: TJson; const Path: string; Value: TJson);
 var
-  P: Integer;
+  Position: Integer;
   Part: string;
   Next: TJson;
 begin
-  P := 1;
-  if not NextPart(Path, P, Part) then
+  Position := 1;
+  if not NextPart(Path, Position, Part) then
     raise EJson.Create('Provide the path of the value');
-  while P <= Length(Path) do
+  while Position <= Length(Path) do
   begin
     Next := Child(Data, Part);
     if (Next = nil) or not (Next.Kind in [jkObject, jkArray]) then
@@ -152,7 +152,7 @@ begin
       Data.Attach(Part, Next);
     end;
     Data := Next;
-    NextPart(Path, P, Part);
+    NextPart(Path, Position, Part);
   end;
   Data.Attach(Part, Value);
 end;
@@ -184,14 +184,14 @@ end;
 
 class function Arr.Only(Data: TJson; const Keys: array of string): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   Result := TJson.New(jkObject);
-  C := Data.First;
-  while C <> nil do
+  Child := Data.First;
+  while Child <> nil do
   begin
-    if InList(Keys, C.Key) then Result.Attach(C.Key, C.Clone);
-    C := C.Next;
+    if InList(Keys, Child.Key) then Result.Attach(Child.Key, Child.Clone);
+    Child := Child.Next;
   end;
 end;
 
@@ -205,33 +205,33 @@ end;
 
 class function Arr.Pluck(Data: TJson; const Path: string): TJson;
 var
-  C, V: TJson;
+  Child, Value: TJson;
 begin
   Result := TJson.New(jkArray);
-  C := Data.First;
-  while C <> nil do
+  Child := Data.First;
+  while Child <> nil do
   begin
-    V := Get(C, Path);
-    if V = nil then Result.Add('', TJson.New(jkNull)) else Result.Add('', V.Clone);
-    C := C.Next;
+    Value := Get(Child, Path);
+    if Value = nil then Result.Add('', TJson.New(jkNull)) else Result.Add('', Value.Clone);
+    Child := Child.Next;
   end;
 end;
 
 procedure DotInto(Data, Target: TJson; const Prefix: string);
 var
-  C: TJson;
-  I: Integer;
+  Child: TJson;
+  Index: Integer;
   Name: string;
 begin
-  C := Data.First;
-  I := 0;
-  while C <> nil do
+  Child := Data.First;
+  Index := 0;
+  while Child <> nil do
   begin
-    if Data.Kind = jkArray then Name := Prefix + IntToStr(I) else Name := Prefix + C.Key;
-    if (C.Kind in [jkObject, jkArray]) and (C.Count > 0) then DotInto(C, Target, Name + '.')
-    else Target.Attach(Name, C.Clone);
-    C := C.Next;
-    Inc(I);
+    if Data.Kind = jkArray then Name := Prefix + IntToStr(Index) else Name := Prefix + Child.Key;
+    if (Child.Kind in [jkObject, jkArray]) and (Child.Count > 0) then DotInto(Child, Target, Name + '.')
+    else Target.Attach(Name, Child.Clone);
+    Child := Child.Next;
+    Inc(Index);
   end;
 end;
 
@@ -243,14 +243,14 @@ end;
 
 class function Arr.Undot(Data: TJson): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   Result := TJson.New(jkObject);
-  C := Data.First;
-  while C <> nil do
+  Child := Data.First;
+  while Child <> nil do
   begin
-    Put(Result, C.Key, C.Clone);
-    C := C.Next;
+    Put(Result, Child.Key, Child.Clone);
+    Child := Child.Next;
   end;
 end;
 
@@ -264,20 +264,20 @@ begin
   if Data.Count = 0 then Result := nil else Result := Data[Data.Count - 1];
 end;
 
-procedure Collect(Data: TJson; const Path: string; P: Integer; Target: TJson);
+procedure Collect(Data: TJson; const Path: string; Position: Integer; Target: TJson);
 var
   Part: string;
-  C: TJson;
+  Json: TJson;
 begin
-  while (Data <> nil) and NextPart(Path, P, Part) do
+  while (Data <> nil) and NextPart(Path, Position, Part) do
     if Part = '*' then
     begin
       if not (Data.Kind in [jkArray, jkObject]) then Exit;
-      C := Data.First;
-      while C <> nil do
+      Json := Data.First;
+      while Json <> nil do
       begin
-        Collect(C, Path, P, Target);
-        C := C.Next;
+        Collect(Json, Path, Position, Target);
+        Json := Json.Next;
       end;
       Exit;
     end

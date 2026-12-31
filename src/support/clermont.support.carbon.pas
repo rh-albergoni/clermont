@@ -27,7 +27,7 @@ type
     end;
     FFirst: Integer;
     procedure Load(const FileName: string);
-    procedure ParseRule(const S: string);
+    procedure ParseRule(const Text: string);
     function RuleAt(Unix: Int64; out Dst: Boolean): Integer;
     procedure Find(Unix: Int64; out Offset: Integer; out Dst: Boolean; out Abbr: string);
   public
@@ -47,8 +47,8 @@ type
     FZone: TTimezone; { nil = UTC }
     function LocalMs: Int64;
     class function FromLocal(Ms: Int64; Zone: TTimezone): Carbon; static;
-    procedure Decode(out Y, M, D, H, N, S, Ms: Integer);
-    class function Encode(Y, M, D, H, N, S, Ms: Integer; Zone: TTimezone): Carbon; static;
+    procedure Decode(out Year, Month, Day, Hour, Minute, Second, Ms: Integer);
+    class function Encode(Year, Month, Day, Hour, Minute, Second, Ms: Integer; Zone: TTimezone): Carbon; static;
   public
     { default time zone (APP_TIMEZONE). Call at boot; otherwise, UTC }
     class procedure SetTimezone(const Name: string); static;
@@ -59,39 +59,39 @@ type
     class function Tomorrow: Carbon; static;
     class function Yesterday: Carbon; static;
     { ISO 8601, 'yyyy-mm-dd hh:nn:ss', 'yyyy-mm-dd', '@unix', now/today/tomorrow/yesterday }
-    class function Parse(const S: string; const Zone: string = ''): Carbon; static;
-    class function TryParse(const S: string; out Value: Carbon; const Zone: string = ''): Boolean; static;
+    class function Parse(const Text: string; const Zone: string = ''): Carbon; static;
+    class function TryParse(const Text: string; out Value: Carbon; const Zone: string = ''): Boolean; static;
     { letters: CreateFromFormat('d/m/Y H:i', '31/12/2026 10:00') }
-    class function CreateFromFormat(const Fmt, S: string; const Zone: string = ''): Carbon; static;
-    class function CreateDate(Y, M, D: Integer; H: Integer = 0; N: Integer = 0; S: Integer = 0; const Zone: string = ''): Carbon; static;
+    class function CreateFromFormat(const Fmt, Text: string; const Zone: string = ''): Carbon; static;
+    class function CreateDate(Year, Month, Day: Integer; Hour: Integer = 0; Minute: Integer = 0; Second: Integer = 0; const Zone: string = ''): Carbon; static;
     class function FromTimestamp(Unix: Int64; const Zone: string = ''): Carbon; static;
     class function FromTimestampMs(Ms: Int64; const Zone: string = ''): Carbon; static;
     { TDateTime already in the default time zone }
-    class function FromDateTime(V: TDateTime): Carbon; static;
+    class function FromDateTime(Moment: TDateTime): Carbon; static;
 
     { freezes the clock: for tests only }
-    class procedure SetTestNow(const V: Carbon); static; overload;
+    class procedure SetTestNow(const Moment: Carbon); static; overload;
     class procedure SetTestNow; static; overload;
     class procedure Travel(Seconds: Int64); static;
     class function HasTestNow: Boolean; static;
 
-    function AddYears(N: Integer = 1): Carbon;
-    function AddMonths(N: Integer = 1): Carbon;
+    function AddYears(Count: Integer = 1): Carbon;
+    function AddMonths(Count: Integer = 1): Carbon;
     { Jan 31 + 1 month = Feb 28 (AddMonths gives Mar 3) }
-    function AddMonthsNoOverflow(N: Integer = 1): Carbon;
-    function AddWeeks(N: Integer = 1): Carbon;
-    function AddDays(N: Integer = 1): Carbon;
-    function AddHours(N: Integer = 1): Carbon;
-    function AddMinutes(N: Integer = 1): Carbon;
-    function AddSeconds(N: Int64 = 1): Carbon;
-    function AddMilliseconds(N: Int64): Carbon;
-    function SubYears(N: Integer = 1): Carbon;
-    function SubMonths(N: Integer = 1): Carbon;
-    function SubWeeks(N: Integer = 1): Carbon;
-    function SubDays(N: Integer = 1): Carbon;
-    function SubHours(N: Integer = 1): Carbon;
-    function SubMinutes(N: Integer = 1): Carbon;
-    function SubSeconds(N: Int64 = 1): Carbon;
+    function AddMonthsNoOverflow(Count: Integer = 1): Carbon;
+    function AddWeeks(Count: Integer = 1): Carbon;
+    function AddDays(Count: Integer = 1): Carbon;
+    function AddHours(Count: Integer = 1): Carbon;
+    function AddMinutes(Count: Integer = 1): Carbon;
+    function AddSeconds(Count: Int64 = 1): Carbon;
+    function AddMilliseconds(Count: Int64): Carbon;
+    function SubYears(Count: Integer = 1): Carbon;
+    function SubMonths(Count: Integer = 1): Carbon;
+    function SubWeeks(Count: Integer = 1): Carbon;
+    function SubDays(Count: Integer = 1): Carbon;
+    function SubHours(Count: Integer = 1): Carbon;
+    function SubMinutes(Count: Integer = 1): Carbon;
+    function SubSeconds(Count: Int64 = 1): Carbon;
 
     function StartOfDay: Carbon;
     function EndOfDay: Carbon;
@@ -126,7 +126,7 @@ type
     function IsWeekend: Boolean;
     function IsLeapYear: Boolean;
     function IsSameDay(const Other: Carbon): Boolean;
-    function Between(const A, B: Carbon): Boolean;
+    function Between(const Left, Right: Carbon): Boolean;
 
     { letters: d m Y H i s... }
     function Format(const Fmt: string): string;
@@ -157,18 +157,18 @@ type
     function DayOfYear: Integer;
     function DaysInMonth: Integer;
 
-    class operator := (V: TDateTime): Carbon;
-    class operator := (const V: Carbon): TDateTime;
+    class operator := (Moment: TDateTime): Carbon;
+    class operator := (const Moment: Carbon): TDateTime;
     { Obj(['time', Carbon.Now]) }
-    class operator := (const V: Carbon): TJsonValue;
+    class operator := (const Moment: Carbon): TJsonValue;
     { straight into a query: .Where('created_at', '<', Carbon.Now.SubDays(2)) }
-    class operator := (const V: Carbon): TDbValue;
-    class operator = (const A, B: Carbon): Boolean;
-    class operator <> (const A, B: Carbon): Boolean;
-    class operator < (const A, B: Carbon): Boolean;
-    class operator > (const A, B: Carbon): Boolean;
-    class operator <= (const A, B: Carbon): Boolean;
-    class operator >= (const A, B: Carbon): Boolean;
+    class operator := (const Moment: Carbon): TDbValue;
+    class operator = (const Left, Right: Carbon): Boolean;
+    class operator <> (const Left, Right: Carbon): Boolean;
+    class operator < (const Left, Right: Carbon): Boolean;
+    class operator > (const Left, Right: Carbon): Boolean;
+    class operator <= (const Left, Right: Carbon): Boolean;
+    class operator >= (const Left, Right: Carbon): Boolean;
   end;
 
 { loads (once) and keeps the time zone. Accepts 'America/Sao_Paulo', 'UTC', '-03:00' }
@@ -188,52 +188,52 @@ var
 
 { ---------- calendar ---------- }
 
-function FloorDiv(A, B: Int64): Int64;
+function FloorDiv(Left, Right: Int64): Int64;
 begin
-  Result := A div B;
-  if (A mod B <> 0) and ((A < 0) <> (B < 0)) then Dec(Result);
+  Result := Left div Right;
+  if (Left mod Right <> 0) and ((Left < 0) <> (Right < 0)) then Dec(Result);
 end;
 
 { days since 1970-01-01, Gregorian calendar }
-function DaysFromCivil(Y, M, D: Int64): Int64;
+function DaysFromCivil(Year, Month, Day: Int64): Int64;
 var
-  Was, Yoe, Doy, Doe: Int64;
+  Era, Yoe, Doy, Doe: Int64;
 begin
-  if M <= 2 then Dec(Y);
-  Was := FloorDiv(Y, 400);
-  Yoe := Y - Was * 400;
-  Doy := (153 * ((M + 9) mod 12) + 2) div 5 + D - 1;
+  if Month <= 2 then Dec(Year);
+  Era := FloorDiv(Year, 400);
+  Yoe := Year - Era * 400;
+  Doy := (153 * ((Month + 9) mod 12) + 2) div 5 + Day - 1;
   Doe := Yoe * 365 + Yoe div 4 - Yoe div 100 + Doy;
-  Result := Was * 146097 + Doe - 719468;
+  Result := Era * 146097 + Doe - 719468;
 end;
 
-procedure CivilFromDays(Z: Int64; out Y, M, D: Integer);
+procedure CivilFromDays(Offset: Int64; out Year, Month, Day: Integer);
 var
-  Was, Doe, Yoe, Doy, Mp: Int64;
+  Era, Doe, Yoe, Doy, Mp: Int64;
 begin
-  Inc(Z, 719468);
-  Was := FloorDiv(Z, 146097);
-  Doe := Z - Was * 146097;
+  Inc(Offset, 719468);
+  Era := FloorDiv(Offset, 146097);
+  Doe := Offset - Era * 146097;
   Yoe := (Doe - Doe div 1460 + Doe div 36524 - Doe div 146096) div 365;
   Doy := Doe - (365 * Yoe + Yoe div 4 - Yoe div 100);
   Mp := (5 * Doy + 2) div 153;
-  D := Doy - (153 * Mp + 2) div 5 + 1;
-  if Mp < 10 then M := Mp + 3 else M := Mp - 9;
-  Y := Yoe + Was * 400;
-  if M <= 2 then Inc(Y);
+  Day := Doy - (153 * Mp + 2) div 5 + 1;
+  if Mp < 10 then Month := Mp + 3 else Month := Mp - 9;
+  Year := Yoe + Era * 400;
+  if Month <= 2 then Inc(Year);
 end;
 
-function LeapYear(Y: Integer): Boolean;
+function LeapYear(Second: Integer): Boolean;
 begin
-  Result := (Y mod 4 = 0) and ((Y mod 100 <> 0) or (Y mod 400 = 0));
+  Result := (Second mod 4 = 0) and ((Second mod 100 <> 0) or (Second mod 400 = 0));
 end;
 
-function MonthDays(Y, M: Integer): Integer;
+function MonthDays(Year, Month: Integer): Integer;
 const
-  D: array[1..12] of Integer = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
+  Days: array[1..12] of Integer = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
 begin
-  Result := D[M];
-  if (M = 2) and LeapYear(Y) then Result := 29;
+  Result := Days[Month];
+  if (Month = 2) and LeapYear(Year) then Result := 29;
 end;
 
 { ---------- time zones ---------- }
@@ -249,143 +249,143 @@ end;
 
 procedure TTimezone.Load(const FileName: string);
 var
-  F: THandle;
-  S: string;
-  Size, P, Start: Integer;
+  Handle: THandle;
+  Text: string;
+  Size, Position, Start: Integer;
   TimeCnt, TypeCnt, CharCnt, LeapCnt, IsStd, IsUt: Integer;
-  I, A: Integer;
+  I, Value: Integer;
 
   function U32(At: Integer): Cardinal;
   begin
-    Result := BEtoN(PCardinal(@S[At + 1])^);
+    Result := BEtoN(PCardinal(@Text[At + 1])^);
   end;
 
   procedure Header;
   begin
-    if (Start + 44 > Size) or (Copy(S, Start + 1, 4) <> 'TZif') then
+    if (Start + 44 > Size) or (Copy(Text, Start + 1, 4) <> 'TZif') then
       raise ECarbon.Create('Invalid time zone file: ' + FileName);
     IsUt := U32(Start + 20); IsStd := U32(Start + 24); LeapCnt := U32(Start + 28);
     TimeCnt := U32(Start + 32); TypeCnt := U32(Start + 36); CharCnt := U32(Start + 40);
   end;
 
 begin
-  F := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
-  if F = THandle(-1) then raise ECarbon.Create('Unknown time zone: ' + FName);
+  Handle := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
+  if Handle = THandle(-1) then raise ECarbon.Create('Unknown time zone: ' + FName);
   try
-    Size := FileSeek(F, 0, fsFromEnd);
-    FileSeek(F, 0, fsFromBeginning);
-    SetLength(S, Size);
-    if FileRead(F, PChar(S)^, Size) <> Size then raise ECarbon.Create('Failed to read ' + FileName);
+    Size := FileSeek(Handle, 0, fsFromEnd);
+    FileSeek(Handle, 0, fsFromBeginning);
+    SetLength(Text, Size);
+    if FileRead(Handle, PChar(Text)^, Size) <> Size then raise ECarbon.Create('Failed to read ' + FileName);
   finally
-    FileClose(F);
+    FileClose(Handle);
   end;
   Start := 0;
   Header;
-  if S[5] < '2' then raise ECarbon.Create('Time zone file is too old: ' + FileName);
+  if Text[5] < '2' then raise ECarbon.Create('Time zone file is too old: ' + FileName);
   { skips the 32-bit part }
   Start := 44 + TimeCnt * 5 + TypeCnt * 6 + CharCnt + LeapCnt * 8 + IsStd + IsUt;
   Header;
-  P := Start + 44;
-  if P + TimeCnt * 9 + TypeCnt * 6 + CharCnt + LeapCnt * 12 + IsStd + IsUt > Size then
+  Position := Start + 44;
+  if Position + TimeCnt * 9 + TypeCnt * 6 + CharCnt + LeapCnt * 12 + IsStd + IsUt > Size then
     raise ECarbon.Create('Truncated time zone file: ' + FileName);
   SetLength(FTimes, TimeCnt);
   SetLength(FKinds, TimeCnt);
   SetLength(FOffsets, TypeCnt);
   SetLength(FDst, TypeCnt);
   SetLength(FAbbr, TypeCnt);
-  for I := 0 to TimeCnt - 1 do FTimes[I] := Int64(BEtoN(PQWord(@S[P + I * 8 + 1])^));
-  Inc(P, TimeCnt * 8);
-  for I := 0 to TimeCnt - 1 do FKinds[I] := Ord(S[P + I + 1]);
-  Inc(P, TimeCnt);
+  for I := 0 to TimeCnt - 1 do FTimes[I] := Int64(BEtoN(PQWord(@Text[Position + I * 8 + 1])^));
+  Inc(Position, TimeCnt * 8);
+  for I := 0 to TimeCnt - 1 do FKinds[I] := Ord(Text[Position + I + 1]);
+  Inc(Position, TimeCnt);
   FFirst := 0;
   for I := TypeCnt - 1 downto 0 do
   begin
-    FOffsets[I] := LongInt(U32(P + I * 6));
-    FDst[I] := S[P + I * 6 + 5] <> #0;
+    FOffsets[I] := LongInt(U32(Position + I * 6));
+    FDst[I] := Text[Position + I * 6 + 5] <> #0;
     if not FDst[I] then FFirst := I;
-    A := P + TypeCnt * 6 + Ord(S[P + I * 6 + 6]);
-    FAbbr[I] := PChar(@S[A + 1]);
+    Value := Position + TypeCnt * 6 + Ord(Text[Position + I * 6 + 6]);
+    FAbbr[I] := PChar(@Text[Value + 1]);
   end;
-  Inc(P, TypeCnt * 6 + CharCnt + LeapCnt * 12 + IsStd + IsUt);
+  Inc(Position, TypeCnt * 6 + CharCnt + LeapCnt * 12 + IsStd + IsUt);
   { footer: POSIX rule for after the last transition }
-  if (P < Size) and (S[P + 1] = #10) then
-    ParseRule(Copy(S, P + 2, Pos(#10, Copy(S, P + 2, MaxInt)) - 1));
+  if (Position < Size) and (Text[Position + 1] = #10) then
+    ParseRule(Copy(Text, Position + 2, Pos(#10, Copy(Text, Position + 2, MaxInt)) - 1));
 end;
 
-procedure TTimezone.ParseRule(const S: string);
+procedure TTimezone.ParseRule(const Text: string);
 var
-  P: PChar;
+  Cursor: PChar;
   I: Integer;
 
   function Name_: string;
   begin
     Result := '';
-    if P^ = '<' then
+    if Cursor^ = '<' then
     begin
-      Inc(P);
-      while not (P^ in ['>', #0]) do begin Result := Result + P^; Inc(P); end;
-      if P^ = '>' then Inc(P);
+      Inc(Cursor);
+      while not (Cursor^ in ['>', #0]) do begin Result := Result + Cursor^; Inc(Cursor); end;
+      if Cursor^ = '>' then Inc(Cursor);
     end
     else
-      while P^ in ['a'..'z', 'A'..'Z'] do begin Result := Result + P^; Inc(P); end;
+      while Cursor^ in ['a'..'z', 'A'..'Z'] do begin Result := Result + Cursor^; Inc(Cursor); end;
   end;
 
   function Num: Integer;
   begin
     Result := 0;
-    while P^ in ['0'..'9'] do begin Result := Result * 10 + Ord(P^) - 48; Inc(P); end;
+    while Cursor^ in ['0'..'9'] do begin Result := Result * 10 + Ord(Cursor^) - 48; Inc(Cursor); end;
   end;
 
   function Time_: Integer;
   var
     Neg: Boolean;
   begin
-    Neg := P^ = '-';
-    if P^ in ['+', '-'] then Inc(P);
+    Neg := Cursor^ = '-';
+    if Cursor^ in ['+', '-'] then Inc(Cursor);
     Result := Num * 3600;
-    if P^ = ':' then begin Inc(P); Inc(Result, Num * 60); end;
-    if P^ = ':' then begin Inc(P); Inc(Result, Num); end;
+    if Cursor^ = ':' then begin Inc(Cursor); Inc(Result, Num * 60); end;
+    if Cursor^ = ':' then begin Inc(Cursor); Inc(Result, Num); end;
     if Neg then Result := -Result;
   end;
 
 begin
-  if S = '' then Exit;
-  P := PChar(S);
+  if Text = '' then Exit;
+  Cursor := PChar(Text);
   FRule.StdName := Name_;
   FRule.Std := -Time_;
   FHasRule := True;
-  if P^ = #0 then Exit;
+  if Cursor^ = #0 then Exit;
   FRule.DstName := Name_;
   FRule.Dst := FRule.Std + 3600;
-  if not (P^ in [',', #0]) then FRule.Dst := -Time_;
-  if P^ <> ',' then Exit;
+  if not (Cursor^ in [',', #0]) then FRule.Dst := -Time_;
+  if Cursor^ <> ',' then Exit;
   for I := 0 to 1 do
   begin
-    if P^ = ',' then Inc(P);
+    if Cursor^ = ',' then Inc(Cursor);
     FRule.Dates[I].Time := 7200;
-    if P^ = 'M' then
+    if Cursor^ = 'M' then
     begin
-      Inc(P);
+      Inc(Cursor);
       FRule.Dates[I].Kind := 'M';
       FRule.Dates[I].Month := Num;
-      if P^ = '.' then Inc(P);
+      if Cursor^ = '.' then Inc(Cursor);
       FRule.Dates[I].Week := Num;
-      if P^ = '.' then Inc(P);
+      if Cursor^ = '.' then Inc(Cursor);
       FRule.Dates[I].Day := Num;
     end
     else
     begin
       FRule.Dates[I].Kind := '0';
-      if P^ = 'J' then
+      if Cursor^ = 'J' then
       begin
-        Inc(P);
+        Inc(Cursor);
         FRule.Dates[I].Kind := 'J';
       end;
       FRule.Dates[I].Day := Num;
     end;
-    if P^ = '/' then
+    if Cursor^ = '/' then
     begin
-      Inc(P);
+      Inc(Cursor);
       FRule.Dates[I].Time := Time_;
     end;
   end;
@@ -394,47 +394,47 @@ end;
 
 function TTimezone.RuleAt(Unix: Int64; out Dst: Boolean): Integer;
 var
-  Y, M, D, I, W: Integer;
-  T: array[0..1] of Int64;
+  Year, Month, Day, I, Width: Integer;
+  Numbers: array[0..1] of Int64;
   First: Int64;
 begin
   Dst := False;
   Result := FRule.Std;
   if not FRule.HasDst then Exit;
-  CivilFromDays(FloorDiv(Unix + FRule.Std, 86400), Y, M, D);
+  CivilFromDays(FloorDiv(Unix + FRule.Std, 86400), Year, Month, Day);
   for I := 0 to 1 do
   begin
     case FRule.Dates[I].Kind of
       'M':
         begin
-          First := DaysFromCivil(Y, FRule.Dates[I].Month, 1);
-          W := (First + 4) mod 7;
-          if W < 0 then Inc(W, 7);
-          D := 1 + (FRule.Dates[I].Day - W + 7) mod 7 + (FRule.Dates[I].Week - 1) * 7;
-          while D > MonthDays(Y, FRule.Dates[I].Month) do Dec(D, 7);
-          T[I] := First + D - 1;
+          First := DaysFromCivil(Year, FRule.Dates[I].Month, 1);
+          Width := (First + 4) mod 7;
+          if Width < 0 then Inc(Width, 7);
+          Day := 1 + (FRule.Dates[I].Day - Width + 7) mod 7 + (FRule.Dates[I].Week - 1) * 7;
+          while Day > MonthDays(Year, FRule.Dates[I].Month) do Dec(Day, 7);
+          Numbers[I] := First + Day - 1;
         end;
       'J':
         begin
-          D := FRule.Dates[I].Day;
-          if LeapYear(Y) and (D >= 60) then Inc(D);
-          T[I] := DaysFromCivil(Y, 1, 1) + D - 1;
+          Day := FRule.Dates[I].Day;
+          if LeapYear(Year) and (Day >= 60) then Inc(Day);
+          Numbers[I] := DaysFromCivil(Year, 1, 1) + Day - 1;
         end;
     else
-      T[I] := DaysFromCivil(Y, 1, 1) + FRule.Dates[I].Day;
+      Numbers[I] := DaysFromCivil(Year, 1, 1) + FRule.Dates[I].Day;
     end;
-    T[I] := T[I] * 86400 + FRule.Dates[I].Time;
+    Numbers[I] := Numbers[I] * 86400 + FRule.Dates[I].Time;
   end;
-  T[0] := T[0] - FRule.Std;
-  T[1] := T[1] - FRule.Dst;
-  if T[0] < T[1] then Dst := (Unix >= T[0]) and (Unix < T[1])
-  else Dst := (Unix >= T[0]) or (Unix < T[1]); { southern hemisphere }
+  Numbers[0] := Numbers[0] - FRule.Std;
+  Numbers[1] := Numbers[1] - FRule.Dst;
+  if Numbers[0] < Numbers[1] then Dst := (Unix >= Numbers[0]) and (Unix < Numbers[1])
+  else Dst := (Unix >= Numbers[0]) or (Unix < Numbers[1]); { southern hemisphere }
   if Dst then Result := FRule.Dst;
 end;
 
 procedure TTimezone.Find(Unix: Int64; out Offset: Integer; out Dst: Boolean; out Abbr: string);
 var
-  L, H, M: Integer;
+  Lowest, Highest, Middle: Integer;
 begin
   if (Length(FTimes) = 0) or (Unix >= FTimes[High(FTimes)]) then
     if FHasRule then
@@ -443,49 +443,49 @@ begin
       if Dst then Abbr := FRule.DstName else Abbr := FRule.StdName;
       Exit;
     end;
-  if (Length(FTimes) = 0) or (Unix < FTimes[0]) then M := FFirst
+  if (Length(FTimes) = 0) or (Unix < FTimes[0]) then Middle := FFirst
   else
   begin
-    L := 0;
-    H := High(FTimes);
-    while L < H do
+    Lowest := 0;
+    Highest := High(FTimes);
+    while Lowest < Highest do
     begin
-      M := (L + H + 1) div 2;
-      if FTimes[M] <= Unix then L := M else H := M - 1;
+      Middle := (Lowest + Highest + 1) div 2;
+      if FTimes[Middle] <= Unix then Lowest := Middle else Highest := Middle - 1;
     end;
-    M := FKinds[L];
+    Middle := FKinds[Lowest];
   end;
-  Offset := FOffsets[M];
-  Dst := FDst[M];
-  Abbr := FAbbr[M];
+  Offset := FOffsets[Middle];
+  Dst := FDst[Middle];
+  Abbr := FAbbr[Middle];
 end;
 
 function TTimezone.OffsetAt(Unix: Int64): Integer;
 var
-  D: Boolean;
-  A: string;
+  Flag: Boolean;
+  Text: string;
 begin
   if (Self = nil) or ((Length(FTimes) = 0) and not FHasRule) then
     if (Self <> nil) and (Length(FOffsets) > 0) then Exit(FOffsets[0]) else Exit(0);
-  Find(Unix, Result, D, A);
+  Find(Unix, Result, Flag, Text);
 end;
 
 function TTimezone.IsDst(Unix: Int64): Boolean;
 var
-  O: Integer;
-  A: string;
+  Offset: Integer;
+  Text: string;
 begin
   if (Self = nil) or (Length(FOffsets) = 0) then Exit(False);
-  Find(Unix, O, Result, A);
+  Find(Unix, Offset, Result, Text);
 end;
 
 function TTimezone.Abbreviation(Unix: Int64): string;
 var
-  O: Integer;
-  D: Boolean;
+  Offset: Integer;
+  Flag: Boolean;
 begin
   if Self = nil then Exit('UTC');
-  Find(Unix, O, D, Result);
+  Find(Unix, Offset, Flag, Result);
 end;
 
 function TTimezone.ToUtc(LocalSeconds: Int64): Int64;
@@ -515,7 +515,7 @@ end;
 function FindTimezone(const Name: string): TTimezone;
 var
   I, Off: Integer;
-  Z: TTimezone;
+  Timezone: TTimezone;
 
   function Two(At: Integer): Integer;
   begin
@@ -563,21 +563,21 @@ begin
     for I := 1 to Length(Name) do
       if not (Name[I] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '+', '-', '/', ':']) then
         raise ECarbon.Create('Invalid time zone');
-    Z := TTimezone.Create;
+    Timezone := TTimezone.Create;
     try
-      Z.FName := Name;
+      Timezone.FName := Name;
       { posix/ and right/ are copies (the latter with leap seconds): they are not time zone names }
       if (Name[1] = '/') or (Copy(Name, 1, 6) = 'posix/') or (Copy(Name, 1, 6) = 'right/') or
         DirectoryExists(ZoneDir + '/' + Name) then
         raise ECarbon.Create('Unknown time zone: ' + Name);
-      Z.Load(ZoneDir + '/' + Name);
+      Timezone.Load(ZoneDir + '/' + Name);
     except
-      Z.Free;
+      Timezone.Free;
       raise;
     end;
     SetLength(Zones, Length(Zones) + 1);
-    Zones[High(Zones)] := Z;
-    Result := Z;
+    Zones[High(Zones)] := Timezone;
+    Result := Timezone;
   finally
     LeaveCriticalSection(ZoneLock);
   end;
@@ -605,32 +605,32 @@ begin
   Result.FMs := Zone.ToUtc(Sec) * 1000 + (Ms - Sec * 1000);
 end;
 
-procedure Carbon.Decode(out Y, M, D, H, N, S, Ms: Integer);
+procedure Carbon.Decode(out Year, Month, Day, Hour, Minute, Second, Ms: Integer);
 var
-  L, Days: Int64;
-  R: Integer;
+  Lowest, Days: Int64;
+  Remainder: Integer;
 begin
-  L := LocalMs;
-  Days := FloorDiv(L, 86400000);
-  CivilFromDays(Days, Y, M, D);
-  R := L - Days * 86400000;
-  Ms := R mod 1000;
-  R := R div 1000;
-  S := R mod 60;
-  N := R div 60 mod 60;
-  H := R div 3600;
+  Lowest := LocalMs;
+  Days := FloorDiv(Lowest, 86400000);
+  CivilFromDays(Days, Year, Month, Day);
+  Remainder := Lowest - Days * 86400000;
+  Ms := Remainder mod 1000;
+  Remainder := Remainder div 1000;
+  Second := Remainder mod 60;
+  Minute := Remainder div 60 mod 60;
+  Hour := Remainder div 3600;
 end;
 
 { out-of-range month and day roll forward or back }
-class function Carbon.Encode(Y, M, D, H, N, S, Ms: Integer; Zone: TTimezone): Carbon;
+class function Carbon.Encode(Year, Month, Day, Hour, Minute, Second, Ms: Integer; Zone: TTimezone): Carbon;
 var
   Total: Int64;
 begin
-  Total := Int64(Y) * 12 + M - 1;
-  Y := FloorDiv(Total, 12);
-  M := Total - Int64(Y) * 12 + 1;
-  Result := FromLocal((DaysFromCivil(Y, M, 1) + D - 1) * 86400000 +
-    (Int64(H) * 3600 + Int64(N) * 60 + S) * 1000 + Ms, Zone);
+  Total := Int64(Year) * 12 + Month - 1;
+  Year := FloorDiv(Total, 12);
+  Month := Total - Int64(Year) * 12 + 1;
+  Result := FromLocal((DaysFromCivil(Year, Month, 1) + Day - 1) * 86400000 +
+    (Int64(Hour) * 3600 + Int64(Minute) * 60 + Second) * 1000 + Ms, Zone);
 end;
 
 class procedure Carbon.SetTimezone(const Name: string);
@@ -670,24 +670,24 @@ begin
   Result := Now.SubDays(1).StartOfDay;
 end;
 
-class function Carbon.TryParse(const S: string; out Value: Carbon; const Zone: string): Boolean;
+class function Carbon.TryParse(const Text: string; out Value: Carbon; const Zone: string): Boolean;
 var
-  P: PChar;
-  Y, M, D, H, N, Sec, Ms, I: Integer;
-  T, ZoneText: string;
+  Cursor: PChar;
+  Years, Months, Days, Hours, Minutes, Sec, Ms, Index: Integer;
+  Part, ZoneText: string;
   Ts: Int64;
-  Z: TTimezone;
+  CurrentTimezone: TTimezone;
 
-  function Digits(Count: Integer; out V: Integer): Boolean;
+  function Digits(Count: Integer; out Value: Integer): Boolean;
   var
     K: Integer;
   begin
-    V := 0;
+    Value := 0;
     for K := 1 to Count do
     begin
-      if not (P^ in ['0'..'9']) then Exit(False);
-      V := V * 10 + Ord(P^) - 48;
-      Inc(P);
+      if not (Cursor^ in ['0'..'9']) then Exit(False);
+      Value := Value * 10 + Ord(Cursor^) - 48;
+      Inc(Cursor);
     end;
     Result := True;
   end;
@@ -696,82 +696,82 @@ begin
   Result := False;
   Value.FMs := 0;
   Value.FZone := nil;
-  T := Trim(S);
-  if T = '' then Exit;
-  Z := ZoneOr(Zone);
-  case LowerCase(T) of
-    'now': begin Value := Now; Value.FZone := Z; Exit(True); end;
-    'today': begin Value := Now; Value.FZone := Z; Value := Value.StartOfDay; Exit(True); end;
-    'tomorrow': begin Value := Now; Value.FZone := Z; Value := Value.AddDays(1).StartOfDay; Exit(True); end;
-    'yesterday': begin Value := Now; Value.FZone := Z; Value := Value.SubDays(1).StartOfDay; Exit(True); end;
+  Part := Trim(Text);
+  if Part = '' then Exit;
+  CurrentTimezone := ZoneOr(Zone);
+  case LowerCase(Part) of
+    'now': begin Value := Now; Value.FZone := CurrentTimezone; Exit(True); end;
+    'today': begin Value := Now; Value.FZone := CurrentTimezone; Value := Value.StartOfDay; Exit(True); end;
+    'tomorrow': begin Value := Now; Value.FZone := CurrentTimezone; Value := Value.AddDays(1).StartOfDay; Exit(True); end;
+    'yesterday': begin Value := Now; Value.FZone := CurrentTimezone; Value := Value.SubDays(1).StartOfDay; Exit(True); end;
   end;
-  if T[1] = '@' then
+  if Part[1] = '@' then
   begin
-    if not TryStrToInt64(Copy(T, 2, MaxInt), Ts) or (Ts < -253402300799) or (Ts > 253402300799) then Exit;
+    if not TryStrToInt64(Copy(Part, 2, MaxInt), Ts) or (Ts < -253402300799) or (Ts > 253402300799) then Exit;
     Value := FromTimestamp(Ts, 'UTC');
     Exit(True);
   end;
-  P := PChar(T);
-  H := 0; N := 0; Sec := 0; Ms := 0;
-  if not Digits(4, Y) or (P^ <> '-') then Exit;
-  Inc(P);
-  if not Digits(2, M) or (P^ <> '-') then Exit;
-  Inc(P);
-  if not Digits(2, D) then Exit;
-  if (Y < 1) or (M < 1) or (M > 12) or (D < 1) or (D > MonthDays(Y, M)) then Exit;
-  if P^ in ['T', 't', ' '] then
+  Cursor := PChar(Part);
+  Hours := 0; Minutes := 0; Sec := 0; Ms := 0;
+  if not Digits(4, Years) or (Cursor^ <> '-') then Exit;
+  Inc(Cursor);
+  if not Digits(2, Months) or (Cursor^ <> '-') then Exit;
+  Inc(Cursor);
+  if not Digits(2, Days) then Exit;
+  if (Years < 1) or (Months < 1) or (Months > 12) or (Days < 1) or (Days > MonthDays(Years, Months)) then Exit;
+  if Cursor^ in ['T', 't', ' '] then
   begin
-    Inc(P);
-    if not Digits(2, H) or (P^ <> ':') then Exit;
-    Inc(P);
-    if not Digits(2, N) then Exit;
-    if P^ = ':' then
+    Inc(Cursor);
+    if not Digits(2, Hours) or (Cursor^ <> ':') then Exit;
+    Inc(Cursor);
+    if not Digits(2, Minutes) then Exit;
+    if Cursor^ = ':' then
     begin
-      Inc(P);
+      Inc(Cursor);
       if not Digits(2, Sec) then Exit;
-      if P^ in ['.', ','] then
+      if Cursor^ in ['.', ','] then
       begin
-        Inc(P);
-        I := 100;
-        if not (P^ in ['0'..'9']) then Exit;
-        while P^ in ['0'..'9'] do
+        Inc(Cursor);
+        Index := 100;
+        if not (Cursor^ in ['0'..'9']) then Exit;
+        while Cursor^ in ['0'..'9'] do
         begin
-          Ms := Ms + (Ord(P^) - 48) * I;
-          I := I div 10;
-          Inc(P);
+          Ms := Ms + (Ord(Cursor^) - 48) * Index;
+          Index := Index div 10;
+          Inc(Cursor);
         end;
       end;
     end;
-    if (H > 23) or (N > 59) or (Sec > 59) then Exit;
-    if P^ = ' ' then Inc(P);
-    ZoneText := P;
+    if (Hours > 23) or (Minutes > 59) or (Sec > 59) then Exit;
+    if Cursor^ = ' ' then Inc(Cursor);
+    ZoneText := Cursor;
     if ZoneText <> '' then
       try
-        if (ZoneText = 'z') or (ZoneText = 'Z') then Z := nil
-        else Z := FindTimezone(ZoneText);
+        if (ZoneText = 'z') or (ZoneText = 'Z') then CurrentTimezone := nil
+        else CurrentTimezone := FindTimezone(ZoneText);
       except
         on ECarbon do Exit;
       end;
   end
-  else if P^ <> #0 then Exit;
-  Value := Encode(Y, M, D, H, N, Sec, Ms, Z);
+  else if Cursor^ <> #0 then Exit;
+  Value := Encode(Years, Months, Days, Hours, Minutes, Sec, Ms, CurrentTimezone);
   Result := True;
 end;
 
-class function Carbon.Parse(const S, Zone: string): Carbon;
+class function Carbon.Parse(const Text, Zone: string): Carbon;
 begin
-  if not TryParse(S, Result, Zone) then
-    raise ECarbon.Create('Invalid date: ' + EscapeControls(Copy(S, 1, 40)));
+  if not TryParse(Text, Result, Zone) then
+    raise ECarbon.Create('Invalid date: ' + EscapeControls(Copy(Text, 1, 40)));
 end;
 
-class function Carbon.CreateFromFormat(const Fmt, S, Zone: string): Carbon;
+class function Carbon.CreateFromFormat(const Fmt, Text, Zone: string): Carbon;
 var
-  I, Y, M, D, H, N, Sec, V: Integer;
-  P: PChar;
-  C: Carbon;
+  Index, Years, Months, Days, Hours, Minutes, Sec, Value: Integer;
+  Cursor: PChar;
+  Moment: Carbon;
   Pm, HasPm, HasTime, HasYear, HasMonth, HasDay: Boolean;
   Ts: Int64;
-  Z: TTimezone;
+  CurrentTimezone: TTimezone;
 
   procedure Bad;
   begin
@@ -780,102 +780,102 @@ var
 
   function Num(Min_, Max_: Integer): Integer;
   var
-    K: Integer;
+    Slot: Integer;
   begin
     Result := 0;
-    K := 0;
-    while (P^ in ['0'..'9']) and (K < Max_) do
+    Slot := 0;
+    while (Cursor^ in ['0'..'9']) and (Slot < Max_) do
     begin
-      Result := Result * 10 + Ord(P^) - 48;
-      Inc(P);
-      Inc(K);
+      Result := Result * 10 + Ord(Cursor^) - 48;
+      Inc(Cursor);
+      Inc(Slot);
     end;
-    if K < Min_ then Bad;
+    if Slot < Min_ then Bad;
   end;
 
 begin
-  Z := ZoneOr(Zone);
-  C := Now;
-  C.FZone := Z;
-  C.Decode(Y, M, D, H, N, Sec, V);
+  CurrentTimezone := ZoneOr(Zone);
+  Moment := Now;
+  Moment.FZone := CurrentTimezone;
+  Moment.Decode(Years, Months, Days, Hours, Minutes, Sec, Value);
   HasPm := False; Pm := False; HasTime := False; HasYear := False; HasMonth := False; HasDay := False;
-  P := PChar(S);
-  I := 1;
-  while I <= Length(Fmt) do
+  Cursor := PChar(Text);
+  Index := 1;
+  while Index <= Length(Fmt) do
   begin
-    case Fmt[I] of
-      'Y': begin Y := Num(4, 4); HasYear := True; end;
-      'y': begin Y := 2000 + Num(2, 2); if Y >= 2070 then Dec(Y, 100); HasYear := True; end;
-      'm', 'n': begin M := Num(1, 2); HasMonth := True; end;
-      'd', 'j': begin D := Num(1, 2); HasDay := True; end;
+    case Fmt[Index] of
+      'Y': begin Years := Num(4, 4); HasYear := True; end;
+      'y': begin Years := 2000 + Num(2, 2); if Years >= 2070 then Dec(Years, 100); HasYear := True; end;
+      'm', 'n': begin Months := Num(1, 2); HasMonth := True; end;
+      'd', 'j': begin Days := Num(1, 2); HasDay := True; end;
       'H', 'G', 'h', 'g', 'i', 's':
         begin
-          if not HasTime then begin H := 0; N := 0; Sec := 0; end;
+          if not HasTime then begin Hours := 0; Minutes := 0; Sec := 0; end;
           HasTime := True;
-          case Fmt[I] of
-            'i': N := Num(2, 2);
+          case Fmt[Index] of
+            'i': Minutes := Num(2, 2);
             's': Sec := Num(2, 2);
           else
-            H := Num(1, 2);
+            Hours := Num(1, 2);
           end;
         end;
       'A', 'a':
         begin
           HasPm := True;
-          Pm := UpCase(P^) = 'P';
-          if not (UpCase(P^) in ['A', 'P']) or (UpCase((P + 1)^) <> 'M') then Bad;
-          Inc(P, 2);
+          Pm := UpCase(Cursor^) = 'P';
+          if not (UpCase(Cursor^) in ['A', 'P']) or (UpCase((Cursor + 1)^) <> 'M') then Bad;
+          Inc(Cursor, 2);
         end;
       'U':
         begin
           Ts := 0;
-          V := 0;
-          while (P^ in ['0'..'9']) and (V < 12) do
+          Value := 0;
+          while (Cursor^ in ['0'..'9']) and (Value < 12) do
           begin
-            Ts := Ts * 10 + Ord(P^) - 48;
-            Inc(P);
-            Inc(V);
+            Ts := Ts * 10 + Ord(Cursor^) - 48;
+            Inc(Cursor);
+            Inc(Value);
           end;
-          if (V = 0) or (P^ <> #0) then Bad;
+          if (Value = 0) or (Cursor^ <> #0) then Bad;
           Exit(FromTimestamp(Ts, 'UTC'));
         end;
       { ! resets everything to 1970-01-01 00:00:00; | only what the format has not read yet }
       '!', '|':
         begin
-          if (Fmt[I] = '!') or not HasYear then Y := 1970;
-          if (Fmt[I] = '!') or not HasMonth then M := 1;
-          if (Fmt[I] = '!') or not HasDay then D := 1;
-          if (Fmt[I] = '!') or not HasTime then begin H := 0; N := 0; Sec := 0; end;
+          if (Fmt[Index] = '!') or not HasYear then Years := 1970;
+          if (Fmt[Index] = '!') or not HasMonth then Months := 1;
+          if (Fmt[Index] = '!') or not HasDay then Days := 1;
+          if (Fmt[Index] = '!') or not HasTime then begin Hours := 0; Minutes := 0; Sec := 0; end;
           HasTime := True;
         end;
       '\':
         begin
-          Inc(I);
-          if (I > Length(Fmt)) or (P^ <> Fmt[I]) then Bad;
-          Inc(P);
+          Inc(Index);
+          if (Index > Length(Fmt)) or (Cursor^ <> Fmt[Index]) then Bad;
+          Inc(Cursor);
         end;
     else
-      if P^ <> Fmt[I] then Bad;
-      Inc(P);
+      if Cursor^ <> Fmt[Index] then Bad;
+      Inc(Cursor);
     end;
-    Inc(I);
+    Inc(Index);
   end;
-  if P^ <> #0 then Bad;
+  if Cursor^ <> #0 then Bad;
   if HasPm then
   begin
-    if (H < 1) or (H > 12) then Bad;
-    H := H mod 12;
-    if Pm then Inc(H, 12);
+    if (Hours < 1) or (Hours > 12) then Bad;
+    Hours := Hours mod 12;
+    if Pm then Inc(Hours, 12);
   end;
-  if (M < 1) or (M > 12) or (H > 23) or (N > 59) or (Sec > 59) or (D < 1) then Bad;
+  if (Months < 1) or (Months > 12) or (Hours > 23) or (Minutes > 59) or (Sec > 59) or (Days < 1) then Bad;
   { without a day in the format, today's is used: 'Y-m' with February on the 31st rolls into March; use '!Y-m' }
-  if HasDay and (HasMonth or HasYear) and (D > MonthDays(Y, M)) then Bad;
-  Result := Encode(Y, M, D, H, N, Sec, 0, Z);
+  if HasDay and (HasMonth or HasYear) and (Days > MonthDays(Years, Months)) then Bad;
+  Result := Encode(Years, Months, Days, Hours, Minutes, Sec, 0, CurrentTimezone);
 end;
 
-class function Carbon.CreateDate(Y, M, D, H, N, S: Integer; const Zone: string): Carbon;
+class function Carbon.CreateDate(Year, Month, Day, Hour, Minute, Second: Integer; const Zone: string): Carbon;
 begin
-  Result := Encode(Y, M, D, H, N, S, 0, ZoneOr(Zone));
+  Result := Encode(Year, Month, Day, Hour, Minute, Second, 0, ZoneOr(Zone));
 end;
 
 class function Carbon.FromTimestamp(Unix: Int64; const Zone: string): Carbon;
@@ -889,14 +889,14 @@ begin
   Result.FZone := ZoneOr(Zone);
 end;
 
-class function Carbon.FromDateTime(V: TDateTime): Carbon;
+class function Carbon.FromDateTime(Moment: TDateTime): Carbon;
 begin
-  Result := FromLocal(Round((V - 25569) * 86400000), DefaultZone);
+  Result := FromLocal(Round((Moment - 25569) * 86400000), DefaultZone);
 end;
 
-class procedure Carbon.SetTestNow(const V: Carbon);
+class procedure Carbon.SetTestNow(const Moment: Carbon);
 begin
-  InterlockedExchange64(FrozenMs, V.FMs);
+  InterlockedExchange64(FrozenMs, Moment.FMs);
   Frozen := True;
 end;
 
@@ -916,95 +916,95 @@ begin
   Result := Frozen;
 end;
 
-function Carbon.AddMonths(N: Integer): Carbon;
+function Carbon.AddMonths(Count: Integer): Carbon;
 var
-  Y, M, D, H, Mi, S, Ms: Integer;
+  Years, Months, Days, Hours, Mi, Seconds, Ms: Integer;
 begin
-  Decode(Y, M, D, H, Mi, S, Ms);
-  Result := Encode(Y, M + N, D, H, Mi, S, Ms, FZone);
+  Decode(Years, Months, Days, Hours, Mi, Seconds, Ms);
+  Result := Encode(Years, Months + Count, Days, Hours, Mi, Seconds, Ms, FZone);
 end;
 
-function Carbon.AddMonthsNoOverflow(N: Integer): Carbon;
+function Carbon.AddMonthsNoOverflow(Count: Integer): Carbon;
 var
-  Y, M, D, H, Mi, S, Ms: Integer;
-  T: Int64;
+  Years, Months, Days, Hours, Mi, Seconds, Ms: Integer;
+  Ticks: Int64;
 begin
-  Decode(Y, M, D, H, Mi, S, Ms);
-  T := Int64(Y) * 12 + M - 1 + N;
-  Y := FloorDiv(T, 12);
-  M := T - Int64(Y) * 12 + 1;
-  Result := Encode(Y, M, Min(D, MonthDays(Y, M)), H, Mi, S, Ms, FZone);
+  Decode(Years, Months, Days, Hours, Mi, Seconds, Ms);
+  Ticks := Int64(Years) * 12 + Months - 1 + Count;
+  Years := FloorDiv(Ticks, 12);
+  Months := Ticks - Int64(Years) * 12 + 1;
+  Result := Encode(Years, Months, Min(Days, MonthDays(Years, Months)), Hours, Mi, Seconds, Ms, FZone);
 end;
 
-function Carbon.AddYears(N: Integer): Carbon;
+function Carbon.AddYears(Count: Integer): Carbon;
 begin
-  Result := AddMonths(N * 12);
+  Result := AddMonths(Count * 12);
 end;
 
-function Carbon.AddDays(N: Integer): Carbon;
+function Carbon.AddDays(Count: Integer): Carbon;
 begin
-  Result := FromLocal(LocalMs + Int64(N) * 86400000, FZone);
+  Result := FromLocal(LocalMs + Int64(Count) * 86400000, FZone);
 end;
 
-function Carbon.AddWeeks(N: Integer): Carbon;
+function Carbon.AddWeeks(Count: Integer): Carbon;
 begin
-  Result := AddDays(N * 7);
+  Result := AddDays(Count * 7);
 end;
 
-function Carbon.AddMilliseconds(N: Int64): Carbon;
+function Carbon.AddMilliseconds(Count: Int64): Carbon;
 begin
-  Result.FMs := FMs + N;
+  Result.FMs := FMs + Count;
   Result.FZone := FZone;
 end;
 
-function Carbon.AddSeconds(N: Int64): Carbon;
+function Carbon.AddSeconds(Count: Int64): Carbon;
 begin
-  Result := AddMilliseconds(N * 1000);
+  Result := AddMilliseconds(Count * 1000);
 end;
 
-function Carbon.AddMinutes(N: Integer): Carbon;
+function Carbon.AddMinutes(Count: Integer): Carbon;
 begin
-  Result := AddMilliseconds(Int64(N) * 60000);
+  Result := AddMilliseconds(Int64(Count) * 60000);
 end;
 
-function Carbon.AddHours(N: Integer): Carbon;
+function Carbon.AddHours(Count: Integer): Carbon;
 begin
-  Result := AddMilliseconds(Int64(N) * 3600000);
+  Result := AddMilliseconds(Int64(Count) * 3600000);
 end;
 
-function Carbon.SubYears(N: Integer): Carbon;
+function Carbon.SubYears(Count: Integer): Carbon;
 begin
-  Result := AddYears(-N);
+  Result := AddYears(-Count);
 end;
 
-function Carbon.SubMonths(N: Integer): Carbon;
+function Carbon.SubMonths(Count: Integer): Carbon;
 begin
-  Result := AddMonths(-N);
+  Result := AddMonths(-Count);
 end;
 
-function Carbon.SubWeeks(N: Integer): Carbon;
+function Carbon.SubWeeks(Count: Integer): Carbon;
 begin
-  Result := AddWeeks(-N);
+  Result := AddWeeks(-Count);
 end;
 
-function Carbon.SubDays(N: Integer): Carbon;
+function Carbon.SubDays(Count: Integer): Carbon;
 begin
-  Result := AddDays(-N);
+  Result := AddDays(-Count);
 end;
 
-function Carbon.SubHours(N: Integer): Carbon;
+function Carbon.SubHours(Count: Integer): Carbon;
 begin
-  Result := AddHours(-N);
+  Result := AddHours(-Count);
 end;
 
-function Carbon.SubMinutes(N: Integer): Carbon;
+function Carbon.SubMinutes(Count: Integer): Carbon;
 begin
-  Result := AddMinutes(-N);
+  Result := AddMinutes(-Count);
 end;
 
-function Carbon.SubSeconds(N: Int64): Carbon;
+function Carbon.SubSeconds(Count: Int64): Carbon;
 begin
-  Result := AddSeconds(-N);
+  Result := AddSeconds(-Count);
 end;
 
 function Carbon.StartOfDay: Carbon;
@@ -1079,12 +1079,12 @@ end;
 
 function Carbon.DiffInDays(const Other: Carbon): Int64;
 var
-  O: Carbon;
+  Moment: Carbon;
 begin
   { calendar days in the time zone of Self: daylight saving time does not affect the count }
-  O := Other;
-  O.FZone := FZone;
-  Result := (O.LocalMs - LocalMs) div 86400000;
+  Moment := Other;
+  Moment.FZone := FZone;
+  Result := (Moment.LocalMs - LocalMs) div 86400000;
 end;
 
 function Carbon.DiffInWeeks(const Other: Carbon): Int64;
@@ -1094,20 +1094,20 @@ end;
 
 function Carbon.DiffInMonths(const Other: Carbon): Int64;
 var
-  A, B: Carbon;
+  Left, Right: Carbon;
   Neg: Boolean;
 begin
-  A := Self;
-  B := Other;
-  B.FZone := FZone;
-  Neg := B.FMs < A.FMs;
+  Left := Self;
+  Right := Other;
+  Right.FZone := FZone;
+  Neg := Right.FMs < Left.FMs;
   if Neg then
   begin
-    A := B;
-    B := Self;
+    Left := Right;
+    Right := Self;
   end;
-  Result := (Int64(B.Year) - A.Year) * 12 + B.Month - A.Month;
-  while (Result > 0) and (A.AddMonthsNoOverflow(Result).FMs > B.FMs) do Dec(Result);
+  Result := (Int64(Right.Year) - Left.Year) * 12 + Right.Month - Left.Month;
+  while (Result > 0) and (Left.AddMonthsNoOverflow(Result).FMs > Right.FMs) do Dec(Result);
   if Neg then Result := -Result;
 end;
 
@@ -1127,22 +1127,22 @@ const
   UnitPt: array[0..6] of TPair = (('segundo', 'segundos'), ('minuto', 'minutos'), ('hora', 'horas'), ('dia', 'dias'),
     ('semana', 'semanas'), ('mês', 'meses'), ('ano', 'anos'));
 
-{ from A to B, already in order }
-function HumanSpan(const A, B: Carbon; Pt: Boolean): string;
+{ from A to Right, already in order }
+function HumanSpan(const Left, Right: Carbon; Pt: Boolean): string;
 var
-  N: Int64;
-  U: Integer;
+  Count: Int64;
+  Value: Integer;
 begin
-  U := 6;
-  N := A.DiffInYears(B);
-  if N = 0 then begin U := 5; N := A.DiffInMonths(B); end;
-  if N = 0 then begin U := 4; N := A.DiffInWeeks(B); end;
-  if N = 0 then begin U := 3; N := A.DiffInDays(B); end;
-  if N = 0 then begin U := 2; N := A.DiffInHours(B); end;
-  if N = 0 then begin U := 1; N := A.DiffInMinutes(B); end;
-  if N = 0 then begin U := 0; N := A.DiffInSeconds(B); end;
-  if Pt then Result := UnitPt[U][Ord(N <> 1)] else Result := UnitEn[U][Ord(N <> 1)];
-  Result := IntToStr(N) + ' ' + Result;
+  Value := 6;
+  Count := Left.DiffInYears(Right);
+  if Count = 0 then begin Value := 5; Count := Left.DiffInMonths(Right); end;
+  if Count = 0 then begin Value := 4; Count := Left.DiffInWeeks(Right); end;
+  if Count = 0 then begin Value := 3; Count := Left.DiffInDays(Right); end;
+  if Count = 0 then begin Value := 2; Count := Left.DiffInHours(Right); end;
+  if Count = 0 then begin Value := 1; Count := Left.DiffInMinutes(Right); end;
+  if Count = 0 then begin Value := 0; Count := Left.DiffInSeconds(Right); end;
+  if Pt then Result := UnitPt[Value][Ord(Count <> 1)] else Result := UnitEn[Value][Ord(Count <> 1)];
+  Result := IntToStr(Count) + ' ' + Result;
 end;
 
 class procedure Carbon.SetLocale(const Locale: string);
@@ -1152,16 +1152,16 @@ end;
 
 function Carbon.DiffForHumans(const Locale: string): string;
 var
-  N: Carbon;
+  Moment: Carbon;
   Pt: Boolean;
 begin
-  N := Now;
-  N.FZone := FZone;
+  Moment := Now;
+  Moment.FZone := FZone;
   Pt := Copy(LocaleOr(Locale, CarbonLocale), 1, 2) = 'pt';
-  if FMs <= N.FMs then
-    if Pt then Result := 'há ' + HumanSpan(Self, N, True) else Result := HumanSpan(Self, N, False) + ' ago'
+  if FMs <= Moment.FMs then
+    if Pt then Result := 'há ' + HumanSpan(Self, Moment, True) else Result := HumanSpan(Self, Moment, False) + ' ago'
   else
-    if Pt then Result := 'em ' + HumanSpan(N, Self, True) else Result := HumanSpan(N, Self, False) + ' from now';
+    if Pt then Result := 'em ' + HumanSpan(Moment, Self, True) else Result := HumanSpan(Moment, Self, False) + ' from now';
 end;
 
 function Carbon.DiffForHumans(const Other: Carbon; const Locale: string): string;
@@ -1193,11 +1193,11 @@ end;
 
 function Carbon.IsSameDay(const Other: Carbon): Boolean;
 var
-  O: Carbon;
+  Moment: Carbon;
 begin
-  O := Other;
-  O.FZone := FZone;
-  Result := FloorDiv(LocalMs, 86400000) = FloorDiv(O.LocalMs, 86400000);
+  Moment := Other;
+  Moment.FZone := FZone;
+  Result := FloorDiv(LocalMs, 86400000) = FloorDiv(Moment.LocalMs, 86400000);
 end;
 
 function Carbon.IsToday: Boolean;
@@ -1215,10 +1215,10 @@ begin
   Result := LeapYear(Year);
 end;
 
-function Carbon.Between(const A, B: Carbon): Boolean;
+function Carbon.Between(const Left, Right: Carbon): Boolean;
 begin
-  if A.FMs <= B.FMs then Result := (FMs >= A.FMs) and (FMs <= B.FMs)
-  else Result := (FMs >= B.FMs) and (FMs <= A.FMs);
+  if Left.FMs <= Right.FMs then Result := (FMs >= Left.FMs) and (FMs <= Right.FMs)
+  else Result := (FMs >= Right.FMs) and (FMs <= Left.FMs);
 end;
 
 const
@@ -1231,15 +1231,15 @@ const
   MonthPt: array[1..12] of string = ('janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto',
     'setembro', 'outubro', 'novembro', 'dezembro');
 
-function DoFormat(const C: Carbon; const Fmt: string; Pt: Boolean): string;
+function DoFormat(const Moment: Carbon; const Fmt: string; Pt: Boolean): string;
 var
-  Y, M, D, H, N, S, Ms, I, Dow, Doy, Wk, Wy, Off: Integer;
-  W: TJsonWriter;
+  Year, Month, Day, Hour, Minute, Second, Ms, Index, Dow, Doy, Wk, Wy, Off: Integer;
+  Writer: TJsonWriter;
 
-  procedure Two(V: Integer);
+  procedure Two(Value: Integer);
   begin
-    W.Ch(Chr(48 + V div 10));
-    W.Ch(Chr(48 + V mod 10));
+    Writer.Ch(Chr(48 + Value div 10));
+    Writer.Ch(Chr(48 + Value mod 10));
   end;
 
   procedure IsoWeek;
@@ -1248,80 +1248,80 @@ var
     M2, D2: Integer;
   begin
     { a week belongs to the year of its Thursday }
-    Thu := DaysFromCivil(Y, M, D) - (Dow + 6) mod 7 + 3;
+    Thu := DaysFromCivil(Year, Month, Day) - (Dow + 6) mod 7 + 3;
     CivilFromDays(Thu, Wy, M2, D2);
     Wk := (Thu - DaysFromCivil(Wy, 1, 1)) div 7 + 1;
   end;
 
 begin
-  C.Decode(Y, M, D, H, N, S, Ms);
-  Dow := C.DayOfWeek;
-  Off := C.UtcOffset * 60;
-  InitWriter(W, Length(Fmt) * 3 + 16);
-  I := 1;
-  while I <= Length(Fmt) do
+  Moment.Decode(Year, Month, Day, Hour, Minute, Second, Ms);
+  Dow := Moment.DayOfWeek;
+  Off := Moment.UtcOffset * 60;
+  InitWriter(Writer, Length(Fmt) * 3 + 16);
+  Index := 1;
+  while Index <= Length(Fmt) do
   begin
-    case Fmt[I] of
-      'Y': begin if Y < 1000 then W.Add(StringOfChar('0', 4 - Length(IntToStr(Y)))); W.Int(Y); end;
-      'y': Two(Y mod 100);
-      'm': Two(M);
-      'n': W.Int(M);
-      'd': Two(D);
-      'j': W.Int(D);
-      'H': Two(H);
-      'G': W.Int(H);
-      'h': Two((H + 11) mod 12 + 1);
-      'g': W.Int((H + 11) mod 12 + 1);
-      'i': Two(N);
-      's': Two(S);
-      'v': begin W.Ch(Chr(48 + Ms div 100)); Two(Ms mod 100); end;
-      'u': begin W.Ch(Chr(48 + Ms div 100)); Two(Ms mod 100); W.Add('000'); end;
-      'A': if H < 12 then W.Add('AM') else W.Add('PM');
-      'a': if H < 12 then W.Add('am') else W.Add('pm');
-      'D': if Pt then W.Add(DayPtShort[Dow]) else W.Add(Copy(DayEn[Dow], 1, 3));
-      'l': if Pt then W.Add(DayPt[Dow]) else W.Add(DayEn[Dow]);
-      'w': W.Int(Dow);
-      'N': W.Int((Dow + 6) mod 7 + 1);
+    case Fmt[Index] of
+      'Y': begin if Year < 1000 then Writer.Add(StringOfChar('0', 4 - Length(IntToStr(Year)))); Writer.Int(Year); end;
+      'y': Two(Year mod 100);
+      'm': Two(Month);
+      'n': Writer.Int(Month);
+      'd': Two(Day);
+      'j': Writer.Int(Day);
+      'H': Two(Hour);
+      'G': Writer.Int(Hour);
+      'h': Two((Hour + 11) mod 12 + 1);
+      'g': Writer.Int((Hour + 11) mod 12 + 1);
+      'i': Two(Minute);
+      's': Two(Second);
+      'v': begin Writer.Ch(Chr(48 + Ms div 100)); Two(Ms mod 100); end;
+      'u': begin Writer.Ch(Chr(48 + Ms div 100)); Two(Ms mod 100); Writer.Add('000'); end;
+      'A': if Hour < 12 then Writer.Add('AM') else Writer.Add('PM');
+      'a': if Hour < 12 then Writer.Add('am') else Writer.Add('pm');
+      'D': if Pt then Writer.Add(DayPtShort[Dow]) else Writer.Add(Copy(DayEn[Dow], 1, 3));
+      'l': if Pt then Writer.Add(DayPt[Dow]) else Writer.Add(DayEn[Dow]);
+      'w': Writer.Int(Dow);
+      'N': Writer.Int((Dow + 6) mod 7 + 1);
       'z':
         begin
-          Doy := DaysFromCivil(Y, M, D) - DaysFromCivil(Y, 1, 1);
-          W.Int(Doy);
+          Doy := DaysFromCivil(Year, Month, Day) - DaysFromCivil(Year, 1, 1);
+          Writer.Int(Doy);
         end;
       'W': begin IsoWeek; Two(Wk); end;
-      'o': begin IsoWeek; W.Int(Wy); end;
-      't': W.Int(MonthDays(Y, M));
-      'L': W.Int(Ord(LeapYear(Y)));
-      'F': if Pt then W.Add(MonthPt[M]) else W.Add(MonthEn[M]);
-      'M': if Pt then W.Add(Copy(MonthPt[M], 1, 3)) else W.Add(Copy(MonthEn[M], 1, 3));
+      'o': begin IsoWeek; Writer.Int(Wy); end;
+      't': Writer.Int(MonthDays(Year, Month));
+      'L': Writer.Int(Ord(LeapYear(Year)));
+      'F': if Pt then Writer.Add(MonthPt[Month]) else Writer.Add(MonthEn[Month]);
+      'M': if Pt then Writer.Add(Copy(MonthPt[Month], 1, 3)) else Writer.Add(Copy(MonthEn[Month], 1, 3));
       'S':
-        case D of
-          1, 21, 31: W.Add('st');
-          2, 22: W.Add('nd');
-          3, 23: W.Add('rd');
+        case Day of
+          1, 21, 31: Writer.Add('st');
+          2, 22: Writer.Add('nd');
+          3, 23: Writer.Add('rd');
         else
-          W.Add('th');
+          Writer.Add('th');
         end;
-      'e': W.Add(C.TimezoneName);
-      'T': W.Add(C.FZone.Abbreviation(C.Timestamp));
-      'I': W.Int(Ord(C.FZone.IsDst(C.Timestamp)));
-      'P': W.Add(OffsetText(Off, True));
-      'p': if Off = 0 then W.Ch('Z') else W.Add(OffsetText(Off, True));
-      'O': W.Add(OffsetText(Off, False));
-      'Z': W.Int(Off);
-      'U': W.Int(C.Timestamp);
-      'c': W.Add(DoFormat(C, 'Y-m-d\TH:i:sP', False));
-      'r': W.Add(DoFormat(C, 'D, d M Y H:i:s O', False));
+      'e': Writer.Add(Moment.TimezoneName);
+      'T': Writer.Add(Moment.FZone.Abbreviation(Moment.Timestamp));
+      'I': Writer.Int(Ord(Moment.FZone.IsDst(Moment.Timestamp)));
+      'P': Writer.Add(OffsetText(Off, True));
+      'p': if Off = 0 then Writer.Ch('Z') else Writer.Add(OffsetText(Off, True));
+      'O': Writer.Add(OffsetText(Off, False));
+      'Z': Writer.Int(Off);
+      'U': Writer.Int(Moment.Timestamp);
+      'c': Writer.Add(DoFormat(Moment, 'Y-m-d\TH:i:sP', False));
+      'r': Writer.Add(DoFormat(Moment, 'D, d M Y H:i:s O', False));
       '\':
         begin
-          Inc(I);
-          if I <= Length(Fmt) then W.Ch(Fmt[I]);
+          Inc(Index);
+          if Index <= Length(Fmt) then Writer.Ch(Fmt[Index]);
         end;
     else
-      W.Ch(Fmt[I]);
+      Writer.Ch(Fmt[Index]);
     end;
-    Inc(I);
+    Inc(Index);
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
 function Carbon.Format(const Fmt: string): string;
@@ -1403,44 +1403,44 @@ end;
 
 function Carbon.Year: Integer;
 var
-  M, D, H, N, S, Ms: Integer;
+  Months, Days, Hours, Minutes, Seconds, Ms: Integer;
 begin
-  Decode(Result, M, D, H, N, S, Ms);
+  Decode(Result, Months, Days, Hours, Minutes, Seconds, Ms);
 end;
 
 function Carbon.Month: Integer;
 var
-  Y, D, H, N, S, Ms: Integer;
+  Years, Days, Hours, Minutes, Seconds, Ms: Integer;
 begin
-  Decode(Y, Result, D, H, N, S, Ms);
+  Decode(Years, Result, Days, Hours, Minutes, Seconds, Ms);
 end;
 
 function Carbon.Day: Integer;
 var
-  Y, M, H, N, S, Ms: Integer;
+  Years, Months, Hours, Minutes, Seconds, Ms: Integer;
 begin
-  Decode(Y, M, Result, H, N, S, Ms);
+  Decode(Years, Months, Result, Hours, Minutes, Seconds, Ms);
 end;
 
 function Carbon.Hour: Integer;
 var
-  Y, M, D, N, S, Ms: Integer;
+  Years, Months, Days, Minutes, Seconds, Ms: Integer;
 begin
-  Decode(Y, M, D, Result, N, S, Ms);
+  Decode(Years, Months, Days, Result, Minutes, Seconds, Ms);
 end;
 
 function Carbon.Minute: Integer;
 var
-  Y, M, D, H, S, Ms: Integer;
+  Years, Months, Days, Hours, Seconds, Ms: Integer;
 begin
-  Decode(Y, M, D, H, Result, S, Ms);
+  Decode(Years, Months, Days, Hours, Result, Seconds, Ms);
 end;
 
 function Carbon.Second: Integer;
 var
-  Y, M, D, H, N, Ms: Integer;
+  Years, Months, Days, Hours, Minutes, Ms: Integer;
 begin
-  Decode(Y, M, D, H, N, Result, Ms);
+  Decode(Years, Months, Days, Hours, Minutes, Result, Ms);
 end;
 
 function Carbon.DayOfWeek: Integer;
@@ -1459,57 +1459,57 @@ begin
   Result := MonthDays(Year, Month);
 end;
 
-class operator Carbon.:= (V: TDateTime): Carbon;
+class operator Carbon.:= (Moment: TDateTime): Carbon;
 begin
-  Result := FromDateTime(V);
+  Result := FromDateTime(Moment);
 end;
 
-class operator Carbon.:= (const V: Carbon): TDateTime;
+class operator Carbon.:= (const Moment: Carbon): TDateTime;
 begin
-  Result := V.ToDateTime;
+  Result := Moment.ToDateTime;
 end;
 
-class operator Carbon.:= (const V: Carbon): TJsonValue;
+class operator Carbon.:= (const Moment: Carbon): TJsonValue;
 begin
-  Result := V.ToDateTime;
+  Result := Moment.ToDateTime;
 end;
 
-class operator Carbon.:= (const V: Carbon): TDbValue;
+class operator Carbon.:= (const Moment: Carbon): TDbValue;
 var
-  D: TDateTime;
+  Instant: TDateTime;
 begin
-  D := V;
-  Result := D;
+  Instant := Moment;
+  Result := Instant;
 end;
 
-class operator Carbon.= (const A, B: Carbon): Boolean;
+class operator Carbon.= (const Left, Right: Carbon): Boolean;
 begin
-  Result := A.FMs = B.FMs;
+  Result := Left.FMs = Right.FMs;
 end;
 
-class operator Carbon.<> (const A, B: Carbon): Boolean;
+class operator Carbon.<> (const Left, Right: Carbon): Boolean;
 begin
-  Result := A.FMs <> B.FMs;
+  Result := Left.FMs <> Right.FMs;
 end;
 
-class operator Carbon.< (const A, B: Carbon): Boolean;
+class operator Carbon.< (const Left, Right: Carbon): Boolean;
 begin
-  Result := A.FMs < B.FMs;
+  Result := Left.FMs < Right.FMs;
 end;
 
-class operator Carbon.> (const A, B: Carbon): Boolean;
+class operator Carbon.> (const Left, Right: Carbon): Boolean;
 begin
-  Result := A.FMs > B.FMs;
+  Result := Left.FMs > Right.FMs;
 end;
 
-class operator Carbon.<= (const A, B: Carbon): Boolean;
+class operator Carbon.<= (const Left, Right: Carbon): Boolean;
 begin
-  Result := A.FMs <= B.FMs;
+  Result := Left.FMs <= Right.FMs;
 end;
 
-class operator Carbon.>= (const A, B: Carbon): Boolean;
+class operator Carbon.>= (const Left, Right: Carbon): Boolean;
 begin
-  Result := A.FMs >= B.FMs;
+  Result := Left.FMs >= Right.FMs;
 end;
 
 procedure FreeZones;

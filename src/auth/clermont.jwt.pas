@@ -50,9 +50,9 @@ type
     function Blacklist: TCacheRepository;
     function Signature(const Data: string): string;
     function CheckSignature(const Data, Sig: string): Boolean;
-    function Revoke(P: TJwtPayload): Boolean;
+    function Revoke(Payload: TJwtPayload): Boolean;
     function Issue(User: TAuthenticatable; const Extra: TJson; OriginalIat: Int64): string;
-    function UserOf(P: TJwtPayload; Provider: TUserProvider): TAuthenticatable;
+    function UserOf(Payload: TJwtPayload; Provider: TUserProvider): TAuthenticatable;
   public
     { reads the config. At boot this happens on its own if jwt.secret or the keys exist }
     procedure Configure;
@@ -117,21 +117,21 @@ begin
   Reason := AReason;
 end;
 
-function ToBase64Url(const S: string): string;
+function ToBase64Url(const Text: string): string;
 begin
-  Result := BinToBase64uri(RawByteString(S));
+  Result := BinToBase64uri(RawByteString(Text));
 end;
 
 { only the canonical form: no '=', no leftover bits }
-function FromBase64Url(const S: string; out Bin: string): Boolean;
+function FromBase64Url(const Text: string; out Bin: string): Boolean;
 var
-  R: RawByteString;
+  Bytes: RawByteString;
 begin
   Bin := '';
-  if S = '' then Exit(False);
-  R := Base64uriToBin(RawUtf8(S));
-  Result := (R <> '') and (BinToBase64uri(R) = S);
-  if Result then Bin := R;
+  if Text = '' then Exit(False);
+  Bytes := Base64uriToBin(RawUtf8(Text));
+  Result := (Bytes <> '') and (BinToBase64uri(Bytes) = Text);
+  if Result then Bin := Bytes;
 end;
 
 function IsReserved(const Name: string): Boolean;
@@ -147,19 +147,19 @@ end;
 
 function TJwtPayload.Get(const Name: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := FClaims.Find(Name);
-  if (J = nil) or (J.Kind = jkNull) then Result := '' else Result := J.AsString;
+  Json := FClaims.Find(Name);
+  if (Json = nil) or (Json.Kind = jkNull) then Result := '' else Result := Json.AsString;
 end;
 
 { -1 if it is missing or not an integer }
 function TJwtPayload.GetInt(const Name: string): Int64;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  J := FClaims.Find(Name);
-  if (J = nil) or (J.Kind <> jkNumber) or not J.TryInt(Result) then Result := -1;
+  Json := FClaims.Find(Name);
+  if (Json = nil) or (Json.Kind <> jkNumber) or not Json.TryInt(Result) then Result := -1;
 end;
 
 function TJwtPayload.Id: string;
@@ -185,10 +185,10 @@ end;
 { ---------- TJwt ---------- }
 
 { the PEM itself, or the path of a file }
-function ReadKey(const S: string): string;
+function ReadKey(const Text: string): string;
 begin
-  if (S = '') or (Pos('-----BEGIN', S) > 0) then Exit(StringReplace(S, '\n', #10, [rfReplaceAll]));
-  Result := S;
+  if (Text = '') or (Pos('-----BEGIN', Text) > 0) then Exit(StringReplace(Text, '\n', #10, [rfReplaceAll]));
+  Result := Text;
   if Pos('file://', Result) = 1 then Delete(Result, 1, 7);
   if (Result <> '') and (Result[1] <> '/') then Result := BasePath(Result);
   if not FileExists(Result) then raise EAuth.Create('JWT key not found: ' + Result);
@@ -199,23 +199,23 @@ procedure TJwt.Configure;
 const
   Kinds: array[jaRS256..jaES256] of TCryptKeyAlgo = (ckaRsa, ckaEcc256);
 var
-  S, Pub, Priv: string;
-  E, N: RawByteString;
-  A: TJwtAlgorithm;
+  Text, Pub, Priv: string;
+  Other, Name: RawByteString;
+  JwtAlgorithm: TJwtAlgorithm;
   Found: Boolean;
 begin
   FReady := False;
   FPrivate := nil;
   FPublic := nil;
-  S := Config('jwt.algo', 'HS256');
+  Text := Config('jwt.algo', 'HS256');
   Found := False;
-  for A := Low(A) to High(A) do
-    if AlgoNames[A] = S then
+  for JwtAlgorithm := Low(JwtAlgorithm) to High(JwtAlgorithm) do
+    if AlgoNames[JwtAlgorithm] = Text then
     begin
-      FAlgo := A;
+      FAlgo := JwtAlgorithm;
       Found := True;
     end;
-  if not Found then raise EAuth.Create('jwt.algo accepts HS256, RS256 or ES256; got ' + S);
+  if not Found then raise EAuth.Create('jwt.algo accepts HS256, RS256 or ES256; got ' + Text);
   FHeader := ToBase64Url('{"typ":"JWT","alg":"' + AlgoNames[FAlgo] + '"}');
   FTtl := ConfigInt('jwt.ttl', 60);
   FRefreshTtl := ConfigInt('jwt.refresh_ttl', 20160);
@@ -243,7 +243,7 @@ begin
     if Pub = '' then raise EAuth.Create('jwt.public_key is missing');
     FPublic := CryptPublicKey[Kinds[FAlgo]].Create;
     if not FPublic.Load(Kinds[FAlgo], Pub) then raise EAuth.Create('jwt.public_key is not a valid key for ' + AlgoNames[FAlgo]);
-    if (FAlgo = jaRS256) and FPublic.GetParams(E, N) and (Length(N) < 256) then
+    if (FAlgo = jaRS256) and FPublic.GetParams(Other, Name) and (Length(Name) < 256) then
       raise EAuth.Create('jwt.public_key: use RSA with 2048 bits or more');
     { without the private key, this server only verifies tokens }
     if Priv <> '' then
@@ -303,137 +303,137 @@ end;
 
 function TJwt.Verify(const Token: string; out Payload: TJwtPayload; AllowExpired: Boolean): TJwtError;
 var
-  A, B: Integer;
+  Left, Right: Integer;
   Head, Body, Sig: string;
-  J, H: TJson;
+  Claims, Json: TJson;
   Moment, Limit: Int64;
   Good: Boolean;
-  P: TJwtPayload;
+  NewPayload: TJwtPayload;
 begin
   Need;
   Payload := nil;
   if Length(Token) > 8192 then Exit(jeMalformed);
-  A := Pos('.', Token);
-  B := 0;
-  if A > 0 then B := Pos('.', Token, A + 1);
-  if (B = 0) or (Pos('.', Token, B + 1) > 0) then Exit(jeMalformed);
-  if not FromBase64Url(Copy(Token, B + 1, MaxInt), Sig) then
-    if B = Length(Token) then Exit(jeAlgorithm) { without a signature }
+  Left := Pos('.', Token);
+  Right := 0;
+  if Left > 0 then Right := Pos('.', Token, Left + 1);
+  if (Right = 0) or (Pos('.', Token, Right + 1) > 0) then Exit(jeMalformed);
+  if not FromBase64Url(Copy(Token, Right + 1, MaxInt), Sig) then
+    if Right = Length(Token) then Exit(jeAlgorithm) { without a signature }
     else Exit(jeMalformed);
   { the header of our tokens is always this one; one from another issuer has to be read }
-  if Copy(Token, 1, A - 1) <> FHeader then
+  if Copy(Token, 1, Left - 1) <> FHeader then
   begin
-    if not FromBase64Url(Copy(Token, 1, A - 1), Head) then Exit(jeMalformed);
+    if not FromBase64Url(Copy(Token, 1, Left - 1), Head) then Exit(jeMalformed);
     try
-      H := ParseJson(Head);
+      Json := ParseJson(Head);
     except
       on EJson do Exit(jeMalformed);
     end;
-    if H.Kind <> jkObject then Exit(jeMalformed);
-    J := H.Find('alg');
-    if (J = nil) or (J.Kind <> jkString) or (J.Text <> AlgoNames[FAlgo]) then Exit(jeAlgorithm);
+    if Json.Kind <> jkObject then Exit(jeMalformed);
+    Claims := Json.Find('alg');
+    if (Claims = nil) or (Claims.Kind <> jkString) or (Claims.Text <> AlgoNames[FAlgo]) then Exit(jeAlgorithm);
     { critical extension we do not know (RFC 7515, 4.1.11) }
-    if H.Find('crit') <> nil then Exit(jeAlgorithm);
+    if Json.Find('crit') <> nil then Exit(jeAlgorithm);
   end;
-  if not CheckSignature(Copy(Token, 1, B - 1), Sig) then Exit(jeSignature);
+  if not CheckSignature(Copy(Token, 1, Right - 1), Sig) then Exit(jeSignature);
 
-  if not FromBase64Url(Copy(Token, A + 1, B - A - 1), Body) then Exit(jeMalformed);
+  if not FromBase64Url(Copy(Token, Left + 1, Right - Left - 1), Body) then Exit(jeMalformed);
   try
-    J := ParseJson(Body);
+    Claims := ParseJson(Body);
   except
     on EJson do Exit(jeMalformed);
   end;
-  if J.Kind <> jkObject then Exit(jeMalformed);
-  P := TJwtPayload.Create;
-  P.FClaims := J;
+  if Claims.Kind <> jkObject then Exit(jeMalformed);
+  NewPayload := TJwtPayload.Create;
+  NewPayload.FClaims := Claims;
   Moment := UnixTimeUtc;
 
-  if (P.Subject = '') or (P.Id = '') or (Length(P.Id) > 128) or (P.ExpiresAt < 0) or (P.IssuedAt < 0) then Exit(jeClaims);
-  if (FIssuer <> '') and (P.Get('iss') <> FIssuer) then Exit(jeClaims);
+  if (NewPayload.Subject = '') or (NewPayload.Id = '') or (Length(NewPayload.Id) > 128) or (NewPayload.ExpiresAt < 0) or (NewPayload.IssuedAt < 0) then Exit(jeClaims);
+  if (FIssuer <> '') and (NewPayload.Get('iss') <> FIssuer) then Exit(jeClaims);
   if FAudience <> '' then
   begin
-    J := P.FClaims.Find('aud');
+    Claims := NewPayload.FClaims.Find('aud');
     Good := False;
-    if (J <> nil) and (J.Kind = jkString) then Good := J.Text = FAudience
-    else if (J <> nil) and (J.Kind = jkArray) then
+    if (Claims <> nil) and (Claims.Kind = jkString) then Good := Claims.Text = FAudience
+    else if (Claims <> nil) and (Claims.Kind = jkArray) then
     begin
-      J := J.First;
-      while J <> nil do
+      Claims := Claims.First;
+      while Claims <> nil do
       begin
-        Good := Good or ((J.Kind = jkString) and (J.Text = FAudience));
-        J := J.Next;
+        Good := Good or ((Claims.Kind = jkString) and (Claims.Text = FAudience));
+        Claims := Claims.Next;
       end;
     end;
     if not Good then Exit(jeClaims);
   end;
-  if P.IssuedAt > Moment + FLeeway then Exit(jeNotYet);
-  if P.FClaims.Find('nbf') <> nil then
+  if NewPayload.IssuedAt > Moment + FLeeway then Exit(jeNotYet);
+  if NewPayload.FClaims.Find('nbf') <> nil then
   begin
-    Limit := P.GetInt('nbf');
+    Limit := NewPayload.GetInt('nbf');
     if Limit < 0 then Exit(jeClaims);
     if Limit > Moment + FLeeway then Exit(jeNotYet);
   end;
-  if not AllowExpired and (P.ExpiresAt <= Moment - FLeeway) then Exit(jeExpired);
-  if FBlacklist and Blacklist.Has(RevokedKey + P.Id) then Exit(jeRevoked);
-  Payload := P;
+  if not AllowExpired and (NewPayload.ExpiresAt <= Moment - FLeeway) then Exit(jeExpired);
+  if FBlacklist and Blacklist.Has(RevokedKey + NewPayload.Id) then Exit(jeRevoked);
+  Payload := NewPayload;
   Result := jeNone;
 end;
 
 function TJwt.Decode(const Token: string): TJwtPayload;
 var
-  E: TJwtError;
+  JwtError: TJwtError;
 begin
-  E := Verify(Token, Result);
-  if E <> jeNone then raise EJwt.Create(E);
+  JwtError := Verify(Token, Result);
+  if JwtError <> jeNone then raise EJwt.Create(JwtError);
 end;
 
-function KindOf(P: TUserProvider): string;
+function KindOf(Provider: TUserProvider): string;
 begin
-  Result := Copy(Sha256Hex(P.MorphType), 1, 16);
+  Result := Copy(Sha256Hex(Provider.MorphType), 1, 16);
 end;
 
 { changes when the password changes: a new password invalidates the tokens already issued }
-function PasswordMark(P: TUserProvider; User: TAuthenticatable): string;
+function PasswordMark(Provider: TUserProvider; User: TAuthenticatable): string;
 begin
-  Result := Copy(Sha256Hex('jwt' + P.GetAuthPassword(User)), 1, 16);
+  Result := Copy(Sha256Hex('jwt' + Provider.GetAuthPassword(User)), 1, 16);
 end;
 
-function TJwt.UserOf(P: TJwtPayload; Provider: TUserProvider): TAuthenticatable;
+function TJwt.UserOf(Payload: TJwtPayload; Provider: TUserProvider): TAuthenticatable;
 begin
   Result := nil;
-  if (Provider = nil) or not HashEquals(KindOf(Provider), P.Get('prv')) then Exit;
-  Result := Provider.FindById(P.Subject);
-  if (Result <> nil) and FLockPassword and not HashEquals(PasswordMark(Provider, Result), P.Get('pwh')) then Result := nil;
+  if (Provider = nil) or not HashEquals(KindOf(Provider), Payload.Get('prv')) then Exit;
+  Result := Provider.FindById(Payload.Subject);
+  if (Result <> nil) and FLockPassword and not HashEquals(PasswordMark(Provider, Result), Payload.Get('pwh')) then Result := nil;
 end;
 
 function TJwt.Issue(User: TAuthenticatable; const Extra: TJson; OriginalIat: Int64): string;
 var
-  P: TUserProvider;
-  C, J: TJson;
+  Provider: TUserProvider;
+  Instance, Json: TJson;
   Moment: Int64;
   Id: string;
 begin
   Need;
-  P := Auth.ProviderOf(User);
-  Id := P.GetAuthIdentifier(User);
+  Provider := Auth.ProviderOf(User);
+  Id := Provider.GetAuthIdentifier(User);
   if (Id = '') or (Id = '0') then raise EAuth.Create('JWT: save the user first');
   Moment := UnixTimeUtc;
   if OriginalIat = 0 then OriginalIat := Moment;
-  C := Obj(['iss', FIssuer, 'sub', Id, 'iat', Moment, 'nbf', Moment, 'exp', Moment + FTtl * 60, 'jti', RandomHex(16),
-    'prv', KindOf(P), 'oat', OriginalIat]);
-  if FAudience <> '' then C.Put('aud', FAudience);
-  if FLockPassword then C.Put('pwh', PasswordMark(P, User));
+  Instance := Obj(['iss', FIssuer, 'sub', Id, 'iat', Moment, 'nbf', Moment, 'exp', Moment + FTtl * 60, 'jti', RandomHex(16),
+    'prv', KindOf(Provider), 'oat', OriginalIat]);
+  if FAudience <> '' then Instance.Put('aud', FAudience);
+  if FLockPassword then Instance.Put('pwh', PasswordMark(Provider, User));
   if Extra <> nil then
   begin
-    J := Extra.First;
-    while J <> nil do
+    Json := Extra.First;
+    while Json <> nil do
     begin
-      if IsReserved(J.Key) then raise EAuth.Create('Reserved JWT claim: ' + J.Key);
-      C.Attach(J.Key, J.Clone);
-      J := J.Next;
+      if IsReserved(Json.Key) then raise EAuth.Create('Reserved JWT claim: ' + Json.Key);
+      Instance.Attach(Json.Key, Json.Clone);
+      Json := Json.Next;
     end;
   end;
-  Result := Encode(C);
+  Result := Encode(Instance);
 end;
 
 function TJwt.FromUser(User: TAuthenticatable): string;
@@ -448,60 +448,60 @@ end;
 
 function TJwt.Attempt(const Credentials: array of TDbValue; const Guard: string): string;
 var
-  G: TGuard;
+  Checker: TGuard;
 begin
-  G := Auth.Guard(Guard);
-  if G.Attempt(Credentials) then Result := FromUser(G.User()) else Result := '';
+  Checker := Auth.Guard(Guard);
+  if Checker.Attempt(Credentials) then Result := FromUser(Checker.User()) else Result := '';
 end;
 
 { False if it was already revoked; a single atomic cache operation }
-function TJwt.Revoke(P: TJwtPayload): Boolean;
+function TJwt.Revoke(Payload: TJwtPayload): Boolean;
 var
   Until_, Origin: Int64;
 begin
   if not FBlacklist then Exit(True);
   { until nobody can use or refresh it anymore }
-  Origin := P.GetInt('oat');
-  Until_ := P.ExpiresAt;
+  Origin := Payload.GetInt('oat');
+  Until_ := Payload.ExpiresAt;
   if Origin + FRefreshTtl * 60 > Until_ then Until_ := Origin + FRefreshTtl * 60;
   Until_ := Until_ + FLeeway - UnixTimeUtc + 1;
   if Until_ < 1 then Until_ := 1;
-  Result := Blacklist.Add(RevokedKey + P.Id, 1, Until_);
+  Result := Blacklist.Add(RevokedKey + Payload.Id, 1, Until_);
 end;
 
 function TJwt.Refresh(const Token: string): string;
 var
-  P: TJwtPayload;
-  E: TJwtError;
+  Payload: TJwtPayload;
+  JwtError: TJwtError;
   Origin: Int64;
-  U: TAuthenticatable;
+  User: TAuthenticatable;
   I: Integer;
   Extra: TJson;
   Provider: TUserProvider;
 begin
   if not FBlacklist then raise EAuth.Create('Refreshing a JWT requires jwt.blacklist_enabled: without it the old token would still work');
-  E := Verify(Token, P, True);
-  if E <> jeNone then raise EJwt.Create(E);
-  Origin := P.GetInt('oat');
+  JwtError := Verify(Token, Payload, True);
+  if JwtError <> jeNone then raise EJwt.Create(JwtError);
+  Origin := Payload.GetInt('oat');
   if (Origin < 0) or (Origin + FRefreshTtl * 60 <= UnixTimeUtc) then raise EJwt.Create(jeExpired);
-  U := nil;
+  User := nil;
   for I := 0 to Auth.ProviderCount - 1 do
   begin
     Provider := Auth.ProviderAt(I);
-    if U = nil then U := UserOf(P, Provider);
+    if User = nil then User := UserOf(Payload, Provider);
   end;
-  if U = nil then raise EJwt.Create(jeUser);
-  if not Revoke(P) then raise EJwt.Create(jeRevoked);
-  Extra := P.FClaims.Excluding(Reserved);
-  Result := Issue(U, Extra, Origin);
+  if User = nil then raise EJwt.Create(jeUser);
+  if not Revoke(Payload) then raise EJwt.Create(jeRevoked);
+  Extra := Payload.FClaims.Excluding(Reserved);
+  Result := Issue(User, Extra, Origin);
 end;
 
 procedure TJwt.Invalidate(const Token: string);
 var
-  P: TJwtPayload;
+  Payload: TJwtPayload;
 begin
   if not FBlacklist then raise EAuth.Create('Revoking a JWT requires jwt.blacklist_enabled');
-  if Verify(Token, P, True) = jeNone then Revoke(P);
+  if Verify(Token, Payload, True) = jeNone then Revoke(Payload);
 end;
 
 function TJwt.TokenResponse(const Token: string): TJson;
@@ -513,15 +513,15 @@ end;
 
 function TJwtGuard.Retrieve(Request: TRequest): TAuthenticatable;
 var
-  P: TJwtPayload;
+  Payload: TJwtPayload;
   Token: string;
 begin
   Result := nil;
   Token := Request.BearerToken;
   if Token = '' then Exit;
-  if Instance.Verify(Token, P) <> jeNone then Exit;
-  Result := Instance.UserOf(P, Provider);
-  if Result <> nil then Remember(Result, P, 'jwt:' + P.Id);
+  if Instance.Verify(Token, Payload) <> jeNone then Exit;
+  Result := Instance.UserOf(Payload, Provider);
+  if Result <> nil then Remember(Result, Payload, 'jwt:' + Payload.Id);
 end;
 
 { ---------- command ---------- }

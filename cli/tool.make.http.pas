@@ -140,11 +140,11 @@ end;
 
 procedure TMakeController.Done;
 var
-  S: string;
+  Item: string;
 begin
   if FStore <> '' then
-    for S in TStringArray.Create(FStore, FUpdate) do
-      if FindUnit(S) = '' then Call('make:request', [S]) else Comment(S + ' already exists; kept.');
+    for Item in TStringArray.Create(FStore, FUpdate) do
+      if FindUnit(Item) = '' then Call('make:request', [Item]) else Comment(Item + ' already exists; kept.');
 end;
 
 { ---- the others ---- }
@@ -172,27 +172,27 @@ function TMakeCommand.ExtraSignature: string; begin Result := '{--command= : Nam
 
 procedure TMakeCommand.Prepare;
 var
-  S: string;
-  C: Char;
+  Command: string;
+  Character: Char;
   I: Integer;
 begin
-  S := Option('command');
-  if S = '' then
+  Command := Option('command');
+  if Command = '' then
   begin
     { SendEmails -> app:send-emails }
-    S := 'app:';
+    Command := 'app:';
     for I := 1 to Length(UnitName) do
       if UnitName[I] in ['A'..'Z'] then
       begin
-        if I > 1 then S := S + '-';
-        S := S + LowerCase(UnitName[I]);
+        if I > 1 then Command := Command + '-';
+        Command := Command + LowerCase(UnitName[I]);
       end
       else
-        S := S + UnitName[I];
+        Command := Command + UnitName[I];
   end;
-  for C in S do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', ':', '-', '_', '.']) then Fail('Invalid command name: ' + S);
-  Replace('command', S);
+  for Character in Command do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', ':', '-', '_', '.']) then Fail('Invalid command name: ' + Command);
+  Replace('command', Command);
 end;
 
 function TMakeException.CommandName: string; begin Result := 'make:exception'; end;

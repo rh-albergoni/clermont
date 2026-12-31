@@ -3,19 +3,19 @@ program test_json;
 {$mode objfpc}{$H+}
 uses SysUtils, Clermont.Scope, Clermont.Json;
 type
-  TNum = class(TManaged) private FV: Double; published property V: Double read FV write FV; end;
-var L: string; N: TNum;
+  TNum = class(TManaged) private FV: Double; published property Value: Double read FV write FV; end;
+var Line: string; Holder: TNum;
 begin
   while not Eof do
   begin
-    ReadLn(L);
+    ReadLn(Line);
     BeginScope;
     try
-      if (L <> '') and (L[1] = '#') then
+      if (Line <> '') and (Line[1] = '#') then
       begin
-        N := TNum.Create; if not ParseJson(Copy(L, 2, 99)).TryFloat(N.FV) then raise EJson.Create('x'); WriteLn(ObjectToJson(N));
+        Holder := TNum.Create; if not ParseJson(Copy(Line, 2, 99)).TryFloat(Holder.FV) then raise EJson.Create('x'); WriteLn(ObjectToJson(Holder));
       end
-      else WriteLn(ObjectToJson(ParseJson(L)));
+      else WriteLn(ObjectToJson(ParseJson(Line)));
     except on EJson do WriteLn('ERROR'); end;
     EndScope;
   end;

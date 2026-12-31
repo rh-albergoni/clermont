@@ -34,17 +34,17 @@ begin
   Result := False;
 end;
 
-function TQueueConnection.Remove(J: TQueuedJob): Boolean;
+function TQueueConnection.Remove(Job: TQueuedJob): Boolean;
 begin
   Result := True;
 end;
 
-function TQueueConnection.Owns(J: TQueuedJob): Boolean;
+function TQueueConnection.Owns(Job: TQueuedJob): Boolean;
 begin
   Result := True;
 end;
 
-function TQueueConnection.Release(J: TQueuedJob; const Payload: string; Delay: Int64): Boolean;
+function TQueueConnection.Release(Job: TQueuedJob; const Payload: string; Delay: Int64): Boolean;
 begin
   Result := False;
 end;
@@ -115,7 +115,7 @@ end;
 
 procedure TDeferredConnection.Push(const Payload, AQueue: string; Delay: Int64);
 var
-  H: TDeferredHolder;
+  Holder: TDeferredHolder;
   Previous: TScope;
 begin
   if Holding then
@@ -129,12 +129,12 @@ begin
   end;
   Previous := SwitchScope(RootScope);
   try
-    H := TDeferredHolder.Create;
+    Holder := TDeferredHolder.Create;
   finally
     SwitchScope(Previous);
   end;
-  H.Queue := AQueue;
-  H.Payload := Payload;
+  Holder.Queue := AQueue;
+  Holder.Payload := Payload;
 end;
 
 procedure HoldDeferred(Hold: Boolean);
@@ -228,19 +228,19 @@ end;
 
 procedure DrainDeferred;
 var
-  T: TDeferredThread;
+  Thread: TDeferredThread;
 begin
   { the app may shut down after this unit, if the program crashed }
   if Manager = nil then Exit;
   EnterCriticalSection(DeferredLock);
-  T := DeferredThread;
+  Thread := DeferredThread;
   DeferredStop := True;
   LeaveCriticalSection(DeferredLock);
-  if T = nil then Exit;
+  if Thread = nil then Exit;
   RTLEventSetEvent(DeferredWake);
-  T.WaitFor;
+  Thread.WaitFor;
   EnterCriticalSection(DeferredLock);
   DeferredThread := nil;
   LeaveCriticalSection(DeferredLock);
-  T.Free;
+  Thread.Free;
 end;

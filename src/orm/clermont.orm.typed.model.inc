@@ -65,9 +65,9 @@ begin
   Result := Query.FirstOrFail;
 end;
 
-class function TModel.FirstWhere(const Col: string; const V: TDbValue): T;
+class function TModel.FirstWhere(const Col: string; const AValue: TDbValue): T;
 begin
-  Result := Query.FirstWhere(Col, V);
+  Result := Query.FirstWhere(Col, AValue);
 end;
 
 class function TModel.Paginate(PerPage: Integer): TQ.TPageOf;
@@ -245,9 +245,9 @@ begin
   Query.Truncate;
 end;
 
-class procedure TModel.AddGlobalScope(M: TModelInfo; const Name: string; Proc: TQ.TScopeProc);
+class procedure TModel.AddGlobalScope(AInfo: TModelInfo; const Name: string; Proc: TQ.TScopeProc);
 begin
-  M.GlobalScope(Name, CodePointer(Proc));
+  AInfo.GlobalScope(Name, CodePointer(Proc));
 end;
 
 function TModel.Delete: Boolean;

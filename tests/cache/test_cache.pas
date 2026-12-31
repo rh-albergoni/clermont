@@ -71,20 +71,20 @@ begin
   Result := Cache.Remember('nested', 5, @Slow);
 end;
 
-function C: TCacheRepository;
+function Store: TCacheRepository;
 begin
   Result := Cache.Store(Current);
 end;
 
 procedure IncrementText;
 begin
-  C.Put('txt', 'abc', 60);
-  C.Increment('txt');
+  Store.Put('txt', 'abc', 60);
+  Store.Increment('txt');
 end;
 
 procedure BusyLock;
 begin
-  C.Lock('busy', 5).Block(0);
+  Store.Lock('busy', 5).Block(0);
 end;
 
 { moves the framework clock forward; on redis only a real wait works }
@@ -97,23 +97,23 @@ procedure SumThreads(Index: Integer);
 var
   I: Integer;
 begin
-  for I := 1 to 200 do C.Increment('sum');
+  for I := 1 to 200 do Store.Increment('sum');
 end;
 
 procedure TakeLock(Index: Integer);
 var
-  I, N: Integer;
-  L: TCacheLock;
+  I, Count: Integer;
+  CacheLock: TCacheLock;
 begin
   for I := 1 to 15 do
   begin
-    L := C.Lock('exclusive', 30);
-    L.Block(30);
-    N := InterlockedIncrement(Inside);
-    if N > MaxInside then MaxInside := N;
+    CacheLock := Store.Lock('exclusive', 30);
+    CacheLock.Block(30);
+    Count := InterlockedIncrement(Inside);
+    if Count > MaxInside then MaxInside := Count;
     if I mod 5 = 0 then Sleep(1);
     InterlockedDecrement(Inside);
-    L.Release;
+    CacheLock.Release;
   end;
 end;
 
@@ -122,7 +122,7 @@ var
   I: Integer;
 begin
   for I := 1 to 50 do
-    if not C.Pull('card' + IntToStr(I)).IsNull then InterlockedIncrement(Wins);
+    if not Store.Pull('card' + IntToStr(I)).IsNull then InterlockedIncrement(Wins);
 end;
 
 procedure AddOnce(Index: Integer);
@@ -130,7 +130,7 @@ var
   I: Integer;
 begin
   for I := 1 to 50 do
-    if C.Add('unique' + IntToStr(I), Index, 60) then InterlockedIncrement(Wins);
+    if Store.Add('unique' + IntToStr(I), Index, 60) then InterlockedIncrement(Wins);
 end;
 
 procedure SlotsThreads(Index: Integer);
@@ -143,18 +143,18 @@ end;
 
 procedure Suite(const Name: string);
 var
-  S: string;
+  Bin: string;
   I: Integer;
-  B: Boolean;
-  J: TJson;
-  D: Double;
-  O: TOwner;
-  L: TCacheLock;
-  M: TCacheValues;
-  V: TCacheValue;
-  N: Int64;
+  Flag: Boolean;
+  Json: TJson;
+  Number: Double;
+  Owner: TOwner;
+  CacheLock: TCacheLock;
+  CacheValues: TCacheValues;
+  Value: TCacheValue;
+  Count: Int64;
 
-  procedure T(Cond: Boolean; const What: string);
+  procedure Check(Cond: Boolean; const What: string);
   begin
     Ok(Cond, Name + ': ' + What);
   end;
@@ -163,147 +163,147 @@ begin
   Current := Name;
   Carbon.SetTestNow;
   if Name <> 'redis' then Carbon.SetTestNow(Carbon.Now);
-  C.Flush;
-  O := TOwner.Create;
-  C.Put('s', 'hello '#13#10'"x"', 60);
-  S := C.Get('s');
-  T(S = 'hello '#13#10'"x"', 'text');
-  C.Put('bin', #0#255#1, 60);
-  S := C.Get('bin');
-  T(S = #0#255#1, 'binary');
-  C.Put('empty', '', 60);
-  T(C.Has('empty') and (C.Get('empty').Kind = ckText) and (C.Get('empty').AsString = ''), 'empty text exists');
-  C.Put('i', -42, 60);
-  I := C.Get('i');
-  T((I = -42) and (C.Get('i').Kind = ckInt), 'int');
-  C.Put('b', True, 60);
-  B := C.Get('b');
-  T(B and (C.Get('b').Kind = ckBool), 'boolean');
-  C.Put('d', 1.5, 60);
-  D := C.Get('d');
-  T(D = 1.5, 'fraction');
-  C.Put('j', ParseJson('{"a":[1,{"b":"ç"}]}'), 60);
-  J := C.Get('j');
-  T((J <> nil) and (Arr.GetString(J, 'a.1.b') = 'ç'), 'TJson');
-  C.Put('123', '456', 60);
-  T(C.Get('123').Kind = ckText, 'text made only of digits stays text');
-  T(C.Get('nothing').IsNull and C.Missing('nothing') and (C.Get('nothing', 'default').AsString = 'default') and (C.Get('nothing', 7).AsInt = 7), 'default');
-  T(C.Add('fresh', 1, 60) and not C.Add('fresh', 2, 60) and (C.Get('fresh').AsInt = 1), 'Add');
-  T((C.Increment('n') = 1) and (C.Increment('n', 10) = 11) and (C.Decrement('n', 4) = 7) and (C.Get('n').AsInt = 7), 'Increment and Decrement');
+  Store.Flush;
+  Owner := TOwner.Create;
+  Store.Put('s', 'hello '#13#10'"x"', 60);
+  Bin := Store.Get('s');
+  Check(Bin = 'hello '#13#10'"x"', 'text');
+  Store.Put('bin', #0#255#1, 60);
+  Bin := Store.Get('bin');
+  Check(Bin = #0#255#1, 'binary');
+  Store.Put('empty', '', 60);
+  Check(Store.Has('empty') and (Store.Get('empty').Kind = ckText) and (Store.Get('empty').AsString = ''), 'empty text exists');
+  Store.Put('i', -42, 60);
+  I := Store.Get('i');
+  Check((I = -42) and (Store.Get('i').Kind = ckInt), 'int');
+  Store.Put('b', True, 60);
+  Flag := Store.Get('b');
+  Check(Flag and (Store.Get('b').Kind = ckBool), 'boolean');
+  Store.Put('d', 1.5, 60);
+  Number := Store.Get('d');
+  Check(Number = 1.5, 'fraction');
+  Store.Put('j', ParseJson('{"a":[1,{"b":"ç"}]}'), 60);
+  Json := Store.Get('j');
+  Check((Json <> nil) and (Arr.GetString(Json, 'a.1.b') = 'ç'), 'TJson');
+  Store.Put('123', '456', 60);
+  Check(Store.Get('123').Kind = ckText, 'text made only of digits stays text');
+  Check(Store.Get('nothing').IsNull and Store.Missing('nothing') and (Store.Get('nothing', 'default').AsString = 'default') and (Store.Get('nothing', 7).AsInt = 7), 'default');
+  Check(Store.Add('fresh', 1, 60) and not Store.Add('fresh', 2, 60) and (Store.Get('fresh').AsInt = 1), 'Add');
+  Check((Store.Increment('n') = 1) and (Store.Increment('n', 10) = 11) and (Store.Decrement('n', 4) = 7) and (Store.Get('n').AsInt = 7), 'Increment and Decrement');
   Raises(@IncrementText, Exception, Name + ': Increment on text');
-  T((C.Pull('n').AsInt = 7) and C.Missing('n') and (C.Pull('n', 9).AsInt = 9), 'Pull');
-  T(C.Forget('s') and not C.Forget('s') and C.Missing('s'), 'Forget');
-  C.PutMany(['m1', 1, 'm2', 'two'], 60);
-  M := C.Many(['m1', 'mx', 'm2']);
-  T((M[0].AsInt = 1) and M[1].IsNull and (M[2].AsString = 'two'), 'Many and PutMany');
-  C.Put('m1', 5, 0);
-  C.Put('m2', 5, -3);
-  T(C.Missing('m1') and C.Missing('m2'), 'zero or negative expiry deletes');
-  S := StringOfChar('k', 400) + #0'ã';
-  C.Put(S, 1, 60);
-  T((C.Get(S).AsInt = 1) and C.Missing(S + 'x') and C.Forget(S), 'long and odd key');
-  C.Put('../../outside', 'x', 60);
-  T((C.Get('../../outside').AsString = 'x') and not FileExists(Dir + '/outside'), 'key with ../');
-  S := StringOfChar('g', 900000);
-  C.Put('big', S, 60);
-  T((C.Get('big').AsString = S) or (Name = 'array'), 'large value');
+  Check((Store.Pull('n').AsInt = 7) and Store.Missing('n') and (Store.Pull('n', 9).AsInt = 9), 'Pull');
+  Check(Store.Forget('s') and not Store.Forget('s') and Store.Missing('s'), 'Forget');
+  Store.PutMany(['m1', 1, 'm2', 'two'], 60);
+  CacheValues := Store.Many(['m1', 'mx', 'm2']);
+  Check((CacheValues[0].AsInt = 1) and CacheValues[1].IsNull and (CacheValues[2].AsString = 'two'), 'Many and PutMany');
+  Store.Put('m1', 5, 0);
+  Store.Put('m2', 5, -3);
+  Check(Store.Missing('m1') and Store.Missing('m2'), 'zero or negative expiry deletes');
+  Bin := StringOfChar('k', 400) + #0'ã';
+  Store.Put(Bin, 1, 60);
+  Check((Store.Get(Bin).AsInt = 1) and Store.Missing(Bin + 'x') and Store.Forget(Bin), 'long and odd key');
+  Store.Put('../../outside', 'x', 60);
+  Check((Store.Get('../../outside').AsString = 'x') and not FileExists(Dir + '/outside'), 'key with ../');
+  Bin := StringOfChar('g', 900000);
+  Store.Put('big', Bin, 60);
+  Check((Store.Get('big').AsString = Bin) or (Name = 'array'), 'large value');
 
   { expiry }
-  C.Put('short', 1, 2);
-  C.Put('long', 1, 100);
-  C.Forever('always', 1);
-  T(C.Touch('short', 100) and not C.Touch('nothing', 5), 'Touch');
-  C.Put('short2', 1, 1);
-  C.Add('inc', 5, 2);
-  C.Increment('inc');
+  Store.Put('short', 1, 2);
+  Store.Put('long', 1, 100);
+  Store.Forever('always', 1);
+  Check(Store.Touch('short', 100) and not Store.Touch('nothing', 5), 'Touch');
+  Store.Put('short2', 1, 1);
+  Store.Add('inc', 5, 2);
+  Store.Increment('inc');
   Pass(2);
-  T(C.Missing('short2') and C.Has('short') and C.Has('long') and C.Has('always') and C.Missing('inc'), 'expires at the right time');
-  T(C.Add('short2', 3, 60) and (C.Get('short2').AsInt = 3), 'Add over an expired one');
+  Check(Store.Missing('short2') and Store.Has('short') and Store.Has('long') and Store.Has('always') and Store.Missing('inc'), 'expires at the right time');
+  Check(Store.Add('short2', 3, 60) and (Store.Get('short2').AsInt = 3), 'Add over an expired one');
 
   { Remember }
-  T((C.Remember('r', 60, @O.Load).AsString = 'v1') and (C.Remember('r', 60, @O.Load).AsString = 'v1') and (O.Calls = 1), 'Remember with a method');
-  T(C.Remember('ra', 60, @O.WithArg, 5).AsString = 'arg 5', 'Remember with an argument');
-  T(C.RememberForever('rf', @O.Load).AsString = 'v3', 'RememberForever');
+  Check((Store.Remember('r', 60, @Owner.Load).AsString = 'v1') and (Store.Remember('r', 60, @Owner.Load).AsString = 'v1') and (Owner.Calls = 1), 'Remember with a method');
+  Check(Store.Remember('ra', 60, @Owner.WithArg, 5).AsString = 'arg 5', 'Remember with an argument');
+  Check(Store.RememberForever('rf', @Owner.Load).AsString = 'v3', 'RememberForever');
   Calculations := 0;
-  C.Remember('null', 60, @Nothing);
-  C.Remember('null', 60, @Nothing);
-  T((Calculations = 2) and C.Missing('null'), 'null is not stored');
-  B := False;
+  Store.Remember('null', 60, @Nothing);
+  Store.Remember('null', 60, @Nothing);
+  Check((Calculations = 2) and Store.Missing('null'), 'null is not stored');
+  Flag := False;
   try
-    C.Remember('failure', 60, @O.Failure);
+    Store.Remember('failure', 60, @Owner.Failure);
   except
-    on Exception do B := True;
+    on Exception do Flag := True;
   end;
-  T(B and (C.Remember('failure', 60, @O.Load).AsString = 'v4'), 'a computation that fails does not stay locked');
+  Check(Flag and (Store.Remember('failure', 60, @Owner.Load).AsString = 'v4'), 'a computation that fails does not stay locked');
 
   { locks }
-  L := C.Lock('t', 10);
-  T(L.Get and not L.Get and not C.Lock('t', 10).Get, 'exclusive lock');
-  T(L.IsOwnedByCurrentProcess and not C.Lock('t').IsOwnedByCurrentProcess, 'owner');
-  T(not C.Lock('t', 10).Release and L.Refresh(20) and L.Release and not L.Release, 'only the owner releases');
+  CacheLock := Store.Lock('t', 10);
+  Check(CacheLock.Get and not CacheLock.Get and not Store.Lock('t', 10).Get, 'exclusive lock');
+  Check(CacheLock.IsOwnedByCurrentProcess and not Store.Lock('t').IsOwnedByCurrentProcess, 'owner');
+  Check(not Store.Lock('t', 10).Release and CacheLock.Refresh(20) and CacheLock.Release and not CacheLock.Release, 'only the owner releases');
   BeginScope;
-  C.Lock('t', 10).Get;
+  Store.Lock('t', 10).Get;
   EndScope;
-  T(C.Lock('t', 10).Get, 'released by itself at the end of the scope');
-  C.Lock('t').ForceRelease;
+  Check(Store.Lock('t', 10).Get, 'released by itself at the end of the scope');
+  Store.Lock('t').ForceRelease;
   BeginScope;
-  L := C.Lock('t', 10);
-  L.Get;
-  S := L.Detach.Owner;
+  CacheLock := Store.Lock('t', 10);
+  CacheLock.Get;
+  Bin := CacheLock.Detach.Owner;
   EndScope;
-  T(not C.Lock('t', 10).Get and not C.RestoreLock('t', 'other').Release and C.RestoreLock('t', S).Release, 'Detach and RestoreLock');
-  O.Calls := 0;
-  T(C.Lock('t', 10).Get(@O.InsideLock) and (O.Calls = 1) and C.Lock('t', 1).Get, 'Get with a procedure');
-  C.Lock('t').ForceRelease;
+  Check(not Store.Lock('t', 10).Get and not Store.RestoreLock('t', 'other').Release and Store.RestoreLock('t', Bin).Release, 'Detach and RestoreLock');
+  Owner.Calls := 0;
+  Check(Store.Lock('t', 10).Get(@Owner.InsideLock) and (Owner.Calls = 1) and Store.Lock('t', 1).Get, 'Get with a procedure');
+  Store.Lock('t').ForceRelease;
   BeginScope;
-  L := C.Lock('due', 1);
-  L.Get;
+  CacheLock := Store.Lock('due', 1);
+  CacheLock.Get;
   Pass(1);
-  T(C.Lock('due', 5).Get and not L.Release and not L.Refresh(5), 'an expired lock passes to another owner');
+  Check(Store.Lock('due', 5).Get and not CacheLock.Release and not CacheLock.Refresh(5), 'an expired lock passes to another owner');
   EndScope;
-  C.Lock('busy', 30).Get;
+  Store.Lock('busy', 30).Get;
   Raises(@BusyLock, ELockTimeout, Name + ': Block gives up');
-  C.WithoutOverlapping('wo', @O.InsideLock);
-  T(O.Calls > 1, 'WithoutOverlapping');
+  Store.WithoutOverlapping('wo', @Owner.InsideLock);
+  Check(Owner.Calls > 1, 'WithoutOverlapping');
 
   { window counter }
-  C.Forget('jan');
-  T(C.Driver.Hit('jan', 1, 2, 3, N, V.Int) and (N = 1) and (V.Int > 1000) and (V.Int <= 3000) and C.Driver.Hit('jan', 1, 2, 3, N, V.Int) and
-    not C.Driver.Hit('jan', 1, 2, 3, N, V.Int) and (N = 2), 'Hit respects the maximum');
+  Store.Forget('jan');
+  Check(Store.Driver.Hit('jan', 1, 2, 3, Count, Value.Int) and (Count = 1) and (Value.Int > 1000) and (Value.Int <= 3000) and Store.Driver.Hit('jan', 1, 2, 3, Count, Value.Int) and
+    not Store.Driver.Hit('jan', 1, 2, 3, Count, Value.Int) and (Count = 2), 'Hit respects the maximum');
   Pass(3);
-  T(C.Driver.Hit('jan', 1, 2, 3, N, V.Int) and (N = 1), 'Hit restarts the window');
-  C.Driver.Peek('jan', N, V.Int);
-  T((N = 1) and (V.Int > 0), 'Peek');
+  Check(Store.Driver.Hit('jan', 1, 2, 3, Count, Value.Int) and (Count = 1), 'Hit restarts the window');
+  Store.Driver.Peek('jan', Count, Value.Int);
+  Check((Count = 1) and (Value.Int > 0), 'Peek');
 
   { several threads }
-  C.Forget('sum');
-  T(InThreads(6, @SumThreads) and (C.Get('sum').AsInt = 1200), 'Increment in 6 threads');
-  for I := 1 to 50 do C.Put('card' + IntToStr(I), I, 60);
+  Store.Forget('sum');
+  Check(InThreads(6, @SumThreads) and (Store.Get('sum').AsInt = 1200), 'Increment in 6 threads');
+  for I := 1 to 50 do Store.Put('card' + IntToStr(I), I, 60);
   Wins := 0;
-  T(InThreads(6, @PullOnce) and (Wins = 50), 'Pull: only one gets it');
+  Check(InThreads(6, @PullOnce) and (Wins = 50), 'Pull: only one gets it');
   Wins := 0;
-  T(InThreads(6, @AddOnce) and (Wins = 50), 'Add: only one writes');
+  Check(InThreads(6, @AddOnce) and (Wins = 50), 'Add: only one writes');
   Inside := 0; MaxInside := 0;
-  T(InThreads(6, @TakeLock) and (MaxInside = 1), 'lock with 6 threads');
+  Check(InThreads(6, @TakeLock) and (MaxInside = 1), 'lock with 6 threads');
   RateLimiter.UseStore(Name);
   RateLimiter.Clear('slots');
   Wins := 0;
-  T(InThreads(6, @SlotsThreads) and (Wins = 100), 'RateLimiter: exactly 100 slots');
+  Check(InThreads(6, @SlotsThreads) and (Wins = 100), 'RateLimiter: exactly 100 slots');
 
   if Name <> 'file' then
   begin
-    C.Lock('fl', 60).Get;
-    C.FlushLocks;
-    T(C.Lock('fl', 60).Get, 'FlushLocks');
+    Store.Lock('fl', 60).Get;
+    Store.FlushLocks;
+    Check(Store.Lock('fl', 60).Get, 'FlushLocks');
   end;
   if Name <> 'redis' then
   begin
-    C.Put('prune', 1, 1);
+    Store.Put('prune', 1, 1);
     Pass(2);
-    T(C.Prune >= 1, 'Prune');
+    Check(Store.Prune >= 1, 'Prune');
   end;
-  C.Flush;
-  T(C.Missing('always') and C.Missing('long'), 'Flush');
+  Store.Flush;
+  Check(Store.Missing('always') and Store.Missing('long'), 'Flush');
   Carbon.SetTestNow;
 end;
 
@@ -315,28 +315,28 @@ end;
 procedure Tags(const Name: string);
 begin
   Current := Name;
-  C.Flush;
-  C.Tags(['folks', 'artists']).Put('john', 'j', 60);
-  C.Tags(['folks', 'authors']).Put('anna', 'a', 60);
-  C.Tags('authors').Forever('book', 'l');
-  C.Put('loose', 's', 60);
-  Ok((C.Tags(['folks', 'artists']).Get('john').AsString = 'j') and C.Missing('john') and C.Tags('folks').Missing('john'), Name + ': read with the same tags');
-  C.Tags('authors').Flush;
-  Ok(C.Tags(['folks', 'authors']).Missing('anna') and C.Tags('authors').Missing('book') and
-    (C.Tags(['folks', 'artists']).Get('john').AsString = 'j') and C.Has('loose'), Name + ': Flush of one tag');
-  C.Tags(['folks', 'x']).Flush;
-  Ok(C.Tags(['folks', 'artists']).Missing('john') and C.Has('loose'), Name + ': Flush of several tags');
+  Store.Flush;
+  Store.Tags(['folks', 'artists']).Put('john', 'j', 60);
+  Store.Tags(['folks', 'authors']).Put('anna', 'a', 60);
+  Store.Tags('authors').Forever('book', 'l');
+  Store.Put('loose', 's', 60);
+  Ok((Store.Tags(['folks', 'artists']).Get('john').AsString = 'j') and Store.Missing('john') and Store.Tags('folks').Missing('john'), Name + ': read with the same tags');
+  Store.Tags('authors').Flush;
+  Ok(Store.Tags(['folks', 'authors']).Missing('anna') and Store.Tags('authors').Missing('book') and
+    (Store.Tags(['folks', 'artists']).Get('john').AsString = 'j') and Store.Has('loose'), Name + ': Flush of one tag');
+  Store.Tags(['folks', 'x']).Flush;
+  Ok(Store.Tags(['folks', 'artists']).Missing('john') and Store.Has('loose'), Name + ': Flush of several tags');
 end;
 
 procedure Stampede(Index: Integer);
 begin
-  if C.Remember('stampede', 60, @Slow).AsString <> 'ready' then raise Exception.Create('wrong value');
+  if Store.Remember('stampede', 60, @Slow).AsString <> 'ready' then raise Exception.Create('wrong value');
 end;
 
 procedure AvalancheFailure(Index: Integer);
 begin
   try
-    if C.Remember('avalanche2', 60, @SlowArg, 21).AsInt <> 42 then raise Exception.Create('wrong value');
+    if Store.Remember('avalanche2', 60, @SlowArg, 21).AsInt <> 42 then raise Exception.Create('wrong value');
   except
     on E: Exception do InterlockedIncrement(Errors);
   end;
@@ -344,16 +344,16 @@ end;
 
 procedure FlexThread(Index: Integer);
 begin
-  if C.Flexible('flex', 5, 100, @Slow).IsNull then raise Exception.Create('null');
+  if Store.Flexible('flex', 5, 100, @Slow).IsNull then raise Exception.Create('null');
 end;
 
 procedure Bursts;
 var
-  O: TOwner;
-  I: Integer;
+  Owner: TOwner;
+  Started: Integer;
 begin
   Current := 'array';
-  C.Flush;
+  Store.Flush;
   Calculations := 0;
   Ok(InThreads(12, @Stampede) and (Calculations = 1), 'Remember: 12 threads, one computation');
   Calculations := 0; Errors := 0;
@@ -366,21 +366,21 @@ begin
   Calculations := 0;
   Ok(InThreads(6, @FlexThread) and (Calculations = 1), 'Flexible: first time computes once');
   Carbon.Travel(3);
-  C.Flexible('flex', 5, 100, @Slow);
+  Store.Flexible('flex', 5, 100, @Slow);
   Ok(Calculations = 1, 'Flexible: fresh does not recompute');
   Carbon.Travel(10);
-  I := GetTickCount64;
-  Ok(InThreads(6, @FlexThread) and (GetTickCount64 - I < 120), 'Flexible: stale answers right away');
+  Started := GetTickCount64;
+  Ok(InThreads(6, @FlexThread) and (GetTickCount64 - Started < 120), 'Flexible: stale answers right away');
   Sleep(400);
   Ok(Calculations = 2, 'Flexible: refreshed once in the background');
-  C.Flexible('flex', 5, 100, @Slow);
+  Store.Flexible('flex', 5, 100, @Slow);
   Ok(Calculations = 2, 'Flexible: fresh again');
-  O := TOwner.Create;
-  C.Flexible('flexm', 5, 100, @O.Load);
+  Owner := TOwner.Create;
+  Store.Flexible('flexm', 5, 100, @Owner.Load);
   Carbon.Travel(10);
-  Ok(C.Flexible('flexm', 5, 100, @O.Load).AsString = 'v2', 'Flexible with a method refreshes before answering');
+  Ok(Store.Flexible('flexm', 5, 100, @Owner.Load).AsString = 'v2', 'Flexible with a method refreshes before answering');
   Carbon.Travel(200);
-  Ok(C.Flexible('flexm', 5, 100, @O.Load).AsString = 'v3', 'Flexible: past the limit it recomputes');
+  Ok(Store.Flexible('flexm', 5, 100, @Owner.Load).AsString = 'v3', 'Flexible: past the limit it recomputes');
   Carbon.SetTestNow;
 end;
 
@@ -389,7 +389,7 @@ var
   St: TArrayStore;
   I: Integer;
   Items, Bytes: Int64;
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
   St := TArrayStore.Create(2 * 1024 * 1024);
   try
@@ -397,11 +397,11 @@ begin
     for I := 1 to 60000 do
     begin
       St.Put('key' + IntToStr(I), StringOfChar('v', 100), 0);
-      St.Get('hot', V);
+      St.Get('hot', Value);
     end;
     St.Stats(Items, Bytes);
     Ok((Bytes <= 2 * 1024 * 1024) and (Items > 4000) and (Items < 20000), 'array: respects the memory limit (' + IntToStr(Items) + ' items, ' + IntToStr(Bytes) + ' bytes)');
-    Ok(St.Get('hot', V) and not St.Get('key1', V) and St.Get('key60000', V), 'array: the least recently used goes out');
+    Ok(St.Get('hot', Value) and not St.Get('key1', Value) and St.Get('key60000', Value), 'array: the least recently used goes out');
     St.Acquire('lock', 'eu', 0);
     for I := 1 to 60000 do St.Put('other' + IntToStr(I), StringOfChar('v', 100), 0);
     Ok(St.LockOwner('lock') = 'eu', 'array: locks are not evicted');
@@ -427,36 +427,36 @@ end;
 
 procedure Limiter;
 var
-  R: TThrottleResult;
+  Throttle: TThrottleResult;
   I: Integer;
-  O: TOwner;
+  Owner: TOwner;
 begin
   Cache.Store('array').Flush;
   RateLimiter.UseStore('array');
   Carbon.SetTestNow(Carbon.Now);
-  for I := 1 to 3 do R := RateLimiter.Throttle('ip', 3, 60);
-  Ok(R.Allowed and (R.Remaining = 0), 'throttle: 3 of 3 pass');
-  Same(R.Headers, 'X-RateLimit-Limit: 3'#13#10'X-RateLimit-Remaining: 0', 'throttle: headers');
+  for I := 1 to 3 do Throttle := RateLimiter.Throttle('ip', 3, 60);
+  Ok(Throttle.Allowed and (Throttle.Remaining = 0), 'throttle: 3 of 3 pass');
+  Same(Throttle.Headers, 'X-RateLimit-Limit: 3'#13#10'X-RateLimit-Remaining: 0', 'throttle: headers');
   Carbon.Travel(20);
-  R := RateLimiter.Throttle('ip', 3, 60);
-  Ok(not R.Allowed and (R.RetryAfter = 40) and (R.ResetAt = Carbon.Now.AddSeconds(40).Timestamp), 'throttle: the fourth is denied');
-  Same(R.Headers, 'X-RateLimit-Limit: 3'#13#10'X-RateLimit-Remaining: 0'#13#10'Retry-After: 40'#13#10'X-RateLimit-Reset: ' + IntToStr(R.ResetAt), 'throttle: Retry-After');
+  Throttle := RateLimiter.Throttle('ip', 3, 60);
+  Ok(not Throttle.Allowed and (Throttle.RetryAfter = 40) and (Throttle.ResetAt = Carbon.Now.AddSeconds(40).Timestamp), 'throttle: the fourth is denied');
+  Same(Throttle.Headers, 'X-RateLimit-Limit: 3'#13#10'X-RateLimit-Remaining: 0'#13#10'Retry-After: 40'#13#10'X-RateLimit-Reset: ' + IntToStr(Throttle.ResetAt), 'throttle: Retry-After');
   Ok(RateLimiter.Throttle('ip2', 3, 60).Allowed, 'throttle: another key has its own count');
   Carbon.Travel(40);
   Ok(RateLimiter.Throttle('ip', 3, 60).Allowed, 'throttle: allows again when the window ends');
 
   RateLimiter.Define('api', @ApiLimits);
   Ok(RateLimiter.Has('api') and not RateLimiter.Has('x'), 'Define');
-  for I := 1 to 3 do R := RateLimiter.Throttle('api', RateLimiter.Resolve('api', nil));
-  Ok(R.Allowed and (R.MaxAttempts = 3) and (R.Remaining = 0), 'several limits: shows the tightest');
-  for I := 1 to 5 do R := RateLimiter.Throttle('api', RateLimiter.Resolve('api', nil));
-  Ok(not R.Allowed and (R.Blocked = 1) and (RateLimiter.Attempts('api:u1') = 3), 'a denied one does not use up a slot of the other limit');
+  for I := 1 to 3 do Throttle := RateLimiter.Throttle('api', RateLimiter.Resolve('api', nil));
+  Ok(Throttle.Allowed and (Throttle.MaxAttempts = 3) and (Throttle.Remaining = 0), 'several limits: shows the tightest');
+  for I := 1 to 5 do Throttle := RateLimiter.Throttle('api', RateLimiter.Resolve('api', nil));
+  Ok(not Throttle.Allowed and (Throttle.Blocked = 1) and (RateLimiter.Attempts('api:u1') = 3), 'a denied one does not use up a slot of the other limit');
   Ok(RateLimiter.Throttle('unguarded', [Limit.None]).Allowed and (RateLimiter.Throttle('unguarded', [Limit.None]).Headers = ''), 'Limit.None');
   Ok(not RateLimiter.Throttle('zero', 0, 60).Allowed, 'a zero limit denies everything');
 
-  O := TOwner.Create;
+  Owner := TOwner.Create;
   RateLimiter.Clear('msg');
-  Ok(RateLimiter.Attempt('msg', 1, @O.InsideLock) and not RateLimiter.Attempt('msg', 1, @O.InsideLock), 'Attempt');
+  Ok(RateLimiter.Attempt('msg', 1, @Owner.InsideLock) and not RateLimiter.Attempt('msg', 1, @Owner.InsideLock), 'Attempt');
   RateLimiter.Clear('k');
   Ok((RateLimiter.Hit('k') = 1) and (RateLimiter.Increment('k', 60, 4) = 5) and RateLimiter.TooManyAttempts('k', 5) and
     not RateLimiter.TooManyAttempts('k', 6) and (RateLimiter.Remaining('k', 7) = 2) and (RateLimiter.AvailableIn('k') = 60), 'Hit, Remaining and AvailableIn');
@@ -470,53 +470,53 @@ end;
 procedure ReadALot(Index: Integer);
 var
   I: Integer;
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
-  for I := 1 to 1000000 do Cache.TryGet('user:profile:123', V);
+  for I := 1 to 1000000 do Cache.TryGet('user:profile:123', Value);
 end;
 
 procedure Speed;
 var
-  B: Int64;
-  I, N: Integer;
-  V: TCacheValue;
-  K: array[0..1023] of string;
+  Finish: Int64;
+  I, Count: Integer;
+  Value: TCacheValue;
+  Items: array[0..1023] of string;
 begin
-  N := 2000000;
+  Count := 2000000;
   Cache.SetDefault('array');
   Cache.Put('user:profile:123', 'a short text value');
-  B := NowNanos;
-  for I := 1 to N do V := Cache.Get('user:profile:123');
-  WriteLn('Cache.Get in memory: ', NanosPer(B, N):0:0, ' ns');
-  for I := 0 to High(K) do
+  Finish := NowNanos;
+  for I := 1 to Count do Value := Cache.Get('user:profile:123');
+  WriteLn('Cache.Get in memory: ', NanosPer(Finish, Count):0:0, ' ns');
+  for I := 0 to High(Items) do
   begin
-    K[I] := 'user:profile:' + IntToStr(I);
-    Cache.Put(K[I], I);
+    Items[I] := 'user:profile:' + IntToStr(I);
+    Cache.Put(Items[I], I);
   end;
-  B := NowNanos;
-  for I := 1 to N do V := Cache.Get(K[I and 1023]);
-  WriteLn('Cache.Get, 1024 keys: ', NanosPer(B, N):0:0, ' ns');
-  B := NowNanos;
-  for I := 1 to N do Cache.Put(K[I and 1023], I, 60);
-  WriteLn('Cache.Put: ', NanosPer(B, N):0:0, ' ns');
-  B := NowNanos;
+  Finish := NowNanos;
+  for I := 1 to Count do Value := Cache.Get(Items[I and 1023]);
+  WriteLn('Cache.Get, 1024 keys: ', NanosPer(Finish, Count):0:0, ' ns');
+  Finish := NowNanos;
+  for I := 1 to Count do Cache.Put(Items[I and 1023], I, 60);
+  WriteLn('Cache.Put: ', NanosPer(Finish, Count):0:0, ' ns');
+  Finish := NowNanos;
   InThreads(2, @ReadALot);
-  WriteLn('2 threads on the SAME key: ', NanosPer(B, 2000000):0:0, ' ns per read');
+  WriteLn('2 threads on the SAME key: ', NanosPer(Finish, 2000000):0:0, ' ns per read');
   RateLimiter.UseStore('array');
-  B := NowNanos;
+  Finish := NowNanos;
   for I := 1 to 500000 do RateLimiter.Throttle('ip', 1000000, 60);
-  WriteLn('RateLimiter.Throttle: ', NanosPer(B, 500000):0:0, ' ns');
+  WriteLn('RateLimiter.Throttle: ', NanosPer(Finish, 500000):0:0, ' ns');
 end;
 
 procedure StartRedis;
 var
-  R: TRedisConfig;
+  Settings: TRedisConfig;
 begin
   Server := Spawn('/usr/bin/redis-server', ['--port', '18211', '--bind', '127.0.0.1', '--appendonly', 'no', '--dir', Dir, '--logfile', Dir + '/redis.log']);
   if not WaitPort(18211) then raise Exception.Create('redis did not start');
-  R := DefaultRedisConfig;
-  R.Port := 18211;
-  Redis.Configure(R);
+  Settings := DefaultRedisConfig;
+  Settings.Port := 18211;
+  Redis.Configure(Settings);
   Cache.AddStore('redis', TRedisStore.Create(Redis, 'test[x]*-'));
 end;
 
@@ -555,8 +555,8 @@ begin
     Tags('redis');
     Raises(@TagsInFile, ECache, 'tags on the file cache');
     Current := 'null';
-    C.Put('a', 1);
-    Ok(C.Missing('a') and C.Lock('x').Get, 'null');
+    Store.Put('a', 1);
+    Ok(Store.Missing('a') and Store.Lock('x').Get, 'null');
     Bursts;
     Limits;
     Limiter;

@@ -39,10 +39,10 @@ begin
   end;
 end;
 
-procedure Capture(const S: string);
+procedure Capture(const Text: string);
 begin
   EnterCriticalSection(OutLock);
-  Out_ := Out_ + S;
+  Out_ := Out_ + Text;
   LeaveCriticalSection(OutLock);
 end;
 
@@ -52,79 +52,79 @@ begin
   Result := RunDbCommand(Name, Args);
 end;
 
-function Said(const S: string): Boolean;
+function Said(const Text: string): Boolean;
 begin
-  Result := Pos(S, Out_) > 0;
+  Result := Pos(Text, Out_) > 0;
 end;
 
 { full type, null, default, extra }
 function Col(const Table, Name: string): string;
 var
-  C: TColumnInfo;
+  Column: TColumnInfo;
 begin
   Result := 'does not exist';
-  for C in Schema.GetColumns(Table) do
-    if C.Name = Name then
+  for Column in Schema.GetColumns(Table) do
+    if Column.Name = Name then
     begin
-      Result := C.FullType;
-      if C.Nullable then Result := Result + ' null';
-      if C.HasDefault then Result := Result + ' default ' + C.Default;
-      if C.AutoIncrement then Result := Result + ' auto';
-      if C.Invisible then Result := Result + ' invisible';
-      if C.Generation <> '' then Result := Result + ' ' + C.Generation;
-      if C.Comment <> '' then Result := Result + ' "' + C.Comment + '"';
+      Result := Column.FullType;
+      if Column.Nullable then Result := Result + ' null';
+      if Column.HasDefault then Result := Result + ' default ' + Column.Default;
+      if Column.AutoIncrement then Result := Result + ' auto';
+      if Column.Invisible then Result := Result + ' invisible';
+      if Column.Generation <> '' then Result := Result + ' ' + Column.Generation;
+      if Column.Comment <> '' then Result := Result + ' "' + Column.Comment + '"';
     end;
 end;
 
 function Idx(const Table, Name: string): string;
 var
-  X: TIndexInfo;
+  Index: TIndexInfo;
   I: Integer;
 begin
   Result := 'does not exist';
-  for X in Schema.GetIndexes(Table) do
-    if X.Name = Name then
+  for Index in Schema.GetIndexes(Table) do
+    if Index.Name = Name then
     begin
-      Result := X.TypeName;
-      if X.Primary then Result := Result + ' primary' else if X.Unique then Result := Result + ' unique';
-      for I := 0 to High(X.Columns) do Result := Result + ' ' + X.Columns[I];
+      Result := Index.TypeName;
+      if Index.Primary then Result := Result + ' primary' else if Index.Unique then Result := Result + ' unique';
+      for I := 0 to High(Index.Columns) do Result := Result + ' ' + Index.Columns[I];
     end;
 end;
 
 function Fk(const Table, Name: string): string;
 var
-  F: TForeignKeyInfo;
+  ForeignKey: TForeignKeyInfo;
   I: Integer;
 begin
   Result := 'does not exist';
-  for F in Schema.GetForeignKeys(Table) do
-    if F.Name = Name then
+  for ForeignKey in Schema.GetForeignKeys(Table) do
+    if ForeignKey.Name = Name then
     begin
       Result := '';
-      for I := 0 to High(F.Columns) do Result := Result + F.Columns[I] + '>' + F.ForeignTable + '.' + F.ForeignColumns[I] + ' ';
-      Result := Result + F.OnDelete + '/' + F.OnUpdate;
+      for I := 0 to High(ForeignKey.Columns) do Result := Result + ForeignKey.Columns[I] + '>' + ForeignKey.ForeignTable + '.' + ForeignKey.ForeignColumns[I] + ' ';
+      Result := Result + ForeignKey.OnDelete + '/' + ForeignKey.OnUpdate;
     end;
 end;
 
 { last column of the first row }
-function Sql(const S: string): string;
+function Sql(const Text: string): string;
 var
-  R: TDbRows;
+  Rows: TDbRows;
 begin
-  R := Schema.Rows(S, []);
+  Rows := Schema.Rows(Text, []);
   Result := '';
-  if Length(R) > 0 then Result := R[0][High(R[0])];
+  if Length(Rows) > 0 then Result := Rows[0][High(Rows[0])];
 end;
 
-function Joined(const A: TStringArray): string;
+function Joined(const Items: TStringArray): string;
 var
-  S: string;
+  Item: string;
 begin
   Result := '';
-  for S in A do
+  for Item in Items do
   begin
     if Result <> '' then Result := Result + ',';
-    Result := Result + S;
+    Result := Result + Item;
   end;
 end;
 
@@ -140,29 +140,29 @@ begin
 end;
 
 { the counter is data, not schema }
-function NoCounters(const S: string): string;
+function NoCounters(const Text: string): string;
 var
-  P, Q: Integer;
+  Position, Count: Integer;
 begin
-  Result := S;
-  P := Pos(' AUTO_INCREMENT=', Result);
-  while P > 0 do
+  Result := Text;
+  Position := Pos(' AUTO_INCREMENT=', Result);
+  while Position > 0 do
   begin
-    Q := P + 16;
-    while Result[Q] in ['0'..'9'] do Inc(Q);
-    Delete(Result, P, Q - P);
-    P := Pos(' AUTO_INCREMENT=', Result);
+    Count := Position + 16;
+    while Result[Count] in ['0'..'9'] do Inc(Count);
+    Delete(Result, Position, Count - Position);
+    Position := Pos(' AUTO_INCREMENT=', Result);
   end;
 end;
 
 { schema of everything, for comparison }
 function Snapshot: string;
 var
-  T: string;
+  View: string;
 begin
   Result := '';
-  for T in Schema.GetTableListing do Result := Result + Sql('SHOW CREATE TABLE `' + T + '`') + #10;
-  for T in Schema.GetViews do Result := Result + Schema.Rows('SHOW CREATE VIEW `' + T + '`', [])[0][1] + #10;
+  for View in Schema.GetTableListing do Result := Result + Sql('SHOW CREATE TABLE `' + View + '`') + #10;
+  for View in Schema.GetViews do Result := Result + Schema.Rows('SHOW CREATE VIEW `' + View + '`', [])[0][1] + #10;
   Result := NoCounters(Result);
 end;
 
@@ -182,30 +182,30 @@ type
 
 procedure TestNumbers;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('t_int');
-  T.Id;
-  T.BigInteger('a');
-  T.Integer('b');
-  T.MediumInteger('c');
-  T.SmallInteger('d');
-  T.TinyInteger('e');
-  T.UnsignedBigInteger('f');
-  T.UnsignedInteger('g');
-  T.UnsignedMediumInteger('h');
-  T.UnsignedSmallInteger('i');
-  T.UnsignedTinyInteger('j');
-  T.Boolean('k');
-  T.Decimal('l');
-  T.Decimal('m', 12, 4).Unsigned;
-  T.Double('n');
-  T.Float('o');
-  T.Float('p', 10);
-  T.BigInt('q');
-  T.Int('r');
-  T.Bool('s');
-  T.Money('u');
+  Table := Schema.Create('t_int');
+  Table.Id;
+  Table.BigInteger('a');
+  Table.Integer('b');
+  Table.MediumInteger('c');
+  Table.SmallInteger('d');
+  Table.TinyInteger('e');
+  Table.UnsignedBigInteger('f');
+  Table.UnsignedInteger('g');
+  Table.UnsignedMediumInteger('h');
+  Table.UnsignedSmallInteger('i');
+  Table.UnsignedTinyInteger('j');
+  Table.Boolean('k');
+  Table.Decimal('l');
+  Table.Decimal('m', 12, 4).Unsigned;
+  Table.Double('n');
+  Table.Float('o');
+  Table.Float('p', 10);
+  Table.BigInt('q');
+  Table.Int('r');
+  Table.Bool('s');
+  Table.Money('u');
   Same(Col('t_int', 'id'), 'bigint unsigned auto', 'Id');
   Same(Idx('t_int', 'PRIMARY'), 'btree primary id', 'Id and primary key');
   Same(Col('t_int', 'a'), 'bigint', 'BigInteger');
@@ -228,16 +228,16 @@ begin
   Same(Col('t_int', 'r'), 'int', 'Int');
   Same(Col('t_int', 's'), 'tinyint(1)', 'Bool');
   Same(Col('t_int', 'u'), 'decimal(15,2)', 'Money');
-  T := Schema.Create('t_inc1');
-  T.BigIncrements('x');
-  T := Schema.Create('t_inc2');
-  T.Increments('x');
-  T := Schema.Create('t_inc3');
-  T.MediumIncrements('x');
-  T := Schema.Create('t_inc4');
-  T.SmallIncrements('x');
-  T := Schema.Create('t_inc5');
-  T.TinyIncrements('x');
+  Table := Schema.Create('t_inc1');
+  Table.BigIncrements('x');
+  Table := Schema.Create('t_inc2');
+  Table.Increments('x');
+  Table := Schema.Create('t_inc3');
+  Table.MediumIncrements('x');
+  Table := Schema.Create('t_inc4');
+  Table.SmallIncrements('x');
+  Table := Schema.Create('t_inc5');
+  Table.TinyIncrements('x');
   Same(Col('t_inc1', 'x'), 'bigint unsigned auto', 'BigIncrements');
   Same(Col('t_inc2', 'x'), 'int unsigned auto', 'Increments');
   Same(Col('t_inc3', 'x'), 'mediumint unsigned auto', 'MediumIncrements');
@@ -247,34 +247,34 @@ end;
 
 procedure TestTexts;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('t_txt');
-  T.Str('a');
-  T.Str('b', 50);
-  T.Char('c', 3);
-  T.Text('d');
-  T.TinyText('e');
-  T.MediumText('f');
-  T.LongText('g');
-  T.Json('h');
-  T.Jsonb('i');
-  T.Binary('j');
-  T.Binary('k', 16);
-  T.Binary('l', 16, True);
-  T.Blob('m');
-  T.Enum('n', ['fresh', 'paid', 'd''water']);
-  T.SetOf('o', ['x', 'y']);
-  T.Uuid('p');
-  T.Ulid('q');
-  T.IpAddress;
-  T.MacAddress;
-  T.RememberToken;
-  T.Text('u').Charset('binary');
-  T.RawColumn('v', 'varchar(7)');
-  T.Geometry('w');
-  T.Geometry('x', 'point', 4326);
-  T.Geography('y', 'polygon');
+  Table := Schema.Create('t_txt');
+  Table.Str('a');
+  Table.Str('b', 50);
+  Table.Char('c', 3);
+  Table.Text('d');
+  Table.TinyText('e');
+  Table.MediumText('f');
+  Table.LongText('g');
+  Table.Json('h');
+  Table.Jsonb('i');
+  Table.Binary('j');
+  Table.Binary('k', 16);
+  Table.Binary('l', 16, True);
+  Table.Blob('m');
+  Table.Enum('n', ['fresh', 'paid', 'd''water']);
+  Table.SetOf('o', ['x', 'y']);
+  Table.Uuid('p');
+  Table.Ulid('q');
+  Table.IpAddress;
+  Table.MacAddress;
+  Table.RememberToken;
+  Table.Text('u').Charset('binary');
+  Table.RawColumn('v', 'varchar(7)');
+  Table.Geometry('w');
+  Table.Geometry('x', 'point', 4326);
+  Table.Geography('y', 'polygon');
   Same(Col('t_txt', 'a'), 'varchar(255)', 'Str');
   Same(Col('t_txt', 'b'), 'varchar(50)', 'Str(50)');
   Same(Col('t_txt', 'c'), 'char(3)', 'Char(3)');
@@ -305,23 +305,23 @@ end;
 
 procedure TestDates;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('t_data');
-  T.Date('a');
-  T.DateTime('b');
-  T.DateTime('c', 3);
-  T.DateTimeTz('d');
-  T.Time('e');
-  T.Time('f', 6);
-  T.TimeTz('g');
-  T.Timestamp('h');
-  T.Timestamp('i', 6);
-  T.TimestampTz('j');
-  T.Year('k');
-  T.Timestamps;
-  T.SoftDeletes;
-  T.SoftDeletesTz('removed_at', 3);
+  Table := Schema.Create('t_data');
+  Table.Date('a');
+  Table.DateTime('b');
+  Table.DateTime('c', 3);
+  Table.DateTimeTz('d');
+  Table.Time('e');
+  Table.Time('f', 6);
+  Table.TimeTz('g');
+  Table.Timestamp('h');
+  Table.Timestamp('i', 6);
+  Table.TimestampTz('j');
+  Table.Year('k');
+  Table.Timestamps;
+  Table.SoftDeletes;
+  Table.SoftDeletesTz('removed_at', 3);
   Same(Col('t_data', 'a'), 'date', 'Date');
   Same(Col('t_data', 'b'), 'datetime', 'DateTime');
   Same(Col('t_data', 'c'), 'datetime(3)', 'DateTime(3)');
@@ -336,27 +336,27 @@ begin
   Same(Col('t_data', 'created_at') + ',' + Col('t_data', 'updated_at'), 'timestamp null,timestamp null', 'Timestamps');
   Same(Col('t_data', 'deleted_at'), 'timestamp null', 'SoftDeletes');
   Same(Col('t_data', 'removed_at'), 'timestamp(3) null', 'SoftDeletesTz(3)');
-  T := Schema.Create('t_data2');
-  T.TimestampsTz(6);
-  T := Schema.Create('t_data3');
-  T.NullableTimestamps;
+  Table := Schema.Create('t_data2');
+  Table.TimestampsTz(6);
+  Table := Schema.Create('t_data3');
+  Table.NullableTimestamps;
   Same(Col('t_data2', 'updated_at'), 'timestamp(6) null', 'TimestampsTz(6)');
   Same(Col('t_data3', 'created_at'), 'timestamp null', 'NullableTimestamps');
 end;
 
 procedure TestMorphs;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('t_morph');
-  T.Morphs('a');
-  T.NullableMorphs('b', 'my_index');
-  T.UuidMorphs('c');
-  T.NullableUuidMorphs('d');
-  T.UlidMorphs('e');
-  T.NullableUlidMorphs('f');
-  T.NumericMorphs('g');
-  T.NullableNumericMorphs('h');
+  Table := Schema.Create('t_morph');
+  Table.Morphs('a');
+  Table.NullableMorphs('b', 'my_index');
+  Table.UuidMorphs('c');
+  Table.NullableUuidMorphs('d');
+  Table.UlidMorphs('e');
+  Table.NullableUlidMorphs('f');
+  Table.NumericMorphs('g');
+  Table.NullableNumericMorphs('h');
   Same(Col('t_morph', 'a_type') + ',' + Col('t_morph', 'a_id'), 'varchar(255),bigint unsigned', 'Morphs');
   Same(Idx('t_morph', 't_morph_a_type_a_id_index'), 'btree a_type a_id', 'Morphs: index');
   Same(Col('t_morph', 'b_type') + ',' + Col('t_morph', 'b_id'), 'varchar(255) null,bigint unsigned null', 'NullableMorphs');
@@ -368,31 +368,31 @@ end;
 
 procedure TestModifiers;
 var
-  T: TBlueprint;
-  L: TStringArray;
+  Table: TBlueprint;
+  Items: TStringArray;
 begin
-  T := Schema.Create('m1');
-  T.Integer('cod').Unsigned.AutoIncrement.From(500);
-  T.Str('name').Default('d''Avila \o/').Comment('name of the "customer"');
-  T.Str('null').Nullable;
-  T.Str('not_null').Nullable(False);
-  T.Integer('num').Default(0);
-  T.Boolean('active').Default(True);
-  T.Decimal('fee', 8, 3).Default(1.5);
-  T.Str('empty').Default('');
-  T.Str('default_null').Nullable.Default(DbNull);
-  T.Json('list').Default(Raw('(JSON_ARRAY())'));
-  T.Json('obj').Default('{"a":1}');
-  T.Text('text').Default('hi');
-  T.Timestamp('created').UseCurrent;
-  T.Timestamp('changed', 3).UseCurrent.UseCurrentOnUpdate;
-  T.Date('day').UseCurrent;
-  T.Year('year').UseCurrent;
-  T.Integer('doubled').StoredAs('num * 2');
-  T.Integer('triple').VirtualAs('num * 3');
-  T.Integer('hidden').Default(7).Invisible;
-  T.Str('latin', 10).Charset('latin1').Collation('latin1_general_ci');
-  T.Enum('state', ['a', 'b']).Default('b');
+  Table := Schema.Create('m1');
+  Table.Integer('cod').Unsigned.AutoIncrement.From(500);
+  Table.Str('name').Default('d''Avila \o/').Comment('name of the "customer"');
+  Table.Str('null').Nullable;
+  Table.Str('not_null').Nullable(False);
+  Table.Integer('num').Default(0);
+  Table.Boolean('active').Default(True);
+  Table.Decimal('fee', 8, 3).Default(1.5);
+  Table.Str('empty').Default('');
+  Table.Str('default_null').Nullable.Default(DbNull);
+  Table.Json('list').Default(Raw('(JSON_ARRAY())'));
+  Table.Json('obj').Default('{"a":1}');
+  Table.Text('text').Default('hi');
+  Table.Timestamp('created').UseCurrent;
+  Table.Timestamp('changed', 3).UseCurrent.UseCurrentOnUpdate;
+  Table.Date('day').UseCurrent;
+  Table.Year('year').UseCurrent;
+  Table.Integer('doubled').StoredAs('num * 2');
+  Table.Integer('triple').VirtualAs('num * 3');
+  Table.Integer('hidden').Default(7).Invisible;
+  Table.Str('latin', 10).Charset('latin1').Collation('latin1_general_ci');
+  Table.Enum('state', ['a', 'b']).Default('b');
   Same(Col('m1', 'cod'), 'int unsigned auto', 'AutoIncrement and Unsigned');
   Same(Col('m1', 'name'), 'varchar(255) default d''Avila \o/ "name of the "customer""', 'Default with quotes and backslash, Comment');
   Same(Col('m1', 'null') + ',' + Col('m1', 'not_null'), 'varchar(255) null,varchar(255)', 'Nullable');
@@ -411,41 +411,41 @@ begin
   Same(Sql('SELECT CONCAT_WS(''|'', cod, name, doubled, triple, hidden, list, JSON_EXTRACT(obj, ''$.a''), text, state,' +
     ' day = CURDATE(), year = YEAR(CURDATE())) FROM m1'), '500|d''Avila \o/|8|12|7|[]|1|hi|b|1|1', 'From and default values in practice');
 
-  T := Schema.Table('m1');
-  T.Str('second', 10).After('cod');
-  T.Str('first', 10).First;
-  L := Schema.GetColumnListing('m1');
-  Same(L[0] + ',' + L[1] + ',' + L[2], 'first,cod,second', 'First and After');
+  Table := Schema.Table('m1');
+  Table.Str('second', 10).After('cod');
+  Table.Str('first', 10).First;
+  Items := Schema.GetColumnListing('m1');
+  Same(Items[0] + ',' + Items[1] + ',' + Items[2], 'first,cod,second', 'First and After');
 
-  T := Schema.Table('m1');
-  T.Str('name', 50).Nullable.Change;
-  T.BigInteger('num').Default(3).Comment('n').Change;
+  Table := Schema.Table('m1');
+  Table.Str('name', 50).Nullable.Change;
+  Table.BigInteger('num').Default(3).Comment('n').Change;
   Same(Col('m1', 'name'), 'varchar(50) null', 'Change: an attribute you do not repeat is lost');
   Same(Col('m1', 'num'), 'bigint default 3 "n"', 'Change keeps what you repeat');
 
-  T := Schema.Table('m1');
-  T.Str('extra', 10).Nullable.Instant;
-  T.Str('extra2', 10).Nullable.Instant.Lock('default');
+  Table := Schema.Table('m1');
+  Table.Str('extra', 10).Nullable.Instant;
+  Table.Str('extra2', 10).Nullable.Instant.Lock('default');
   Same(Col('m1', 'extra') + ',' + Col('m1', 'extra2'), 'varchar(10) null,varchar(10) null', 'Instant and Lock');
 
-  T := Schema.Create('m2');
-  T.Id;
-  T.Engine('MyISAM');
-  T.Charset('latin1');
-  T.Collation('latin1_bin');
-  T.Comment('table ''old''');
+  Table := Schema.Create('m2');
+  Table.Id;
+  Table.Engine('MyISAM');
+  Table.Charset('latin1');
+  Table.Collation('latin1_bin');
+  Table.Comment('table ''old''');
   Same(TableInfoOf('CONCAT_WS(''|'', engine, table_collation, table_comment)', 'm2'), 'MyISAM|latin1_bin|table ''old''',
     'Table Engine, Charset, Collation and Comment');
-  T := Schema.Table('m2');
-  T.Comment('fresh');
-  T.Engine('InnoDB');
+  Table := Schema.Table('m2');
+  Table.Comment('fresh');
+  Table.Engine('InnoDB');
   Same(TableInfoOf('CONCAT_WS(''|'', engine, table_comment)', 'm2'), 'InnoDB|fresh', 'Options on an existing table');
 
   BeginScope;
   Schema.Db.Reserve;
-  T := Schema.Create('m_temp');
-  T.Temporary;
-  T.Integer('x');
+  Table := Schema.Create('m_temp');
+  Table.Temporary;
+  Table.Integer('x');
   Schema.Db.Execute('INSERT INTO m_temp VALUES (1)');
   Check((Sql('SELECT COUNT(*) FROM m_temp') = '1') and not Schema.HasTable('m_temp'), 'Temporary');
   Schema.Statement('DROP TEMPORARY TABLE m_temp');
@@ -455,23 +455,23 @@ end;
 
 procedure TestIndexes;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
   Long: string;
-  L: TIndexInfos;
+  IndexInfos: TIndexInfos;
 begin
-  T := Schema.Create('i1');
-  T.Id;
-  T.Str('a', 50).Unique;
-  T.Str('b', 50).Index;
-  T.Str('c', 50).Index('index_c');
-  T.Text('d').FullText;
-  T.Geometry('e', 'point', 4326).SpatialIndex;
-  T.Str('f', 50);
-  T.Str('g', 50);
-  T.Text('h');
-  T.Unique(['f', 'g']);
-  T.Index(['g', 'f'], 'comp').Algorithm('btree');
-  T.FullText(['d', 'h'], 'ft');
+  Table := Schema.Create('i1');
+  Table.Id;
+  Table.Str('a', 50).Unique;
+  Table.Str('b', 50).Index;
+  Table.Str('c', 50).Index('index_c');
+  Table.Text('d').FullText;
+  Table.Geometry('e', 'point', 4326).SpatialIndex;
+  Table.Str('f', 50);
+  Table.Str('g', 50);
+  Table.Text('h');
+  Table.Unique(['f', 'g']);
+  Table.Index(['g', 'f'], 'comp').Algorithm('btree');
+  Table.FullText(['d', 'h'], 'ft');
   Same(Idx('i1', 'i1_a_unique'), 'btree unique a', 'Unique on the column');
   Same(Idx('i1', 'i1_b_index'), 'btree b', 'Index on the column');
   Same(Idx('i1', 'index_c'), 'btree c', 'Named index');
@@ -484,78 +484,78 @@ begin
     not Schema.HasIndex('i1', ['b'], 'unique') and Schema.HasIndex('i1', ['id'], 'primary') and
     Schema.HasIndex('i1', ['d'], 'fulltext') and not Schema.HasIndex('i1', 'x'), 'HasIndex');
 
-  T := Schema.Table('i1');
-  T.RenameIndex('comp', 'composite');
-  T.DropUnique(['a']);
-  T.DropIndex(['b']);
-  T.DropIndex('index_c');
-  T.DropFullText(['d']);
-  T.DropSpatialIndex(['e']);
-  T.Unique('b');
+  Table := Schema.Table('i1');
+  Table.RenameIndex('comp', 'composite');
+  Table.DropUnique(['a']);
+  Table.DropIndex(['b']);
+  Table.DropIndex('index_c');
+  Table.DropFullText(['d']);
+  Table.DropSpatialIndex(['e']);
+  Table.Unique('b');
   Same(Idx('i1', 'composite') + '|' + Idx('i1', 'comp'), 'btree g f|does not exist', 'RenameIndex');
   Check(not Schema.HasIndex('i1', ['a']) and not Schema.HasIndex('i1', 'i1_b_index') and not Schema.HasIndex('i1', ['c']) and
     not Schema.HasIndex('i1', ['d']) and not Schema.HasIndex('i1', ['e']), 'DropUnique, DropIndex, DropFullText, DropSpatialIndex');
   Same(Idx('i1', 'i1_b_unique'), 'btree unique b', 'Unique on an existing table');
-  T := Schema.Table('i1');
-  T.Str('b', 60).Unique(False).Index.Change;
+  Table := Schema.Table('i1');
+  Table.Str('b', 60).Unique(False).Index.Change;
   Same(Idx('i1', 'i1_b_unique') + '|' + Idx('i1', 'i1_b_index'), 'does not exist|btree b', 'Unique(False).Change drops the index');
 
-  T := Schema.Create('i2');
-  T.Integer('a');
-  T.Integer('b');
-  T.Primary(['a', 'b']);
+  Table := Schema.Create('i2');
+  Table.Integer('a');
+  Table.Integer('b');
+  Table.Primary(['a', 'b']);
   Same(Idx('i2', 'PRIMARY'), 'btree primary a b', 'Composite primary');
-  T := Schema.Table('i2');
-  T.DropPrimary;
-  T.Integer('a').Primary.Change;
+  Table := Schema.Table('i2');
+  Table.DropPrimary;
+  Table.Integer('a').Primary.Change;
   Same(Idx('i2', 'PRIMARY'), 'btree primary a', 'DropPrimary and a new Primary');
-  T := Schema.Create('i3');
-  T.Uuid('id').Primary;
-  T.Id('seq').Index;
+  Table := Schema.Create('i3');
+  Table.Uuid('id').Primary;
+  Table.Id('seq').Index;
   Same(FlushError, 'i3: two primary keys; use Primary([''a'', ''b''])', 'Two primary keys: clear error');
-  T := Schema.Create('i3');
-  T.Uuid('id');
-  T.Primary('id');
-  T.BigInteger('seq').AutoIncrement.Unique;
+  Table := Schema.Create('i3');
+  Table.Uuid('id');
+  Table.Primary('id');
+  Table.BigInteger('seq').AutoIncrement.Unique;
   Same(Idx('i3', 'PRIMARY') + '|' + Col('i3', 'seq'), 'btree primary id|bigint auto', 'Explicit Primary with auto-increment on another column');
-  T := Schema.Create('i4');
-  T.Integer('x');
-  T := Schema.Table('i4');
-  T.Id.First;
+  Table := Schema.Create('i4');
+  Table.Integer('x');
+  Table := Schema.Table('i4');
+  Table.Id.First;
   Same(Col('i4', 'id') + '|' + Idx('i4', 'PRIMARY'), 'bigint unsigned auto|btree primary id', 'Id on an existing table');
 
   Long := 'column_with_a_really_long_name_that_goes_well_past_the_limit';
-  T := Schema.Create('i5');
-  T.Integer(Long + '1');
-  T.Integer(Long + '2');
-  T.Index([Long + '1', Long + '2']);
-  T.Index([Long + '2', Long + '1']);
-  L := Schema.GetIndexes('i5');
-  Check((Length(L) = 2) and (Length(L[0].Name) <= 64) and (L[0].Name <> L[1].Name), 'Long index name is shortened without collisions');
-  T := Schema.Table('i5');
-  T.DropIndex([Long + '1', Long + '2']);
+  Table := Schema.Create('i5');
+  Table.Integer(Long + '1');
+  Table.Integer(Long + '2');
+  Table.Index([Long + '1', Long + '2']);
+  Table.Index([Long + '2', Long + '1']);
+  IndexInfos := Schema.GetIndexes('i5');
+  Check((Length(IndexInfos) = 2) and (Length(IndexInfos[0].Name) <= 64) and (IndexInfos[0].Name <> IndexInfos[1].Name), 'Long index name is shortened without collisions');
+  Table := Schema.Table('i5');
+  Table.DropIndex([Long + '1', Long + '2']);
   Check(Length(Schema.GetIndexes('i5')) = 1, 'DropIndex finds the shortened name');
 end;
 
 procedure TestForeign;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('customers');
-  T.Id;
-  T := Schema.Create('categories');
-  T.Uuid('id').Primary;
-  T := Schema.Create('f1');
-  T.Id;
-  T.ForeignId('customer_id').Constrained;
-  T.ForeignId('owner_id').Nullable.Constrained('customers').NullOnDelete.CascadeOnUpdate;
-  T.ForeignId('c3').Constrained('customers', 'id', 'my_fk').CascadeOnDelete.RestrictOnUpdate;
-  T.ForeignUuid('category_id').Constrained.RestrictOnDelete.NoActionOnUpdate;
-  T.ForeignIdFor(TCustomer, 'other_id').Constrained.NoActionOnDelete;
-  T.UnsignedBigInteger('c4');
-  T.Foreign('c4').References('id').On('customers').OnDelete('cascade').OnUpdate('cascade');
-  T.ForeignUlid('loose');
-  T.ForeignId('no_key');
+  Table := Schema.Create('customers');
+  Table.Id;
+  Table := Schema.Create('categories');
+  Table.Uuid('id').Primary;
+  Table := Schema.Create('f1');
+  Table.Id;
+  Table.ForeignId('customer_id').Constrained;
+  Table.ForeignId('owner_id').Nullable.Constrained('customers').NullOnDelete.CascadeOnUpdate;
+  Table.ForeignId('c3').Constrained('customers', 'id', 'my_fk').CascadeOnDelete.RestrictOnUpdate;
+  Table.ForeignUuid('category_id').Constrained.RestrictOnDelete.NoActionOnUpdate;
+  Table.ForeignIdFor(TCustomer, 'other_id').Constrained.NoActionOnDelete;
+  Table.UnsignedBigInteger('c4');
+  Table.Foreign('c4').References('id').On('customers').OnDelete('cascade').OnUpdate('cascade');
+  Table.ForeignUlid('loose');
+  Table.ForeignId('no_key');
   Same(Fk('f1', 'f1_customer_id_foreign'), 'customer_id>customers.id no action/no action', 'ForeignId.Constrained');
   Same(Fk('f1', 'f1_owner_id_foreign'), 'owner_id>customers.id set null/cascade', 'NullOnDelete.CascadeOnUpdate');
   Same(Fk('f1', 'my_fk'), 'c3>customers.id cascade/restrict', 'Named Constrained');
@@ -565,100 +565,100 @@ begin
   Same(Col('f1', 'loose') + ',' + Col('f1', 'no_key'), 'char(26),bigint unsigned', 'ForeignUlid, and ForeignId without Constrained');
   Check(Length(Schema.GetForeignKeys('f1')) = 6, 'ForeignId alone does not create a key');
 
-  T := Schema.Create('f_auto');
-  T.Id;
-  T.ForeignId('parent_id').Nullable.Constrained('f_auto').CascadeOnDelete;
+  Table := Schema.Create('f_auto');
+  Table.Id;
+  Table.ForeignId('parent_id').Nullable.Constrained('f_auto').CascadeOnDelete;
   Same(Fk('f_auto', 'f_auto_parent_id_foreign'), 'parent_id>f_auto.id cascade/no action', 'Key to the same table');
 
-  T := Schema.Create('f2p');
-  T.Integer('a');
-  T.Integer('b');
-  T.Primary(['a', 'b']);
-  T := Schema.Create('f2');
-  T.Integer('x');
-  T.Integer('y');
-  T.Foreign(['x', 'y'], 'fk2').References(['a', 'b']).On('f2p');
+  Table := Schema.Create('f2p');
+  Table.Integer('a');
+  Table.Integer('b');
+  Table.Primary(['a', 'b']);
+  Table := Schema.Create('f2');
+  Table.Integer('x');
+  Table.Integer('y');
+  Table.Foreign(['x', 'y'], 'fk2').References(['a', 'b']).On('f2p');
   Same(Fk('f2', 'fk2'), 'x>f2p.a y>f2p.b no action/no action', 'Composite key');
 
-  T := Schema.Table('f1');
-  T.DropConstrainedForeignId('owner_id');
-  T.DropForeign('my_fk');
-  T.DropForeign(['c4']);
+  Table := Schema.Table('f1');
+  Table.DropConstrainedForeignId('owner_id');
+  Table.DropForeign('my_fk');
+  Table.DropForeign(['c4']);
   Check((Length(Schema.GetForeignKeys('f1')) = 3) and not Schema.HasColumn('f1', 'owner_id') and Schema.HasColumn('f1', 'c4'),
     'DropConstrainedForeignId and DropForeign (name and columns)');
 
-  T := Schema.Create('f3');
-  T.ForeignId('customer_id').Constrained.NullOnDelete;
+  Table := Schema.Create('f3');
+  Table.ForeignId('customer_id').Constrained.NullOnDelete;
   Same(FlushError, 'f3.customer_id: SET NULL requires Nullable on the column', 'NullOnDelete without Nullable: clear error');
-  T := Schema.Create('f3');
-  T.Integer('x');
-  T.Foreign('x').References('id');
+  Table := Schema.Create('f3');
+  Table.Integer('x');
+  Table.Foreign('x').References('id');
   Same(FlushError, 'f3: foreign key f3_x_foreign without References(...).On(...)', 'Foreign without On: clear error');
-  T := Schema.Create('f3');
-  T.Id;
-  T.ForeignId('nothing_id').Constrained('missing');
+  Table := Schema.Create('f3');
+  Table.Id;
+  Table.ForeignId('nothing_id').Constrained('missing');
   Check((Pos('SQL: CREATE TABLE', FlushError) > 0) and not Schema.HasTable('f3'),
     'A new table is atomic: a wrong key leaves nothing behind');
 end;
 
 procedure TestAlter;
 var
-  T: TBlueprint;
-  L: TStringArray;
+  Table: TBlueprint;
+  Items: TStringArray;
 begin
-  T := Schema.Create('a1');
-  T.Id;
-  T.Str('old', 20);
-  T.Str('b', 20).Index;
-  T.Str('c', 20);
-  T.RememberToken;
-  T.Timestamps;
-  T.SoftDeletes;
-  T.Morphs('target');
+  Table := Schema.Create('a1');
+  Table.Id;
+  Table.Str('old', 20);
+  Table.Str('b', 20).Index;
+  Table.Str('c', 20);
+  Table.RememberToken;
+  Table.Timestamps;
+  Table.SoftDeletes;
+  Table.Morphs('target');
   Schema.Db.Execute('INSERT INTO a1 (old, b, c, target_type, target_id) VALUES (''x'', ''y'', ''z'', ''t'', 1)');
 
   BeginPretend;
-  T := Schema.Table('a1');
-  T.Str('n1').Nullable;
-  T.Integer('n2').Default(1).Index;
-  T.DropColumn('c');
-  T.DropIndex(['b']);
+  Table := Schema.Table('a1');
+  Table.Str('n1').Nullable;
+  Table.Integer('n2').Default(1).Index;
+  Table.DropColumn('c');
+  Table.DropIndex(['b']);
   Schema.Flush;
-  L := EndPretend;
-  Check(Length(L) = 1, 'Independent changes: a single ALTER TABLE');
+  Items := EndPretend;
+  Check(Length(Items) = 1, 'Independent changes: a single ALTER TABLE');
 
   BeginPretend;
-  T := Schema.Table('a1');
-  T.RenameColumn('old', 'fresh');
-  T.Str('old').Nullable;
-  T.DropColumn('b');
-  T.Integer('b').Default(0);
+  Table := Schema.Table('a1');
+  Table.RenameColumn('old', 'fresh');
+  Table.Str('old').Nullable;
+  Table.DropColumn('b');
+  Table.Integer('b').Default(0);
   Schema.Flush;
-  L := EndPretend;
-  Check(Length(L) = 3, 'Dependent changes: separate');
+  Items := EndPretend;
+  Check(Length(Items) = 3, 'Dependent changes: separate');
 
-  T := Schema.Table('a1');
-  T.RenameColumn('old', 'fresh');
-  T.Str('old', 30).Nullable;
-  T.DropColumn('b');
-  T.Integer('b').Default(9).Index;
-  T.DropColumn(['c', 'target_id']);
+  Table := Schema.Table('a1');
+  Table.RenameColumn('old', 'fresh');
+  Table.Str('old', 30).Nullable;
+  Table.DropColumn('b');
+  Table.Integer('b').Default(9).Index;
+  Table.DropColumn(['c', 'target_id']);
   Schema.Flush;
   Same(Sql('SELECT CONCAT_WS(''|'', fresh, COALESCE(old, ''null''), b) FROM a1'), 'x|null|9',
     'RenameColumn keeps the data; a swapped column starts fresh');
   Same(Idx('a1', 'a1_b_index'), 'btree b', 'Index on the recreated column');
   Check(not Schema.HasColumn('a1', 'c') and Schema.HasColumns('a1', ['fresh', 'old']) and
     not Schema.HasColumns('a1', ['fresh', 'x']), 'DropColumn with several, HasColumn and HasColumns');
-  T := Schema.Table('a1');
-  T.DropTimestamps;
-  T.DropSoftDeletes;
-  T.DropRememberToken;
+  Table := Schema.Table('a1');
+  Table.DropTimestamps;
+  Table.DropSoftDeletes;
+  Table.DropRememberToken;
   Same(Joined(Schema.GetColumnListing('a1')), 'id,fresh,target_type,old,b', 'DropTimestamps, DropSoftDeletes, DropRememberToken');
-  T := Schema.Create('a2');
-  T.Id;
-  T.Morphs('target');
-  T := Schema.Table('a2');
-  T.DropMorphs('target');
+  Table := Schema.Create('a2');
+  Table.Id;
+  Table.Morphs('target');
+  Table := Schema.Table('a2');
+  Table.DropMorphs('target');
   Same(Joined(Schema.GetColumnListing('a2')), 'id', 'DropMorphs');
 
   Schema.Rename('a2', 'a3');
@@ -671,12 +671,12 @@ begin
   Schema.Drop('never_existed');
   Check(FlushError <> '', 'Dropping a missing table fails');
 
-  T := Schema.Table('a1');
-  T.Str('after').Nullable;
+  Table := Schema.Table('a1');
+  Table.Str('after').Nullable;
   Schema.Db.Execute('UPDATE a1 SET after = ''ok''');
   Same(Sql('SELECT after FROM a1'), 'ok', 'A requested change runs before the next query');
   try
-    T.Str('late');
+    Table.Str('late');
     Check(False, 'Using a table already saved raises an error');
   except
     on E: EDb do Check(Pos('Schema.Table(''a1'')', E.Message) > 0, 'Using a table already saved raises an error');
@@ -687,12 +687,12 @@ begin
   except
     on E: EDb do Check(True, 'Invalid name is rejected');
   end;
-  T := Schema.Create('a4');
-  T.DropColumn('x');
+  Table := Schema.Create('a4');
+  Table.DropColumn('x');
   Same(FlushError, 'a4: drop and rename only work in Schema.Table', 'Drop in Schema.Create: clear error');
-  T := Schema.Create('a4');
-  T.Id;
-  T.Build;
+  Table := Schema.Create('a4');
+  Table.Id;
+  Table.Build;
   Check(Schema.HasTable('a4'), 'Build');
 end;
 
@@ -708,15 +708,15 @@ end;
 
 procedure TestSchemaApi;
 var
-  T: TBlueprint;
-  S: TSchema;
-  X: TOrphan;
+  Table: TBlueprint;
+  Connection: TSchema;
+  Orphan: TOrphan;
 begin
   Schema.DefaultStringLength(120);
   Schema.DefaultMorphKeyType('ulid');
-  T := Schema.Create('s1');
-  T.Str('a');
-  T.Morphs('m');
+  Table := Schema.Create('s1');
+  Table.Str('a');
+  Table.Morphs('m');
   Schema.DefaultStringLength(255);
   Schema.DefaultMorphKeyType('int');
   Same(Col('s1', 'a') + ',' + Col('s1', 'm_id'), 'varchar(120),char(26)', 'DefaultStringLength and DefaultMorphKeyType');
@@ -726,26 +726,26 @@ begin
 
   Schema.DisableForeignKeyConstraints;
   Check(Pos('only affects the current connection', FlushError) > 0, 'Disabling keys outside a reserved connection is rejected');
-  X := TOrphan.Create;
+  Orphan := TOrphan.Create;
   BeginScope;
   Schema.Db.Reserve;
-  Schema.WithoutForeignKeyConstraints(X.Insert);
+  Schema.WithoutForeignKeyConstraints(Orphan.Insert);
   Check(Sql('SELECT COUNT(*) FROM f_auto') = '1', 'WithoutForeignKeyConstraints');
   try
-    X.Insert;
+    Orphan.Insert;
     Check(False, 'The keys are enforced again');
   except
     on E: EDbForeignKey do Check(True, 'The keys are enforced again');
   end;
   EndScope;
-  X.Free;
+  Orphan.Free;
 
-  S := Schema.Connection('second');
-  S.DropAllTables;
-  T := S.Create('la');
-  T.Id;
-  Check(S.HasTable('la') and not Schema.HasTable('la'), 'Connection');
-  S.DropAllTables;
+  Connection := Schema.Connection('second');
+  Connection.DropAllTables;
+  Table := Connection.Create('la');
+  Table.Id;
+  Check(Connection.HasTable('la') and not Schema.HasTable('la'), 'Connection');
+  Connection.DropAllTables;
   try
     Schema.Connection('there_is_no');
     Check(False, 'Unknown connection');
@@ -805,16 +805,16 @@ var
 
 procedure TCreatePeople.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   if Slow then Sleep(700);
   if SlowSql then Db.Execute('DO SLEEP(2)');
-  T := Schema.Create('people');
-  T.Id;
-  T.Str('name', 100).Index;
-  T.Str('email').Unique;
-  T.Money('limit').Default(0);
-  T.Timestamps;
+  Table := Schema.Create('people');
+  Table.Id;
+  Table.Str('name', 100).Index;
+  Table.Str('email').Unique;
+  Table.Money('limit').Default(0);
+  Table.Timestamps;
 end;
 
 procedure TCreatePeople.Down;
@@ -824,12 +824,12 @@ end;
 
 procedure TCreateContacts.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('contacts');
-  T.Id;
-  T.ForeignId('person_id').Constrained('people').CascadeOnDelete;
-  T.Enum('kind', ['phone', 'email']).Default('phone');
+  Table := Schema.Create('contacts');
+  Table.Id;
+  Table.ForeignId('person_id').Constrained('people').CascadeOnDelete;
+  Table.Enum('kind', ['phone', 'email']).Default('phone');
 end;
 
 procedure TCreateContacts.Down;
@@ -839,22 +839,22 @@ end;
 
 procedure TAddNickname.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Table('people');
-  T.Str('nickname').Nullable.After('name');
+  Table := Schema.Table('people');
+  Table.Str('nickname').Nullable.After('name');
   Db.Execute('INSERT INTO people (name, nickname, email) VALUES (?, ?, ?)', ['Anna', 'Nest', 'anna@example.com']);
-  T := Schema.Table('people');
-  T.Str('nickname').Change;
+  Table := Schema.Table('people');
+  Table.Str('nickname').Change;
 end;
 
 procedure TAddNickname.Down;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Db.Execute('DELETE FROM people WHERE email = ''anna@example.com''');
-  T := Schema.Table('people');
-  T.DropColumn('nickname');
+  Table := Schema.Table('people');
+  Table.DropColumn('nickname');
 end;
 
 procedure TSkipped.Up;
@@ -874,15 +874,15 @@ end;
 
 procedure TBroken.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Schema.DisableForeignKeyConstraints;
-  T := Schema.Create('halfway');
-  T.Id;
-  T := Schema.Table('does_not_exist');
-  T.Integer('x');
-  T := Schema.Create('never_arrives');
-  T.Id;
+  Table := Schema.Create('halfway');
+  Table.Id;
+  Table := Schema.Table('does_not_exist');
+  Table.Integer('x');
+  Table := Schema.Create('never_arrives');
+  Table.Id;
 end;
 
 function TData.ShouldRun: Boolean;
@@ -898,10 +898,10 @@ end;
 
 procedure TOutside.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('outside');
-  T.Id;
+  Table := Schema.Create('outside');
+  Table.Id;
   Db.Execute('INSERT INTO outside VALUES (3)');
 end;
 
@@ -915,12 +915,12 @@ begin
   Result := 'second';
 end;
 
-procedure OnEvent(const E: TMigrationEvent);
+procedure OnEvent(const Event: TMigrationEvent);
 const
   Marks: array[TMigrationEventKind] of string = ('[', ']', '(', ')', 'X', 'S', '0', 'L', 'D', 'P', 'R');
 begin
   EnterCriticalSection(OutLock);
-  Events := Events + Marks[E.Kind];
+  Events := Events + Marks[Event.Kind];
   LeaveCriticalSection(OutLock);
 end;
 
@@ -1074,64 +1074,64 @@ begin
   ReleaseThreadScope;
 end;
 
-function CountOf(const Part, S: string): Integer;
+function CountOf(const Part, Text: string): Integer;
 var
   I: Integer;
 begin
   Result := 0;
-  for I := 1 to Length(S) - Length(Part) + 1 do
-    if Copy(S, I, Length(Part)) = Part then Inc(Result);
+  for I := 1 to Length(Text) - Length(Part) + 1 do
+    if Copy(Text, I, Length(Part)) = Part then Inc(Result);
 end;
 
 procedure TestConcurrent;
 var
-  A, B: TMigrateThread;
+  Left, Right: TMigrateThread;
 begin
   Schema.DropAllTables;
   Schema.Connection('second').DropAllTables;
   Slow := True;
   Out_ := '';
-  A := TMigrateThread.Create(True);
-  B := TMigrateThread.Create(True);
-  A.Start;
-  B.Start;
-  A.WaitFor;
-  B.WaitFor;
-  Check((A.Code = 0) and (B.Code = 0), 'Two concurrent migrations: both exit with 0');
+  Left := TMigrateThread.Create(True);
+  Right := TMigrateThread.Create(True);
+  Left.Start;
+  Right.Start;
+  Left.WaitFor;
+  Right.WaitFor;
+  Check((Left.Code = 0) and (Right.Code = 0), 'Two concurrent migrations: both exit with 0');
   Check((CountOf('create_people_table', Out_) = 1) and (Batches = OneBatch),
     'Two concurrent migrations: only one runs');
-  A.Free;
-  B.Free;
+  Left.Free;
+  Right.Free;
   Schema.DropAllTables;
   Schema.Connection('second').DropAllTables;
   Out_ := '';
-  A := TMigrateThread.Create(True);
-  B := TMigrateThread.Create(True);
-  B.Isolated := True;
-  A.Start;
+  Left := TMigrateThread.Create(True);
+  Right := TMigrateThread.Create(True);
+  Right.Isolated := True;
+  Left.Start;
   Sleep(250);
-  B.Start;
-  B.WaitFor;
-  Check((B.Code = 0) and Said('is already running'), 'migrate --isolated: exits right away with 0');
-  A.WaitFor;
-  A.Free;
-  B.Free;
+  Right.Start;
+  Right.WaitFor;
+  Check((Right.Code = 0) and Said('is already running'), 'migrate --isolated: exits right away with 0');
+  Left.WaitFor;
+  Left.Free;
+  Right.Free;
   Slow := False;
 end;
 
 procedure TestDump;
 var
-  Before, F, Text: string;
-  L: TStringArray;
-  T: TBlueprint;
-  S: TStringList;
+  Before, FileName, Text: string;
+  Items: TStringArray;
+  Table: TBlueprint;
+  Lines: TStringList;
   Triggers: Boolean;
 begin
-  T := Schema.Create('extra');
-  T.Id;
-  T.Str('invoice').Default('a;b -- c').Comment('with ; and ''quotes'' # and /* x */');
-  T.Integer('v').VirtualAs('CHAR_LENGTH(invoice) + 1');
-  T.Comment('line 1'#10'line 2; finish');
+  Table := Schema.Create('extra');
+  Table.Id;
+  Table.Str('invoice').Default('a;b -- c').Comment('with ; and ''quotes'' # and /* x */');
+  Table.Integer('v').VirtualAs('CHAR_LENGTH(invoice) + 1');
+  Table.Comment('line 1'#10'line 2; finish');
   Schema.Db.Execute('INSERT INTO extra (id, invoice) VALUES (50, ''x'')');
   Schema.Statement('CREATE VIEW z_base AS SELECT id, invoice FROM extra');
   Schema.Statement('CREATE VIEW a_depends AS SELECT id FROM z_base');
@@ -1147,15 +1147,15 @@ begin
       if E.Code = 1419 then Triggers := False else raise;
   end;
   Before := Snapshot;
-  F := GetTempDir + 'fw_schema_test/mysql-schema.sql';
+  FileName := GetTempDir + 'fw_schema_test/mysql-schema.sql';
   Events := '';
-  Check((Cmd('schema:dump', ['--path=' + F]) = 0) and (Events = 'D'), 'schema:dump');
-  S := TStringList.Create;
+  Check((Cmd('schema:dump', ['--path=' + FileName]) = 0) and (Events = 'D'), 'schema:dump');
+  Lines := TStringList.Create;
   try
-    S.LoadFromFile(F);
-    Text := S.Text;
+    Lines.LoadFromFile(FileName);
+    Text := Lines.Text;
   finally
-    S.Free;
+    Lines.Free;
   end;
   Check((Pos('DEFINER=', Text) = 0) and (Pos('AUTO_INCREMENT=51', Text) = 0) and (Pos('create_contacts_table', Text) > 0),
     'schema:dump: no user or counter, with the migrations already run');
@@ -1164,7 +1164,7 @@ begin
   Schema.DropAllTables;
   Schema.Db.Execute('DROP PROCEDURE account');
   Events := '';
-  Check((Cmd('migrate', ['--schema-path=' + F]) = 0) and Said('Loading the saved schema'), 'migrate loads the file first');
+  Check((Cmd('migrate', ['--schema-path=' + FileName]) = 0) and Said('Loading the saved schema'), 'migrate loads the file first');
   Check(Pos('L', Events) = 1, 'SchemaLoaded event');
   Same(Snapshot, Before, 'Reload: the same structure');
   Same(Batches, OneBatch, 'Reload: migrations in the file do not run again');
@@ -1173,21 +1173,21 @@ begin
   else WriteLn('SKIPPED Reload: trigger (the database user cannot create triggers)');
   Schema.Db.Execute('CALL account()');
   Same(Sql('SELECT @@foreign_key_checks'), '1', 'Reload: keys re-enabled');
-  Check((Cmd('migrate', ['--schema-path=' + F]) = 0) and not Said('Loading'), 'With migrations already run, the file is not loaded');
-  Check(Cmd('schema:dump', ['--path=' + F, '--without-migration-data']) = 0, 'schema:dump --without-migration-data');
+  Check((Cmd('migrate', ['--schema-path=' + FileName]) = 0) and not Said('Loading'), 'With migrations already run, the file is not loaded');
+  Check(Cmd('schema:dump', ['--path=' + FileName, '--without-migration-data']) = 0, 'schema:dump --without-migration-data');
   Schema.Db.Execute('DROP PROCEDURE account');
-  Check((Cmd('migrate:fresh', ['--drop-views', '--schema-path=' + F, '--schema-only']) = 0) and Schema.HasTable('extra') and
+  Check((Cmd('migrate:fresh', ['--drop-views', '--schema-path=' + FileName, '--schema-only']) = 0) and Schema.HasTable('extra') and
     (Batches = ''), 'migrate:fresh --schema-only');
   Check((Cmd('migrate:fresh', ['--drop-views', '--schema-path=/no/exists.sql']) = 1) and Said('not found'),
     'missing --schema-path: code 1');
   Schema.Db.Execute('DROP PROCEDURE account');
 
-  L := SplitSql('-- c1'#10'SELECT 1; # x;'#10'/* a;b */ SELECT '';''''\'';''; /*!40101 SET x=1 */;'#10 +
+  Items := SplitSql('-- c1'#10'SELECT 1; # x;'#10'/* a;b */ SELECT '';''''\'';''; /*!40101 SET x=1 */;'#10 +
     'DELIMITER ;;'#10'CREATE a; b ;;'#10'DELIMITER ;'#10'SELECT `a;b`, 5-3');
-  Check((Length(L) = 5) and (L[0] = 'SELECT 1') and (L[1] = 'SELECT '';''''\'';''') and (L[2] = '/*!40101 SET x=1 */') and
-    (L[3] = 'CREATE a; b') and (L[4] = 'SELECT `a;b`, 5-3'), 'SplitSql: quotes, comments and DELIMITER');
-  DeleteFile(F);
-  RemoveDir(ExtractFileDir(F));
+  Check((Length(Items) = 5) and (Items[0] = 'SELECT 1') and (Items[1] = 'SELECT '';''''\'';''') and (Items[2] = '/*!40101 SET x=1 */') and
+    (Items[3] = 'CREATE a; b') and (Items[4] = 'SELECT `a;b`, 5-3'), 'SplitSql: quotes, comments and DELIMITER');
+  DeleteFile(FileName);
+  RemoveDir(ExtractFileDir(FileName));
 end;
 
 type
@@ -1209,8 +1209,8 @@ end;
 
 procedure TestDbCommands;
 var
-  J: TJson;
-  C: TDbConfig;
+  Json: TJson;
+  Config: TDbConfig;
 begin
   Schema.Connection('second').DropAllTables;
   Check(Cmd('migrate:fresh', []) = 0, 'migrate:fresh before the queries');
@@ -1219,15 +1219,15 @@ begin
     Said('z_base'), 'db:show');
   Check(Cmd('db:show', ['--json', '--counts']) = 0, 'db:show --json');
   BeginScope;
-  J := ParseJson(Out_);
-  Check((J.Find('tables').Count = 3) and (J.Find('platform').Find('database').AsString = Db.Config.Database), 'db:show --json is valid JSON');
+  Json := ParseJson(Out_);
+  Check((Json.Find('tables').Count = 3) and (Json.Find('platform').Find('database').AsString = Db.Config.Database), 'db:show --json is valid JSON');
   EndScope;
   Check((Cmd('db:table', ['contacts']) = 0) and Said('person_id references id on people') and Said('no action / cascade') and
     Said('autoincrement'), 'db:table');
   Check(Cmd('db:table', ['contacts', '--json']) = 0, 'db:table --json');
   BeginScope;
-  J := ParseJson(Out_);
-  Check(J.Find('foreign_keys').Count = 1, 'db:table --json is valid JSON');
+  Json := ParseJson(Out_);
+  Check(Json.Find('foreign_keys').Count = 1, 'db:table --json is valid JSON');
   EndScope;
   Check((Cmd('db:table', ['nothing']) = 1) and Said('does not exist'), 'db:table on a missing table: code 1');
   OnDatabaseBusy := DbBusy;
@@ -1258,9 +1258,9 @@ begin
   { database that does not exist yet }
   Schema.Db.Execute('DROP DATABASE IF EXISTS ' + Db.Config.Database + '_fresh');
   Second.Disconnect;
-  C := Schema.Db.Config;
-  C.Database := Db.Config.Database + '_fresh';
-  Second.Configure(C);
+  Config := Schema.Db.Config;
+  Config.Database := Db.Config.Database + '_fresh';
+  Second.Configure(Config);
   Answer := False;
   Asked := 0;
   Check((Cmd('migrate', ['--database=second']) = 1) and (Asked = 1) and Said('does not exist'), 'Missing database: asks before creating it');
@@ -1273,7 +1273,7 @@ begin
 end;
 
 var
-  C: TDbConfig;
+  Settings: TDbConfig;
 begin
   if Copy(GetEnvironmentVariable('DB_DATABASE'), 1, 9) <> 'fw_schema' then
   begin
@@ -1294,14 +1294,14 @@ begin
   RegisterMigration('2026_01_01_000006_broken', TBroken);
   RegisterMigration('2026_01_01_000007_data', TData);
   Db.ConfigureFromEnv;
-  C := Db.Config;
-  C.Database := Db.Config.Database + '_2';
+  Settings := Db.Config;
+  Settings.Database := Db.Config.Database + '_2';
   Second := TDatabase.Create;
-  Second.Configure(C);
-  C := Db.Config;
-  C.TimeoutMs := 1000;
+  Second.Configure(Settings);
+  Settings := Db.Config;
+  Settings.TimeoutMs := 1000;
   Hasty := TDatabase.Create;
-  Hasty.Configure(C);
+  Hasty.Configure(Settings);
   ConnectionResolver := Resolve;
   try
     Schema.DropAllViews;

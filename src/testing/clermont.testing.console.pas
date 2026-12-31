@@ -61,22 +61,22 @@ type
 
 implementation
 
-procedure Push(var A: TStringArray; const S: string);
+procedure Push(var Items: TStringArray; const Text: string);
 begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Text;
 end;
 
 constructor TPendingCommand.Create(const Args: TStringArray);
 var
-  S: string;
+  Arg: string;
 begin
   if Length(Args) = 0 then raise EConsole.Create('Clermont without a command name');
   FArgs := Args;
-  for S in Args do
+  for Arg in Args do
   begin
     if FTitle <> '' then FTitle := FTitle + ' ';
-    FTitle := FTitle + S;
+    FTitle := FTitle + Arg;
   end;
 end;
 
@@ -89,15 +89,15 @@ end;
 
 procedure TPendingCommand.AddQuestion(const Question, Reply: string; const Options: array of string; CheckOptions: Boolean);
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
   if FRan then raise EConsole.Create('Expected questions must be set before running the command');
-  N := Length(FQuestions);
-  SetLength(FQuestions, N + 1);
-  FQuestions[N].Question := Question;
-  FQuestions[N].Answer := Reply;
-  FQuestions[N].CheckOptions := CheckOptions;
-  for I := 0 to High(Options) do Push(FQuestions[N].Options, Options[I]);
+  Size := Length(FQuestions);
+  SetLength(FQuestions, Size + 1);
+  FQuestions[Size].Question := Question;
+  FQuestions[Size].Answer := Reply;
+  FQuestions[Size].CheckOptions := CheckOptions;
+  for I := 0 to High(Options) do Push(FQuestions[Size].Options, Options[I]);
 end;
 
 function TPendingCommand.ExpectsQuestion(const Question, Reply: string): TPendingCommand;
@@ -168,27 +168,27 @@ begin
   Result := 0;
 end;
 
-function CopyOf(const A: array of string): TStringArray;
+function CopyOf(const Items: array of string): TStringArray;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := A[I];
+  SetLength(Result, Length(Items));
+  for I := 0 to High(Items) do Result[I] := Items[I];
 end;
 
 function TPendingCommand.ExpectsTable(const Headers, Cells: array of string): TPendingCommand;
 var
-  T: TTableCommand;
+  TableCommand: TTableCommand;
   Target: TConsoleOutput;
 begin
   Target := TConsoleOutput.Create(True);
   try
-    T := TTableCommand.Create;
-    T.Headers := CopyOf(Headers);
-    T.Cells := CopyOf(Cells);
-    T.UseOutput(Target);
-    T.Handle;
+    TableCommand := TTableCommand.Create;
+    TableCommand.Headers := CopyOf(Headers);
+    TableCommand.Cells := CopyOf(Cells);
+    TableCommand.UseOutput(Target);
+    TableCommand.Handle;
     Push(FParts, Target.Text);
   finally
     Target.Free;
@@ -269,30 +269,30 @@ end;
 
 procedure TPendingCommand.VerifyLines;
 var
-  L: TStringList;
-  S, Shown: string;
-  I: Integer;
+  Lines: TStringList;
+  NoLine, Shown: string;
+  Index: Integer;
 begin
   Shown := #10'Output of "' + FTitle + '":'#10;
   if FOutput = '' then Shown := Shown + '(nothing)' else Shown := Shown + Shorten(FOutput);
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.CaseSensitive := True;
-    L.Text := FOutput;
+    Lines.CaseSensitive := True;
+    Lines.Text := FOutput;
     if FSilent then Check(FOutput = '', 'The command should not write anything.' + Shown);
-    for S in FNoLines do Check(L.IndexOf(S) < 0, 'The output should not have the line "' + S + '".' + Shown);
+    for NoLine in FNoLines do Check(Lines.IndexOf(NoLine) < 0, 'The output should not have the line "' + NoLine + '".' + Shown);
     { each expected line consumes one from the output: expecting two equal lines requires two equal lines }
-    for S in FLines do
+    for NoLine in FLines do
     begin
-      I := 0;
-      while (I < L.Count) and (L[I] <> S) do Inc(I);
-      Check(I < L.Count, 'The output does not have the line "' + S + '".' + Shown);
-      L.Delete(I);
+      Index := 0;
+      while (Index < Lines.Count) and (Lines[Index] <> NoLine) do Inc(Index);
+      Check(Index < Lines.Count, 'The output does not have the line "' + NoLine + '".' + Shown);
+      Lines.Delete(Index);
     end;
-    for S in FParts do Check(Pos(S, FOutput) > 0, 'The output does not contain "' + S + '".' + Shown);
-    for S in FNoParts do Check(Pos(S, FOutput) = 0, 'The output should not contain "' + S + '".' + Shown);
+    for NoLine in FParts do Check(Pos(NoLine, FOutput) > 0, 'The output does not contain "' + NoLine + '".' + Shown);
+    for NoLine in FNoParts do Check(Pos(NoLine, FOutput) = 0, 'The output should not contain "' + NoLine + '".' + Shown);
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 

@@ -40,125 +40,125 @@ end;
 
 { the job contents; internal data goes in "fw". Command and Chain are strings: the redis Lua rewrites
   numbers and empty lists, but does not touch what is inside a string }
-function EnvelopeToJson(const E: TJobEnvelope): string;
+function EnvelopeToJson(const Envelope: TJobEnvelope): string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 
   procedure Text(const Key, Value: string);
   begin
     if Value = '' then Exit;
-    W.Add(',"' + Key + '":');
-    W.Text(Value);
+    Writer.Add(',"' + Key + '":');
+    Writer.Text(Value);
   end;
 
   procedure IntOrNull(const Key: string; Value: Int64; Present: Boolean);
   begin
-    W.Add(',"' + Key + '":');
-    if Present then W.Int(Value) else W.Null;
+    Writer.Add(',"' + Key + '":');
+    if Present then Writer.Int(Value) else Writer.Null;
   end;
 
   procedure Bool(const Key: string; Value: Boolean);
   begin
-    W.Add(',"' + Key + '":' + BoolToStr(Value, 'true', 'false'));
+    Writer.Add(',"' + Key + '":' + BoolToStr(Value, 'true', 'false'));
   end;
 
 begin
-  W.Len := 0;
-  W.Buf := '';
-  SetLength(W.Buf, 1024 + Length(E.Command) + Length(E.Chain));
-  W.Add('{"uuid":');
-  W.Text(E.Uuid);
-  W.Add(',"displayName":');
-  W.Text(E.DisplayName);
-  W.Add(',"job":"Clermont.Queue@call"');
-  IntOrNull('maxTries', E.Tries, E.Tries >= 0);
-  IntOrNull('maxExceptions', E.MaxExceptions, E.MaxExceptions > 0);
-  Bool('failOnTimeout', E.FailOnTimeout);
-  W.Add(',"backoff":');
-  if E.Backoff = '' then W.Null else W.Text(E.Backoff);
-  IntOrNull('timeout', E.Timeout, E.Timeout >= 0);
-  IntOrNull('retryUntil', E.RetryUntil, E.RetryUntil > 0);
-  Bool('deleteWhenMissingModels', E.DeleteWhenMissingModels);
-  W.Add(',"data":{"commandName":');
-  W.Text(E.ClassName);
-  W.Add(',"command":');
-  W.Text(E.Command);
-  Text('batchId', E.BatchId);
-  W.Add('},"createdAt":');
-  W.Int(QueueNow);
-  IntOrNull('delay', E.Delay, E.Delay > 0);
-  W.Add(',"fw":{"v":1');
-  if not E.BatchCounted then Bool('callback', True);
-  Text('connection', E.Connection);
-  Text('queue', E.Queue);
-  if E.RetryFor > 0 then IntOrNull('retryFor', E.RetryFor, True);
-  if E.Commit <> cmDefault then IntOrNull('commit', Ord(E.Commit), True);
-  Text('uniqueKey', E.UniqueKey);
-  Text('uniqueOwner', E.UniqueOwner);
-  Text('uniqueVia', E.UniqueVia);
-  if E.UniqueFor > 0 then IntOrNull('uniqueFor', E.UniqueFor, True);
-  if E.UniqueUntil then Bool('uniqueUntil', True);
-  Text('chain', E.Chain);
-  Text('chainConnection', E.ChainConnection);
-  Text('chainQueue', E.ChainQueue);
-  Text('chainCatch', E.ChainCatch);
-  Text('context', E.Context);
-  if E.Exceptions > 0 then IntOrNull('exceptions', E.Exceptions, True);
-  W.Add('}}');
-  Result := W.Done;
+  Writer.Len := 0;
+  Writer.Buf := '';
+  SetLength(Writer.Buf, 1024 + Length(Envelope.Command) + Length(Envelope.Chain));
+  Writer.Add('{"uuid":');
+  Writer.Text(Envelope.Uuid);
+  Writer.Add(',"displayName":');
+  Writer.Text(Envelope.DisplayName);
+  Writer.Add(',"job":"Clermont.Queue@call"');
+  IntOrNull('maxTries', Envelope.Tries, Envelope.Tries >= 0);
+  IntOrNull('maxExceptions', Envelope.MaxExceptions, Envelope.MaxExceptions > 0);
+  Bool('failOnTimeout', Envelope.FailOnTimeout);
+  Writer.Add(',"backoff":');
+  if Envelope.Backoff = '' then Writer.Null else Writer.Text(Envelope.Backoff);
+  IntOrNull('timeout', Envelope.Timeout, Envelope.Timeout >= 0);
+  IntOrNull('retryUntil', Envelope.RetryUntil, Envelope.RetryUntil > 0);
+  Bool('deleteWhenMissingModels', Envelope.DeleteWhenMissingModels);
+  Writer.Add(',"data":{"commandName":');
+  Writer.Text(Envelope.ClassName);
+  Writer.Add(',"command":');
+  Writer.Text(Envelope.Command);
+  Text('batchId', Envelope.BatchId);
+  Writer.Add('},"createdAt":');
+  Writer.Int(QueueNow);
+  IntOrNull('delay', Envelope.Delay, Envelope.Delay > 0);
+  Writer.Add(',"fw":{"v":1');
+  if not Envelope.BatchCounted then Bool('callback', True);
+  Text('connection', Envelope.Connection);
+  Text('queue', Envelope.Queue);
+  if Envelope.RetryFor > 0 then IntOrNull('retryFor', Envelope.RetryFor, True);
+  if Envelope.Commit <> cmDefault then IntOrNull('commit', Ord(Envelope.Commit), True);
+  Text('uniqueKey', Envelope.UniqueKey);
+  Text('uniqueOwner', Envelope.UniqueOwner);
+  Text('uniqueVia', Envelope.UniqueVia);
+  if Envelope.UniqueFor > 0 then IntOrNull('uniqueFor', Envelope.UniqueFor, True);
+  if Envelope.UniqueUntil then Bool('uniqueUntil', True);
+  Text('chain', Envelope.Chain);
+  Text('chainConnection', Envelope.ChainConnection);
+  Text('chainQueue', Envelope.ChainQueue);
+  Text('chainCatch', Envelope.ChainCatch);
+  Text('context', Envelope.Context);
+  if Envelope.Exceptions > 0 then IntOrNull('exceptions', Envelope.Exceptions, True);
+  Writer.Add('}}');
+  Result := Writer.Done;
 end;
 
-function EnvelopeFromJson(J: TJson): TJobEnvelope;
+function EnvelopeFromJson(Json: TJson): TJobEnvelope;
 
   function Text(From: TJson; const Key: string): string;
   var
-    V: TJson;
+    Value: TJson;
   begin
     Result := '';
     if From = nil then Exit;
-    V := From.Find(Key);
-    if (V <> nil) and (V.Kind = jkString) then Result := V.AsString;
+    Value := From.Find(Key);
+    if (Value <> nil) and (Value.Kind = jkString) then Result := Value.AsString;
   end;
 
   function Int(From: TJson; const Key: string; Default: Int64): Int64;
   var
-    V: TJson;
+    Value: TJson;
   begin
     Result := Default;
     if From = nil then Exit;
-    V := From.Find(Key);
-    if (V <> nil) and (V.Kind = jkNumber) and not V.TryInt(Result) then Result := Default;
+    Value := From.Find(Key);
+    if (Value <> nil) and (Value.Kind = jkNumber) and not Value.TryInt(Result) then Result := Default;
   end;
 
   function Bool(From: TJson; const Key: string): Boolean;
   var
-    V: TJson;
+    Value: TJson;
   begin
     Result := False;
     if From = nil then Exit;
-    V := From.Find(Key);
-    Result := (V <> nil) and (V.Kind = jkBool) and V.AsBool;
+    Value := From.Find(Key);
+    Result := (Value <> nil) and (Value.Kind = jkBool) and Value.AsBool;
   end;
 
 var
   Data, Fw: TJson;
 begin
   Result := Default(TJobEnvelope);
-  Data := J.Find('data');
-  Fw := J.Find('fw');
-  Result.Uuid := Text(J, 'uuid');
-  Result.DisplayName := Text(J, 'displayName');
+  Data := Json.Find('data');
+  Fw := Json.Find('fw');
+  Result.Uuid := Text(Json, 'uuid');
+  Result.DisplayName := Text(Json, 'displayName');
   Result.ClassName := Text(Data, 'commandName');
   Result.Command := Text(Data, 'command');
   Result.BatchId := Text(Data, 'batchId');
-  Result.Tries := Int(J, 'maxTries', -1);
-  Result.MaxExceptions := Int(J, 'maxExceptions', 0);
-  Result.FailOnTimeout := Bool(J, 'failOnTimeout');
-  Result.Backoff := Text(J, 'backoff');
-  Result.Timeout := Int(J, 'timeout', -1);
-  Result.RetryUntil := Int(J, 'retryUntil', 0);
-  Result.DeleteWhenMissingModels := Bool(J, 'deleteWhenMissingModels');
-  Result.Delay := Int(J, 'delay', 0);
+  Result.Tries := Int(Json, 'maxTries', -1);
+  Result.MaxExceptions := Int(Json, 'maxExceptions', 0);
+  Result.FailOnTimeout := Bool(Json, 'failOnTimeout');
+  Result.Backoff := Text(Json, 'backoff');
+  Result.Timeout := Int(Json, 'timeout', -1);
+  Result.RetryUntil := Int(Json, 'retryUntil', 0);
+  Result.DeleteWhenMissingModels := Bool(Json, 'deleteWhenMissingModels');
+  Result.Delay := Int(Json, 'delay', 0);
   Result.BatchCounted := not Bool(Fw, 'callback');
   Result.Connection := Text(Fw, 'connection');
   Result.Queue := Text(Fw, 'queue');
@@ -178,52 +178,52 @@ begin
 end;
 
 { sets the batch on the envelope and on all those that follow it in the chain }
-procedure AssignBatch(var E: TJobEnvelope; const BatchId: string);
+procedure AssignBatch(var Envelope: TJobEnvelope; const BatchId: string);
 var
-  C: TJson;
+  Child: TJson;
   Item: TJobEnvelope;
-  S: string;
+  Text: string;
 begin
-  E.BatchId := BatchId;
-  if E.Chain = '' then Exit;
-  S := '';
-  C := ParseJson(E.Chain).First;
-  while C <> nil do
+  Envelope.BatchId := BatchId;
+  if Envelope.Chain = '' then Exit;
+  Text := '';
+  Child := ParseJson(Envelope.Chain).First;
+  while Child <> nil do
   begin
-    Item := EnvelopeFromJson(C);
+    Item := EnvelopeFromJson(Child);
     AssignBatch(Item, BatchId);
-    if S <> '' then S := S + ',';
-    S := S + EnvelopeToJson(Item);
-    C := C.Next;
+    if Text <> '' then Text := Text + ',';
+    Text := Text + EnvelopeToJson(Item);
+    Child := Child.Next;
   end;
-  E.Chain := '[' + S + ']';
+  Envelope.Chain := '[' + Text + ']';
 end;
 
 { ---------- uniqueness ---------- }
 
-function UniqueStore(const E: TJobEnvelope): TCacheStore;
+function UniqueStore(const Envelope: TJobEnvelope): TCacheStore;
 begin
-  if E.UniqueVia = '' then Result := Cache.Driver else Result := Cache.Store(E.UniqueVia).Driver;
+  if Envelope.UniqueVia = '' then Result := Cache.Driver else Result := Cache.Store(Envelope.UniqueVia).Driver;
 end;
 
-function TakeUnique(var E: TJobEnvelope): Boolean;
+function TakeUnique(var Envelope: TJobEnvelope): Boolean;
 begin
   { uniqueness does not apply to batch jobs }
-  if (E.UniqueKey = '') or (E.BatchId <> '') then Exit(True);
+  if (Envelope.UniqueKey = '') or (Envelope.BatchId <> '') then Exit(True);
   { in this process's memory, the worker could not release the lock: the second dispatch would never get in again }
-  if (UniqueStore(E) is TArrayStore) and not Queue.Connection(E.Connection).Immediate then
+  if (UniqueStore(Envelope) is TArrayStore) and not Queue.Connection(Envelope.Connection).Immediate then
     raise EQueue.CreateFmt('%s is unique, and the worker cannot see the "array" cache. Use CACHE_STORE=file, database or redis, or UniqueVia',
-      [E.DisplayName]);
-  E.UniqueOwner := Str.Random(24);
-  Result := UniqueStore(E).Acquire(E.UniqueKey, E.UniqueOwner, E.UniqueFor);
+      [Envelope.DisplayName]);
+  Envelope.UniqueOwner := Str.Random(24);
+  Result := UniqueStore(Envelope).Acquire(Envelope.UniqueKey, Envelope.UniqueOwner, Envelope.UniqueFor);
 end;
 
-procedure DropUnique(const E: TJobEnvelope);
+procedure DropUnique(const Envelope: TJobEnvelope);
 begin
-  if E.UniqueOwner = '' then Exit;
+  if Envelope.UniqueOwner = '' then Exit;
   try
-    UniqueStore(E).Release(E.UniqueKey, E.UniqueOwner);
+    UniqueStore(Envelope).Release(Envelope.UniqueKey, Envelope.UniqueOwner);
   except
-    on X: Exception do Report(X);
+    on Failure: Exception do Report(Failure);
   end;
 end;

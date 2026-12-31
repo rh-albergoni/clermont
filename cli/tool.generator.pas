@@ -52,40 +52,40 @@ function LoadStub(const Name: string): string;
 { replaces the {{ marker }} and saves. Error if any is left }
 procedure RenderStub(const StubName, Target: string; const Pairs: array of string; Force: Boolean);
 { 'customer', 'store_customer' -> 'Customer', 'StoreCustomer' }
-function StudlyCase(const S: string): string;
+function StudlyCase(const Text: string): string;
 { a letter followed by letters, numbers and _ }
-function ValidName(const S: string): Boolean;
+function ValidName(const Text: string): Boolean;
 
 implementation
 
-function StudlyCase(const S: string): string;
+function StudlyCase(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
   Up: Boolean;
 begin
   Result := '';
   Up := True;
-  for C in S do
-    if C in ['_', '-', ' '] then Up := True
+  for Character in Text do
+    if Character in ['_', '-', ' '] then Up := True
     else
     begin
-      if Up then Result := Result + UpCase(C) else Result := Result + C;
+      if Up then Result := Result + UpCase(Character) else Result := Result + Character;
       Up := False;
     end;
 end;
 
-function ValidName(const S: string): Boolean;
+function ValidName(const Text: string): Boolean;
 var
-  C: Char;
+  Character: Char;
 begin
-  if (S = '') or (Length(S) > 100) or not (S[1] in ['A'..'Z', 'a'..'z']) then Exit(False);
-  for C in S do
-    if not (C in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Exit(False);
+  if (Text = '') or (Length(Text) > 100) or not (Text[1] in ['A'..'Z', 'a'..'z']) then Exit(False);
+  for Character in Text do
+    if not (Character in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Exit(False);
   Result := True;
 end;
 
 { names that would generate a unit that does not compile, or that would hide a Free Pascal one }
-function CheckUnitName(const S: string): string;
+function CheckUnitName(const Text: string): string;
 const
   Reserved: array[0..67] of string = ('and', 'array', 'as', 'asm', 'begin', 'case', 'class', 'const', 'constructor', 'destructor',
     'dispinterface', 'div', 'do', 'downto', 'else', 'end', 'except', 'exports', 'file', 'finalization', 'finally', 'for', 'function',
@@ -100,9 +100,9 @@ var
 begin
   Result := '';
   for Item in Reserved do
-    if CompareText(Item, S) = 0 then Exit(S + ' is a Pascal reserved word; choose another name.');
+    if CompareText(Item, Text) = 0 then Exit(Text + ' is a Pascal reserved word; choose another name.');
   for Item in Taken do
-    if CompareText(Item, S) = 0 then Exit(S + ' is the name of a Free Pascal unit; choose another name.');
+    if CompareText(Item, Text) = 0 then Exit(Text + ' is the name of a Free Pascal unit; choose another name.');
 end;
 
 function LoadStub(const Name: string): string;
@@ -165,13 +165,13 @@ end;
 function TGeneratorCommand.Handle: Integer;
 var
   Name, Target, Other, Part: string;
-  P: Integer;
+  Position: Integer;
 begin
   RequireProject;
   Name := StringReplace(Argument('name'), '\', '/', [rfReplaceAll]);
-  P := LastDelimiter('/', Name);
-  FSub := Copy(Name, 1, P);
-  FUnit := Copy(Name, P + 1, MaxInt);
+  Position := LastDelimiter('/', Name);
+  FSub := Copy(Name, 1, Position);
+  FUnit := Copy(Name, Position + 1, MaxInt);
   if CompareText(ExtractFileExt(FUnit), '.pas') = 0 then FUnit := ChangeFileExt(FUnit, '');
   FUnit := StudlyCase(FUnit);
   if not ValidName(FUnit) then Fail('Invalid name: ' + Argument('name') + '. Use letters, numbers and _, e.g. CustomerController');
@@ -206,20 +206,20 @@ end;
 
 function TStubPublishCommand.Handle: Integer;
 var
-  R: TSearchRec;
-  N: Integer;
+  Entry: TSearchRec;
+  Count: Integer;
 begin
   RequireProject;
   if not ForceDirectories(BasePath('stubs')) then Fail('Could not create stubs/');
-  N := 0;
-  if FindFirst(FrameworkPath('stubs/*.stub'), faAnyFile, R) = 0 then
+  Count := 0;
+  if FindFirst(FrameworkPath('stubs/*.stub'), faAnyFile, Entry) = 0 then
     repeat
-      if FileExists(BasePath('stubs/' + R.Name)) and not HasOption('force') then Continue;
-      WriteFile(BasePath('stubs/' + R.Name), ReadFile(FrameworkPath('stubs/' + R.Name)));
-      Inc(N);
-    until FindNext(R) <> 0;
-  FindClose(R);
-  Info(IntToStr(N) + ' stub(s) copied to stubs/.');
+      if FileExists(BasePath('stubs/' + Entry.Name)) and not HasOption('force') then Continue;
+      WriteFile(BasePath('stubs/' + Entry.Name), ReadFile(FrameworkPath('stubs/' + Entry.Name)));
+      Inc(Count);
+    until FindNext(Entry) <> 0;
+  FindClose(Entry);
+  Info(IntToStr(Count) + ' stub(s) copied to stubs/.');
   Result := 0;
 end;
 

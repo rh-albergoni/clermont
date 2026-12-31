@@ -23,38 +23,38 @@ end;
 
 procedure Dispatch(Command: TCommand);
 var
-  D: TCommandDef;
-  C: TCliCommand;
-  O: TOptions;
+  Definition: TCommandDef;
+  CliCommand: TCliCommand;
+  Options: TOptions;
   I: Integer;
-  S: string;
-  WasTarget: procedure(const S: string) of object;
+  Item: string;
+  WasTarget: procedure(const Item: string) of object;
   WasColor: Boolean;
 begin
-  D := Command.Definition;
-  O := Default(TOptions);
-  for I := 0 to High(D.Items) do
+  Definition := Command.Definition;
+  Options := Default(TOptions);
+  for I := 0 to High(Definition.Items) do
   begin
-    if not D.Items[I].Given then Continue;
-    if D.Items[I].IsOption and not D.Items[I].TakesValue then
+    if not Definition.Items[I].Given then Continue;
+    if Definition.Items[I].IsOption and not Definition.Items[I].TakesValue then
     begin
-      O.Add(D.Items[I].Name);
+      Options.Add(Definition.Items[I].Name);
       Continue;
     end;
-    for S in D.Items[I].Values do
-      if D.Items[I].IsOption then O.Add(D.Items[I].Name, S) else O.AddArg(S);
+    for Item in Definition.Items[I].Values do
+      if Definition.Items[I].IsOption then Options.Add(Definition.Items[I].Name, Item) else Options.AddArg(Item);
   end;
-  if not Command.Interactive then O.Add('no-interaction');
+  if not Command.Interactive then Options.Add('no-interaction');
   { a migration can call Cli.Call('db:seed') }
   WasTarget := CliTarget;
   WasColor := CliTargetColor;
   CliTarget := @Command.Output.Write;
   CliTargetColor := Command.Output.Color;
   try
-    for C in All do
-      if C.Name = D.Name then
+    for CliCommand in All do
+      if CliCommand.Name = Definition.Name then
       begin
-        Command.ExitCode := RunCommand(C, O);
+        Command.ExitCode := RunCommand(CliCommand, Options);
         Break;
       end;
   finally
@@ -65,14 +65,14 @@ end;
 
 procedure RegisterCli(const List: TCliCommands);
 var
-  C: TCliCommand;
+  CliCommand: TCliCommand;
 begin
   CliEnvironment := @Environment;
-  for C in List do
+  for CliCommand in List do
   begin
     SetLength(All, Length(All) + 1);
-    All[High(All)] := C;
-    Cli.Command(Trim(C.Name + ' ' + C.Signature), @Dispatch).Purpose(C.Description);
+    All[High(All)] := CliCommand;
+    Cli.Command(Trim(CliCommand.Name + ' ' + CliCommand.Signature), @Dispatch).Purpose(CliCommand.Description);
   end;
 end;
 

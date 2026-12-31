@@ -39,7 +39,7 @@ type
   { relative jumps: a fragment can be copied or moved without adjustment }
   TRegexInst = record
     Op: TRegexOp;
-    X, Y: Integer;
+    First, Second: Integer;
   end;
 
   { Immutable once created: can be used by several threads }
@@ -54,11 +54,11 @@ type
     FNoCase, FMulti, FDotAll, FFree: Boolean;
     FDepth: Integer;
     procedure Error(const Msg: string);
-    procedure Emit(Op: TRegexOp; X: Integer = 0; Y: Integer = 0);
-    procedure Insert(At: Integer; Op: TRegexOp; X, Y: Integer);
+    procedure Emit(Op: TRegexOp; Position: Integer = 0; Other: Integer = 0);
+    procedure Insert(At: Integer; Op: TRegexOp; Position, Other: Integer);
     procedure CopyRange(At, Len: Integer);
-    procedure EmitChar(C: Cardinal);
-    procedure EmitSet(var S: TCharSet);
+    procedure EmitChar(Code: Cardinal);
+    procedure EmitSet(var CharSet: TCharSet);
     procedure Alternation;
     procedure Sequence;
     procedure Atom;
@@ -66,23 +66,23 @@ type
     procedure Quantifier(Start: Integer);
     procedure Escape;
     procedure ParseClass;
-    function ClassEscape(C: Char; var S: TCharSet): Boolean;
-    function EscapedChar(C: Char): Cardinal;
-    procedure Category(Negated: Boolean; var S: TCharSet);
+    function ClassEscape(Character: Char; var CharSet: TCharSet): Boolean;
+    function EscapedChar(Character: Char): Cardinal;
+    procedure Category(Negated: Boolean; var CharSet: TCharSet);
     function ReadChar: Cardinal;
-    function Flags(P: PChar; Len: Integer; Value: Boolean): Boolean;
-    function InSet(const S: TCharSet; C: Cardinal): Boolean;
-    function IsWordAt(P, First, Last: PChar; Before: Boolean): Boolean;
-    function Run(Start: Integer; P, First, Last: PChar; Anchored: Boolean; var Steps: Integer): TRegexResult;
+    function Flags(Cursor: PChar; Len: Integer; Value: Boolean): Boolean;
+    function InSet(const CharSet: TCharSet; Code: Cardinal): Boolean;
+    function IsWordAt(Cursor, First, Last: PChar; Before: Boolean): Boolean;
+    function Run(Start: Integer; Cursor, First, Last: PChar; Anchored: Boolean; var Steps: Integer): TRegexResult;
   public
     constructor Create(const Pattern: string);
-    function Match(const S: string): TRegexResult; overload;
+    function Match(const Text: string): TRegexResult; overload;
     { Budget: steps that can still be spent, across several calls; when it reaches zero, returns rmLimit }
-    function Match(const S: string; var Budget: Integer): TRegexResult; overload;
+    function Match(const Text: string; var Budget: Integer): TRegexResult; overload;
   end;
 
-{ position right after the delimited pattern that starts at P (options included); nil if it does not end }
-function EndOfPattern(P: PChar): PChar;
+{ position right after the delimited pattern that starts at Cursor (options included); nil if it does not end }
+function EndOfPattern(Cursor: PChar): PChar;
 
 implementation
 
@@ -92,79 +92,79 @@ const
   { instructions visited per text: about 0.1 s in the worst case }
   MaxSteps = 10 * 1000 * 1000;
 
-function CloseOf(C: Char): Char;
+function CloseOf(Character: Char): Char;
 begin
-  case C of
+  case Character of
     '(': Result := ')';
     '[': Result := ']';
     '{': Result := '}';
     '<': Result := '>';
   else
-    Result := C;
+    Result := Character;
   end;
 end;
 
-function EndOfPattern(P: PChar): PChar;
+function EndOfPattern(Cursor: PChar): PChar;
 var
   Open, Close: Char;
   Level: Integer;
 begin
   Result := nil;
-  if P^ in [#0..' ', 'a'..'z', 'A'..'Z', '0'..'9', '\'] then Exit;
-  Open := P^;
+  if Cursor^ in [#0..' ', 'a'..'z', 'A'..'Z', '0'..'9', '\'] then Exit;
+  Open := Cursor^;
   Close := CloseOf(Open);
   Level := 1;
-  Inc(P);
-  while P^ <> #0 do
+  Inc(Cursor);
+  while Cursor^ <> #0 do
   begin
-    if P^ = '\' then
+    if Cursor^ = '\' then
     begin
-      Inc(P);
-      if P^ = #0 then Exit;
+      Inc(Cursor);
+      if Cursor^ = #0 then Exit;
     end
-    else if P^ = Close then
+    else if Cursor^ = Close then
     begin
       Dec(Level);
       if Level = 0 then
       begin
-        Inc(P);
-        while P^ in ['a'..'z', 'A'..'Z'] do Inc(P);
-        Exit(P);
+        Inc(Cursor);
+        while Cursor^ in ['a'..'z', 'A'..'Z'] do Inc(Cursor);
+        Exit(Cursor);
       end;
     end
-    else if P^ = Open then
+    else if Cursor^ = Open then
       Inc(Level);
-    Inc(P);
+    Inc(Cursor);
   end;
 end;
 
 { ---------- compiling ---------- }
 
-procedure AddRange(var S: TCharSet; Lo, Hi: Cardinal);
+procedure AddRange(var CharSet: TCharSet; Lo, Hi: Cardinal);
 var
-  N: Integer;
+  Size: Integer;
 begin
-  N := Length(S.Ranges);
-  SetLength(S.Ranges, N + 1);
-  S.Ranges[N].Lo := Lo;
-  S.Ranges[N].Hi := Hi;
+  Size := Length(CharSet.Ranges);
+  SetLength(CharSet.Ranges, Size + 1);
+  CharSet.Ranges[Size].Lo := Lo;
+  CharSet.Ranges[Size].Hi := Hi;
 end;
 
 constructor TRegex.Create(const Pattern: string);
 var
-  P, Stop: PChar;
+  Cursor, Stop: PChar;
 begin
-  P := PChar(Pattern);
-  Stop := EndOfPattern(P);
-  if (Stop = nil) or (Stop <> P + Length(Pattern)) then
+  Cursor := PChar(Pattern);
+  Stop := EndOfPattern(Cursor);
+  if (Stop = nil) or (Stop <> Cursor + Length(Pattern)) then
     raise ERegex.Create('Regular expression without delimiters (use /.../): ' + Pattern);
   FStop := Stop;
-  repeat Dec(FStop) until FStop^ = CloseOf(P^);
+  repeat Dec(FStop) until FStop^ = CloseOf(Cursor^);
   if not Flags(FStop + 1, Stop - FStop - 1, True) then
     raise ERegex.Create('Unknown option in regular expression: ' + Pattern);
   if not ValidUtf8(Pattern) then
     raise ERegex.Create('Regular expression with invalid UTF-8');
-  FP := P + 1;
+  FP := Cursor + 1;
   try
     Alternation;
     if FP < FStop then Error('unmatched ")"');
@@ -184,12 +184,12 @@ begin
   raise ERegex.Create('Regular expression: ' + Msg);
 end;
 
-function TRegex.Flags(P: PChar; Len: Integer; Value: Boolean): Boolean;
+function TRegex.Flags(Cursor: PChar; Len: Integer; Value: Boolean): Boolean;
 begin
   Result := False;
   while Len > 0 do
   begin
-    case P^ of
+    case Cursor^ of
       'i': FNoCase := Value;
       'm': FMulti := Value;
       's': FDotAll := Value;
@@ -199,25 +199,25 @@ begin
     else
       Exit;
     end;
-    Inc(P);
+    Inc(Cursor);
     Dec(Len);
   end;
   Result := True;
 end;
 
-procedure TRegex.Emit(Op: TRegexOp; X, Y: Integer);
+procedure TRegex.Emit(Op: TRegexOp; Position, Other: Integer);
 begin
-  Insert(FCount, Op, X, Y);
+  Insert(FCount, Op, Position, Other);
 end;
 
-procedure TRegex.Insert(At: Integer; Op: TRegexOp; X, Y: Integer);
+procedure TRegex.Insert(At: Integer; Op: TRegexOp; Position, Other: Integer);
 begin
   if FCount >= MaxProgram then Error('too large');
   if FCount = Length(FProg) then SetLength(FProg, FCount * 2 + 32);
   if At < FCount then Move(FProg[At], FProg[At + 1], (FCount - At) * SizeOf(TRegexInst));
   FProg[At].Op := Op;
-  FProg[At].X := X;
-  FProg[At].Y := Y;
+  FProg[At].First := Position;
+  FProg[At].Second := Other;
   Inc(FCount);
 end;
 
@@ -225,7 +225,7 @@ procedure TRegex.CopyRange(At, Len: Integer);
 var
   I: Integer;
 begin
-  for I := At to At + Len - 1 do Emit(FProg[I].Op, FProg[I].X, FProg[I].Y);
+  for I := At to At + Len - 1 do Emit(FProg[I].Op, FProg[I].First, FProg[I].Second);
 end;
 
 function TRegex.ReadChar: Cardinal;
@@ -234,61 +234,61 @@ begin
   Result := NextChar(FP, FStop);
 end;
 
-procedure TRegex.EmitChar(C: Cardinal);
+procedure TRegex.EmitChar(Code: Cardinal);
 var
-  S: TCharSet;
+  CharSet: TCharSet;
 begin
-  if FNoCase and ((UpperChar(C) <> C) or (LowerChar(C) <> C)) then
+  if FNoCase and ((UpperChar(Code) <> Code) or (LowerChar(Code) <> Code)) then
   begin
-    S := Default(TCharSet);
-    AddRange(S, C, C);
-    EmitSet(S);
+    CharSet := Default(TCharSet);
+    AddRange(CharSet, Code, Code);
+    EmitSet(CharSet);
   end
   else
-    Emit(opChar, Integer(C));
+    Emit(opChar, Integer(Code));
 end;
 
-procedure TRegex.EmitSet(var S: TCharSet);
+procedure TRegex.EmitSet(var CharSet: TCharSet);
 var
-  C: Char;
+  Character: Char;
 begin
-  S.NoCase := FNoCase;
-  for C := #0 to #127 do
-    if InSet(S, Ord(C) or $80000000) then System.Include(S.Ascii, C);
+  CharSet.NoCase := FNoCase;
+  for Character := #0 to #127 do
+    if InSet(CharSet, Ord(Character) or $80000000) then System.Include(CharSet.Ascii, Character);
   SetLength(FSets, Length(FSets) + 1);
-  FSets[High(FSets)] := S;
+  FSets[High(FSets)] := CharSet;
   Emit(opSet, High(FSets));
 end;
 
 { the high bit asks for the full computation, used only to build the ASCII table }
-function TRegex.InSet(const S: TCharSet; C: Cardinal): Boolean;
+function TRegex.InSet(const CharSet: TCharSet; Code: Cardinal): Boolean;
 var
   I: Integer;
-  U, L: Cardinal;
+  Value, Size: Cardinal;
 begin
-  if C < 128 then Exit(Chr(C) in S.Ascii);
-  C := C and $7FFFFFFF;
+  if Code < 128 then Exit(Chr(Code) in CharSet.Ascii);
+  Code := Code and $7FFFFFFF;
   Result := False;
-  for I := 0 to High(S.Ranges) do
-    if (C >= S.Ranges[I].Lo) and (C <= S.Ranges[I].Hi) then
+  for I := 0 to High(CharSet.Ranges) do
+    if (Code >= CharSet.Ranges[I].Lo) and (Code <= CharSet.Ranges[I].Hi) then
     begin
       Result := True;
       Break;
     end;
-  if not Result and S.NoCase then
+  if not Result and CharSet.NoCase then
   begin
-    U := UpperChar(C);
-    L := LowerChar(C);
-    if (U <> C) or (L <> C) then
-      for I := 0 to High(S.Ranges) do
-        if ((U >= S.Ranges[I].Lo) and (U <= S.Ranges[I].Hi)) or ((L >= S.Ranges[I].Lo) and (L <= S.Ranges[I].Hi)) then
+    Value := UpperChar(Code);
+    Size := LowerChar(Code);
+    if (Value <> Code) or (Size <> Code) then
+      for I := 0 to High(CharSet.Ranges) do
+        if ((Value >= CharSet.Ranges[I].Lo) and (Value <= CharSet.Ranges[I].Hi)) or ((Size >= CharSet.Ranges[I].Lo) and (Size <= CharSet.Ranges[I].Hi)) then
         begin
           Result := True;
           Break;
         end;
   end;
-  if not Result and (S.Cats <> []) then Result := CategoryOf(C) in S.Cats;
-  Result := Result <> S.Neg;
+  if not Result and (CharSet.Cats <> []) then Result := CategoryOf(Code) in CharSet.Cats;
+  Result := Result <> CharSet.Neg;
 end;
 
 procedure TRegex.Alternation;
@@ -313,7 +313,7 @@ begin
     Start := FCount;
     Sequence;
   end;
-  for I := 0 to High(Jumps) do FProg[Jumps[I]].X := FCount - Jumps[I];
+  for I := 0 to High(Jumps) do FProg[Jumps[I]].First := FCount - Jumps[I];
   Dec(FDepth);
 end;
 
@@ -460,7 +460,7 @@ procedure TRegex.Group;
 var
   Look, Start: Integer;
   Neg, OldCase, OldMulti, OldAll, OldFree: Boolean;
-  P: PChar;
+  Cursor: PChar;
 begin
   Inc(FP);
   Look := -1;
@@ -491,15 +491,15 @@ begin
           Inc(FP);
         end;
     else
-      P := FP;
+      Cursor := FP;
       while FP^ in ['a'..'z'] do Inc(FP);
-      if not Flags(P, FP - P, True) then Error('group not supported');
+      if not Flags(Cursor, FP - Cursor, True) then Error('group not supported');
       if FP^ = '-' then
       begin
         Inc(FP);
-        P := FP;
+        Cursor := FP;
         while FP^ in ['a'..'z'] do Inc(FP);
-        if not Flags(P, FP - P, False) then Error('group not supported');
+        if not Flags(Cursor, FP - Cursor, False) then Error('group not supported');
       end;
       if FP^ = ')' then
       begin
@@ -520,83 +520,83 @@ begin
   begin
     Emit(opMatch);
     if Neg then FProg[Look].Op := opNotAhead;
-    FProg[Look].X := Start - Look;
-    FProg[Look].Y := FCount - Look;
+    FProg[Look].First := Start - Look;
+    FProg[Look].Second := FCount - Look;
   end;
 end;
 
 { \d \w \s \h and their negations }
-function TRegex.ClassEscape(C: Char; var S: TCharSet): Boolean;
+function TRegex.ClassEscape(Character: Char; var CharSet: TCharSet): Boolean;
 var
-  T: TCharSet;
+  CurrentCharSet: TCharSet;
   I: Integer;
   Next: Cardinal;
 begin
   Result := True;
-  T := Default(TCharSet);
+  CurrentCharSet := Default(TCharSet);
   { ranges in ascending order, for negation }
-  case C of
+  case Character of
     'd', 'D':
-      if FUnicode then T.Cats := [UGC_DecimalNumber]
-      else AddRange(T, Ord('0'), Ord('9'));
+      if FUnicode then CurrentCharSet.Cats := [UGC_DecimalNumber]
+      else AddRange(CurrentCharSet, Ord('0'), Ord('9'));
     'w', 'W':
       if FUnicode then
       begin
-        T.Cats := catLetter + catMark + catNumber;
-        AddRange(T, Ord('_'), Ord('_'));
+        CurrentCharSet.Cats := catLetter + catMark + catNumber;
+        AddRange(CurrentCharSet, Ord('_'), Ord('_'));
       end
       else
       begin
-        AddRange(T, Ord('0'), Ord('9'));
-        AddRange(T, Ord('A'), Ord('Z'));
-        AddRange(T, Ord('_'), Ord('_'));
-        AddRange(T, Ord('a'), Ord('z'));
+        AddRange(CurrentCharSet, Ord('0'), Ord('9'));
+        AddRange(CurrentCharSet, Ord('A'), Ord('Z'));
+        AddRange(CurrentCharSet, Ord('_'), Ord('_'));
+        AddRange(CurrentCharSet, Ord('a'), Ord('z'));
       end;
     's', 'S', 'h', 'H':
       begin
-        if C in ['s', 'S'] then AddRange(T, 9, 13) else AddRange(T, 9, 9);
-        AddRange(T, 32, 32);
-        if FUnicode or (C in ['h', 'H']) then
+        if Character in ['s', 'S'] then AddRange(CurrentCharSet, 9, 13) else AddRange(CurrentCharSet, 9, 9);
+        AddRange(CurrentCharSet, 32, 32);
+        if FUnicode or (Character in ['h', 'H']) then
         begin
-          if C in ['s', 'S'] then AddRange(T, $85, $85);
-          AddRange(T, $A0, $A0);
-          AddRange(T, $1680, $1680);
-          AddRange(T, $2000, $200A);
-          if C in ['s', 'S'] then AddRange(T, $2028, $2029);
-          AddRange(T, $202F, $202F);
-          AddRange(T, $205F, $205F);
-          AddRange(T, $3000, $3000);
+          if Character in ['s', 'S'] then AddRange(CurrentCharSet, $85, $85);
+          AddRange(CurrentCharSet, $A0, $A0);
+          AddRange(CurrentCharSet, $1680, $1680);
+          AddRange(CurrentCharSet, $2000, $200A);
+          if Character in ['s', 'S'] then AddRange(CurrentCharSet, $2028, $2029);
+          AddRange(CurrentCharSet, $202F, $202F);
+          AddRange(CurrentCharSet, $205F, $205F);
+          AddRange(CurrentCharSet, $3000, $3000);
         end;
       end;
   else
     Exit(False);
   end;
-  if C in ['a'..'z'] then
+  if Character in ['a'..'z'] then
   begin
-    S.Cats := S.Cats + T.Cats;
-    for I := 0 to High(T.Ranges) do AddRange(S, T.Ranges[I].Lo, T.Ranges[I].Hi);
+    CharSet.Cats := CharSet.Cats + CurrentCharSet.Cats;
+    for I := 0 to High(CurrentCharSet.Ranges) do AddRange(CharSet, CurrentCharSet.Ranges[I].Lo, CurrentCharSet.Ranges[I].Hi);
   end
-  else if T.Cats <> [] then
+  else if CurrentCharSet.Cats <> [] then
   begin
     { "_" (connector punctuation) stays out of \W }
-    T.Cats := [0..29] - T.Cats;
-    if C = 'W' then System.Exclude(T.Cats, UGC_ConnectPunctuation);
-    S.Cats := S.Cats + T.Cats;
+    CurrentCharSet.Cats := [0..29] - CurrentCharSet.Cats;
+    if Character = 'W' then System.Exclude(CurrentCharSet.Cats, UGC_ConnectPunctuation);
+    CharSet.Cats := CharSet.Cats + CurrentCharSet.Cats;
   end
   else
   begin
     Next := 0;
-    for I := 0 to High(T.Ranges) do
+    for I := 0 to High(CurrentCharSet.Ranges) do
     begin
-      if T.Ranges[I].Lo > Next then AddRange(S, Next, T.Ranges[I].Lo - 1);
-      Next := T.Ranges[I].Hi + 1;
+      if CurrentCharSet.Ranges[I].Lo > Next then AddRange(CharSet, Next, CurrentCharSet.Ranges[I].Lo - 1);
+      Next := CurrentCharSet.Ranges[I].Hi + 1;
     end;
-    AddRange(S, Next, $10FFFF);
+    AddRange(CharSet, Next, $10FFFF);
   end;
 end;
 
 { FP after \p or \P }
-procedure TRegex.Category(Negated: Boolean; var S: TCharSet);
+procedure TRegex.Category(Negated: Boolean; var CharSet: TCharSet);
 const
   Names: array[0..29] of string[2] = ('Lu', 'Ll', 'Lt', 'Lm', 'Lo', 'Mn', 'Mc', 'Me', 'Nd', 'Nl', 'No', 'Pc', 'Pd',
     'Ps', 'Pe', 'Pi', 'Pf', 'Po', 'Sm', 'Sc', 'Sk', 'So', 'Zs', 'Zl', 'Zp', 'Cc', 'Cf', 'Cs', 'Co', 'Cn');
@@ -634,16 +634,16 @@ begin
   if Name = 'L&' then Cats := [0..2];
   if Cats = [] then Error('unknown category: ' + Name);
   if Negated then Cats := [0..29] - Cats;
-  S.Cats := S.Cats + Cats;
+  CharSet.Cats := CharSet.Cats + Cats;
 end;
 
 { escape that stands for a single character; FP already past the letter }
-function TRegex.EscapedChar(C: Char): Cardinal;
+function TRegex.EscapedChar(Character: Char): Cardinal;
 var
   Digits, Max: Integer;
   Braces: Boolean;
 begin
-  case C of
+  case Character of
     'n': Exit(10);
     'r': Exit(13);
     't': Exit(9);
@@ -680,8 +680,8 @@ begin
         end;
         Exit;
       end;
-    '1'..'9': Error('reference \' + C + ' not supported');
-    '0', 'a'..'d', 'g'..'m', 'o'..'q', 's', 'u'..'w', 'y', 'z', 'A'..'Z': Error('escape \' + C + ' not supported');
+    '1'..'9': Error('reference \' + Character + ' not supported');
+    '0', 'a'..'d', 'g'..'m', 'o'..'q', 's', 'u'..'w', 'y', 'z', 'A'..'Z': Error('escape \' + Character + ' not supported');
   end;
   { punctuation, or a non-ASCII character }
   Dec(FP);
@@ -690,38 +690,38 @@ end;
 
 procedure TRegex.Escape;
 var
-  C: Char;
-  S: TCharSet;
+  Character: Char;
+  CharSet: TCharSet;
 begin
   Inc(FP);
   if FP >= FStop then Error('ends with "\"');
-  C := FP^;
+  Character := FP^;
   Inc(FP);
-  S := Default(TCharSet);
-  case C of
+  CharSet := Default(TCharSet);
+  case Character of
     'b': Emit(opWord);
     'B': Emit(opNotWord);
     'A': Emit(opBegin);
     'z', 'Z': Emit(opEnd);
     'p', 'P':
       begin
-        Category(C = 'P', S);
-        EmitSet(S);
+        Category(Character = 'P', CharSet);
+        EmitSet(CharSet);
       end;
   else
-    if ClassEscape(C, S) then EmitSet(S)
-    else EmitChar(EscapedChar(C));
+    if ClassEscape(Character, CharSet) then EmitSet(CharSet)
+    else EmitChar(EscapedChar(Character));
   end;
 end;
 
 procedure TRegex.ParseClass;
 var
-  S: TCharSet;
+  CharSet: TCharSet;
   Lo, Hi: Cardinal;
   First, Single: Boolean;
-  C: Char;
+  Character: Char;
   Name: string;
-  P: PChar;
+  Cursor: PChar;
 
   { one item; Single = False if it was already added to the set }
   function Item: Cardinal;
@@ -731,24 +731,24 @@ var
     if FP^ <> '\' then Exit(ReadChar);
     Inc(FP);
     if FP >= FStop then Error('ends with "\"');
-    C := FP^;
+    Character := FP^;
     Inc(FP);
-    if C = 'b' then Exit(8);
-    if C in ['p', 'P'] then
+    if Character = 'b' then Exit(8);
+    if Character in ['p', 'P'] then
     begin
-      Category(C = 'P', S);
+      Category(Character = 'P', CharSet);
       Single := False;
     end
-    else if ClassEscape(C, S) then Single := False
-    else Result := EscapedChar(C);
+    else if ClassEscape(Character, CharSet) then Single := False
+    else Result := EscapedChar(Character);
   end;
 
 begin
-  S := Default(TCharSet);
+  CharSet := Default(TCharSet);
   Inc(FP);
   if (FP < FStop) and (FP^ = '^') then
   begin
-    S.Neg := True;
+    CharSet.Neg := True;
     Inc(FP);
   end;
   First := True;
@@ -759,22 +759,22 @@ begin
     First := False;
     if (FP^ = '[') and (FP + 1 < FStop) and (FP[1] = ':') then
     begin
-      P := FP + 2;
-      while (P < FStop) and (P^ in ['a'..'z']) do Inc(P);
-      if (P + 1 < FStop) and (P^ = ':') and (P[1] = ']') then
+      Cursor := FP + 2;
+      while (Cursor < FStop) and (Cursor^ in ['a'..'z']) do Inc(Cursor);
+      if (Cursor + 1 < FStop) and (Cursor^ = ':') and (Cursor[1] = ']') then
       begin
-        SetString(Name, FP + 2, P - FP - 2);
-        FP := P + 2;
+        SetString(Name, FP + 2, Cursor - FP - 2);
+        FP := Cursor + 2;
         case Name of
-          'digit': AddRange(S, 48, 57);
-          'alpha': begin AddRange(S, 65, 90); AddRange(S, 97, 122); end;
-          'alnum': begin AddRange(S, 48, 57); AddRange(S, 65, 90); AddRange(S, 97, 122); end;
-          'word': begin AddRange(S, 48, 57); AddRange(S, 65, 90); AddRange(S, 97, 122); AddRange(S, 95, 95); end;
-          'upper': AddRange(S, 65, 90);
-          'lower': AddRange(S, 97, 122);
-          'xdigit': begin AddRange(S, 48, 57); AddRange(S, 65, 70); AddRange(S, 97, 102); end;
-          'space': begin AddRange(S, 9, 13); AddRange(S, 32, 32); end;
-          'punct': begin AddRange(S, 33, 47); AddRange(S, 58, 64); AddRange(S, 91, 96); AddRange(S, 123, 126); end;
+          'digit': AddRange(CharSet, 48, 57);
+          'alpha': begin AddRange(CharSet, 65, 90); AddRange(CharSet, 97, 122); end;
+          'alnum': begin AddRange(CharSet, 48, 57); AddRange(CharSet, 65, 90); AddRange(CharSet, 97, 122); end;
+          'word': begin AddRange(CharSet, 48, 57); AddRange(CharSet, 65, 90); AddRange(CharSet, 97, 122); AddRange(CharSet, 95, 95); end;
+          'upper': AddRange(CharSet, 65, 90);
+          'lower': AddRange(CharSet, 97, 122);
+          'xdigit': begin AddRange(CharSet, 48, 57); AddRange(CharSet, 65, 70); AddRange(CharSet, 97, 102); end;
+          'space': begin AddRange(CharSet, 9, 13); AddRange(CharSet, 32, 32); end;
+          'punct': begin AddRange(CharSet, 33, 47); AddRange(CharSet, 58, 64); AddRange(CharSet, 91, 96); AddRange(CharSet, 123, 126); end;
         else
           Error('class [:' + Name + ':] unknown');
         end;
@@ -791,33 +791,33 @@ begin
       if not Single then Error('invalid range');
       if Hi < Lo then Error('reversed range');
     end;
-    AddRange(S, Lo, Hi);
+    AddRange(CharSet, Lo, Hi);
   end;
   Inc(FP);
-  EmitSet(S);
+  EmitSet(CharSet);
 end;
 
 { ---------- running ---------- }
 
-function TRegex.IsWordAt(P, First, Last: PChar; Before: Boolean): Boolean;
+function TRegex.IsWordAt(Cursor, First, Last: PChar; Before: Boolean): Boolean;
 var
-  C: Cardinal;
+  Code: Cardinal;
 begin
   if Before then
   begin
-    if P = First then Exit(False);
-    Dec(P);
-    while (P > First) and (Ord(P^) and $C0 = $80) do Dec(P);
+    if Cursor = First then Exit(False);
+    Dec(Cursor);
+    while (Cursor > First) and (Ord(Cursor^) and $C0 = $80) do Dec(Cursor);
   end
-  else if P >= Last then
+  else if Cursor >= Last then
     Exit(False);
-  if P^ < #128 then Exit(P^ in ['0'..'9', 'A'..'Z', '_', 'a'..'z']);
+  if Cursor^ < #128 then Exit(Cursor^ in ['0'..'9', 'A'..'Z', '_', 'a'..'z']);
   if not FUnicode then Exit(False);
-  C := NextChar(P, Last);
-  Result := (C <> BadChar) and (CategoryOf(C) in catLetter + catMark + catNumber);
+  Code := NextChar(Cursor, Last);
+  Result := (Code <> BadChar) and (CategoryOf(Code) in catLetter + catMark + catNumber);
 end;
 
-function TRegex.Run(Start: Integer; P, First, Last: PChar; Anchored: Boolean; var Steps: Integer): TRegexResult;
+function TRegex.Run(Start: Integer; Cursor, First, Last: PChar; Anchored: Boolean; var Steps: Integer): TRegexResult;
 const
   SmallSize = 64;
 var
@@ -825,16 +825,16 @@ var
   Big: array of Integer;
   Cur, Nxt, Swap, Stack, Mark: PInteger;
   CurCount, NxtCount, Gen, I, Pc: Integer;
-  C: Cardinal;
+  Code: Cardinal;
   At: PChar;
   Ok: Boolean;
 
   { follows the paths that do not consume a character, at position At }
   function Follow(FromPc: Integer): TRegexResult;
   var
-    Top, X: Integer;
+    Top, Position: Integer;
     Pass: Boolean;
-    R: TRegexResult;
+    RegexResult: TRegexResult;
     Inst: ^TRegexInst;
   begin
     Result := rmNo;
@@ -843,24 +843,24 @@ var
     while Top > 0 do
     begin
       Dec(Top);
-      X := Stack[Top];
-      if Mark[X] = Gen then Continue;
-      Mark[X] := Gen;
+      Position := Stack[Top];
+      if Mark[Position] = Gen then Continue;
+      Mark[Position] := Gen;
       Inc(Steps);
       if Steps > MaxSteps then Exit(rmLimit);
-      Inst := @FProg[X];
+      Inst := @FProg[Position];
       Pass := False;
       case Inst^.Op of
         opMatch: Exit(rmYes);
         opJump:
           begin
-            Stack[Top] := X + Inst^.X;
+            Stack[Top] := Position + Inst^.First;
             Inc(Top);
           end;
         opSplit:
           begin
-            Stack[Top] := X + Inst^.Y;
-            Stack[Top + 1] := X + Inst^.X;
+            Stack[Top] := Position + Inst^.Second;
+            Stack[Top + 1] := Position + Inst^.First;
             Inc(Top, 2);
           end;
         opBegin: Pass := At = First;
@@ -871,21 +871,21 @@ var
         opNotWord: Pass := IsWordAt(At, First, Last, True) = IsWordAt(At, First, Last, False);
         opAhead, opNotAhead:
           begin
-            R := Run(X + Inst^.X, At, First, Last, True, Steps);
-            if R = rmLimit then Exit(rmLimit);
-            if (R = rmYes) = (Inst^.Op = opAhead) then
+            RegexResult := Run(Position + Inst^.First, At, First, Last, True, Steps);
+            if RegexResult = rmLimit then Exit(rmLimit);
+            if (RegexResult = rmYes) = (Inst^.Op = opAhead) then
             begin
-              Stack[Top] := X + Inst^.Y;
+              Stack[Top] := Position + Inst^.Second;
               Inc(Top);
             end;
           end;
       else
-        Nxt[NxtCount] := X;
+        Nxt[NxtCount] := Position;
         Inc(NxtCount);
       end;
       if Pass then
       begin
-        Stack[Top] := X + 1;
+        Stack[Top] := Position + 1;
         Inc(Top);
       end;
     end;
@@ -908,7 +908,7 @@ begin
   CurCount := 0;
   NxtCount := 0;
   Gen := 1;
-  At := P;
+  At := Cursor;
   Result := Follow(Start);
   if Result <> rmNo then Exit;
   while At < Last do
@@ -917,18 +917,18 @@ begin
     CurCount := NxtCount;
     NxtCount := 0;
     if (CurCount = 0) and Anchored then Exit(rmNo);
-    C := NextChar(At, Last);
-    if C = BadChar then Exit(rmLimit);
+    Code := NextChar(At, Last);
+    if Code = BadChar then Exit(rmLimit);
     Inc(Gen);
     for I := 0 to CurCount - 1 do
     begin
       Pc := Cur[I];
       case FProg[Pc].Op of
-        opChar: Ok := Cardinal(FProg[Pc].X) = C;
-        opSet: Ok := InSet(FSets[FProg[Pc].X], C);
+        opChar: Ok := Cardinal(FProg[Pc].First) = Code;
+        opSet: Ok := InSet(FSets[FProg[Pc].First], Code);
         opAny: Ok := True;
       else
-        Ok := C <> 10;
+        Ok := Code <> 10;
       end;
       if Ok then
       begin
@@ -944,17 +944,17 @@ begin
   end;
 end;
 
-function TRegex.Match(const S: string): TRegexResult;
+function TRegex.Match(const Text: string): TRegexResult;
 var
   Budget: Integer;
 begin
   Budget := MaxSteps;
-  Result := Match(S, Budget);
+  Result := Match(Text, Budget);
 end;
 
-function TRegex.Match(const S: string; var Budget: Integer): TRegexResult;
+function TRegex.Match(const Text: string; var Budget: Integer): TRegexResult;
 var
-  P: PChar;
+  Cursor: PChar;
   Steps, Start: Integer;
 begin
   if Budget <= 0 then Exit(rmLimit);
@@ -962,8 +962,8 @@ begin
   Start := MaxSteps - Budget;
   if Start < 0 then Start := 0;
   Steps := Start;
-  P := PChar(S);
-  Result := Run(0, P, P, P + Length(S), FProg[0].Op = opBegin, Steps);
+  Cursor := PChar(Text);
+  Result := Run(0, Cursor, Cursor, Cursor + Length(Text), FProg[0].Op = opBegin, Steps);
   Dec(Budget, Steps - Start);
 end;
 

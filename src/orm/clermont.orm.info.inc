@@ -4,9 +4,9 @@
 
 destructor TModelInfo.Destroy;
 var
-  R: TRelationDef;
+  Definition: TRelationDef;
 begin
-  for R in Relations do R.Free;
+  for Definition in Relations do Definition.Free;
   inherited Destroy;
 end;
 
@@ -65,12 +65,12 @@ end;
 
 procedure TModelInfo.Pend(const Names: array of string; Op: Integer);
 var
-  N: string;
+  Name: string;
 begin
-  for N in Names do
+  for Name in Names do
   begin
     SetLength(FPending, Length(FPending) + 1);
-    FPending[High(FPending)].Name := N;
+    FPending[High(FPending)].Name := Name;
     Integer(FPending[High(FPending)].Op) := Op;
   end;
 end;
@@ -102,9 +102,9 @@ end;
 
 procedure TModelInfo.HasUuids(const Names: array of string);
 var
-  N: string;
+  Name: string;
 begin
-  for N in Names do AddName(FUniqueNames, N);
+  for Name in Names do AddName(FUniqueNames, Name);
 end;
 
 procedure TModelInfo.HasUlids;
@@ -188,10 +188,10 @@ begin
   for I := 0 to High(Pairs) div 2 do Cast(Pairs[I * 2], Pairs[I * 2 + 1]);
 end;
 
-procedure TModelInfo.Default(const Prop: string; const V: TDbValue);
+procedure TModelInfo.Default(const Prop: string; const Value: TDbValue);
 begin
   Pend([Prop], Ord(poDefault));
-  FPending[High(FPending)].Value := V;
+  FPending[High(FPending)].Value := Value;
 end;
 
 procedure TModelInfo.DateFormat(const Format: string);
@@ -206,21 +206,21 @@ end;
 
 procedure TModelInfo.Touches(const Relations_: array of string);
 var
-  N: string;
+  Name: string;
 begin
-  for N in Relations_ do AddName(FTouches, N);
+  for Name in Relations_ do AddName(FTouches, Name);
 end;
 
 procedure TModelInfo.Include(const Relations_: array of string);
 var
-  N: string;
+  Name: string;
 begin
-  for N in Relations_ do AddName(FIncludes, N);
+  for Name in Relations_ do AddName(FIncludes, Name);
 end;
 
-procedure TModelInfo.PerPage(N: Integer);
+procedure TModelInfo.PerPage(Count: Integer);
 begin
-  FPerPage := N;
+  FPerPage := Count;
 end;
 
 procedure TModelInfo.RouteKey(const Prop: string);
@@ -235,62 +235,62 @@ begin
   FScopes[High(FScopes)].Proc := Proc;
 end;
 
-function EnumNames(T: PTypeInfo): TStringArray;
+function EnumNames(Info: PTypeInfo): TStringArray;
 var
-  D: PTypeData;
+  Data: PTypeData;
   I: Integer;
 begin
-  D := GetTypeData(T);
+  Data := GetTypeData(Info);
   Result := nil;
-  if D^.MinValue <> 0 then raise EModel.Create('Enum must start at zero: ' + T^.Name);
-  SetLength(Result, D^.MaxValue + 1);
-  for I := 0 to D^.MaxValue do Result[I] := GetEnumName(T, I);
+  if Data^.MinValue <> 0 then raise EModel.Create('Enum must start at zero: ' + Info^.Name);
+  SetLength(Result, Data^.MaxValue + 1);
+  for I := 0 to Data^.MaxValue do Result[I] := GetEnumName(Info, I);
 end;
 
 { Field arrives as TClass(nil).FField: the address is the position of the field itself }
 procedure TModelInfo.AddNullable(const Prop: string; T_: PTypeInfo; Size: Integer; Offset: Pointer);
 var
-  P: TModelProp;
-  I, J: Integer;
+  CurrentProp: TModelProp;
+  Index, J: Integer;
 begin
   if PtrUInt(Offset) > 1 shl 20 then
     raise EModel.CreateFmt('Use Model.Nullable<Type>(''%s'', %s(nil).F%s)', [Prop, Cls.ClassName, Prop]);
   if PropOf(Prop) >= 0 then raise EModel.Create('Duplicate property: ' + Prop);
-  P := System.Default(TModelProp);
-  P.Name := Prop;
-  P.Col := SnakeCase(Prop);
+  CurrentProp := System.Default(TModelProp);
+  CurrentProp.Name := Prop;
+  CurrentProp.Col := SnakeCase(Prop);
   case T_^.Kind of
-    tkInt64, tkQWord: P.Kind := pkInt64;
+    tkInt64, tkQWord: CurrentProp.Kind := pkInt64;
     tkInteger:
-      if GetTypeData(T_)^.OrdType = otSLong then P.Kind := pkInt32
+      if GetTypeData(T_)^.OrdType = otSLong then CurrentProp.Kind := pkInt32
       else raise EModel.CreateFmt('%s.%s: use TNullable<Integer> or <Int64>', [Cls.ClassName, Prop]);
-    tkBool: P.Kind := pkBool;
-    tkAString: P.Kind := pkText;
+    tkBool: CurrentProp.Kind := pkBool;
+    tkAString: CurrentProp.Kind := pkText;
     tkEnumeration:
       begin
-        P.Kind := pkEnum;
-        P.Names := EnumNames(T_);
+        CurrentProp.Kind := pkEnum;
+        CurrentProp.Names := EnumNames(T_);
       end;
     tkFloat:
-      if T_ = TypeInfo(TDateTime) then P.Kind := pkDateTime
-      else if T_ = TypeInfo(TDate) then P.Kind := pkDate
-      else if GetTypeData(T_)^.FloatType = ftCurr then P.Kind := pkMoney
-      else if GetTypeData(T_)^.FloatType = ftDouble then P.Kind := pkDouble
+      if T_ = TypeInfo(TDateTime) then CurrentProp.Kind := pkDateTime
+      else if T_ = TypeInfo(TDate) then CurrentProp.Kind := pkDate
+      else if GetTypeData(T_)^.FloatType = ftCurr then CurrentProp.Kind := pkMoney
+      else if GetTypeData(T_)^.FloatType = ftDouble then CurrentProp.Kind := pkDouble
       else raise EModel.CreateFmt('%s.%s: use TNullable<Double> or <Currency>', [Cls.ClassName, Prop]);
   else
     raise EModel.CreateFmt('%s.%s: type not supported in TNullable', [Cls.ClassName, Prop]);
   end;
-  P.Size := Size;
-  P.Direct := True;
-  P.IsNullable := True;
-  P.Offset := PtrUInt(Offset);
-  P.HasOffset := P.Offset + PtrUInt(Size); { FHas comes right after FValue }
+  CurrentProp.Size := Size;
+  CurrentProp.Direct := True;
+  CurrentProp.IsNullable := True;
+  CurrentProp.Offset := PtrUInt(Offset);
+  CurrentProp.HasOffset := CurrentProp.Offset + PtrUInt(Size); { FHas comes right after FValue }
   { goes in the order in which the field was declared }
-  I := 0;
-  while (I < Length(Props)) and (not Props[I].Direct or (Props[I].Offset < P.Offset)) do Inc(I);
+  Index := 0;
+  while (Index < Length(Props)) and (not Props[Index].Direct or (Props[Index].Offset < CurrentProp.Offset)) do Inc(Index);
   SetLength(Props, Length(Props) + 1);
-  for J := High(Props) downto I + 1 do Props[J] := Props[J - 1];
-  Props[I] := P;
+  for J := High(Props) downto Index + 1 do Props[J] := Props[J - 1];
+  Props[Index] := CurrentProp;
 end;
 
 generic procedure TModelInfo.Nullable<T>(const Prop: string; var Field: specialize TNullable<T>);
@@ -358,11 +358,11 @@ begin
   Result.FThrough := Through;
 end;
 
-procedure SetMorph(R: TRelationDef; const Morph: string);
+procedure SetMorph(Relation: TRelationDef; const Morph: string);
 begin
-  R.FMorphName := Morph;
-  R.FMorphType := Morph + '_type';
-  R.FMorphId := Morph + '_id';
+  Relation.FMorphName := Morph;
+  Relation.FMorphType := Morph + '_type';
+  Relation.FMorphId := Morph + '_id';
 end;
 
 function TModelInfo.MorphOne(const Name: string; Target: TModelClass; const Morph: string): TRelationDef;
@@ -395,39 +395,39 @@ begin
   SetMorph(Result, Morph);
 end;
 
-procedure ParseCast(P: PModelProp; const Kind, Where: string);
+procedure ParseCast(Prop: PModelProp; const Kind, Where: string);
 var
   Name, Arg: string;
-  I: Integer;
+  Position: Integer;
 begin
-  I := Pos(':', Kind);
-  if I = 0 then
+  Position := Pos(':', Kind);
+  if Position = 0 then
   begin
     Name := LowerCase(Kind);
     Arg := '';
   end
   else
   begin
-    Name := LowerCase(Copy(Kind, 1, I - 1));
-    Arg := Copy(Kind, I + 1, MaxInt);
+    Name := LowerCase(Copy(Kind, 1, Position - 1));
+    Arg := Copy(Kind, Position + 1, MaxInt);
   end;
   if (Name = 'hashed') or (Name = 'encrypted') then
   begin
-    if P^.Kind <> pkText then raise EModel.Create(Where + ': ' + Name + ' only applies to text');
-    if Name = 'hashed' then P^.Cast := ckHashed else P^.Cast := ckEncrypted;
+    if Prop^.Kind <> pkText then raise EModel.Create(Where + ': ' + Name + ' only applies to text');
+    if Name = 'hashed' then Prop^.Cast := ckHashed else Prop^.Cast := ckEncrypted;
   end
   else if Name = 'decimal' then
   begin
-    if not (P^.Kind in [pkMoney, pkDouble]) then raise EModel.Create(Where + ': decimal needs Currency or Double');
-    P^.Cast := ckDecimal;
-    P^.Decimals := StrToIntDef(Arg, 2);
-    if (P^.Decimals < 0) or (P^.Decimals > 4) then raise EModel.Create(Where + ': decimal accepts 0 to 4 decimal places');
+    if not (Prop^.Kind in [pkMoney, pkDouble]) then raise EModel.Create(Where + ': decimal needs Currency or Double');
+    Prop^.Cast := ckDecimal;
+    Prop^.Decimals := StrToIntDef(Arg, 2);
+    if (Prop^.Decimals < 0) or (Prop^.Decimals > 4) then raise EModel.Create(Where + ': decimal accepts 0 to 4 decimal places');
   end
-  else if ((Name = 'date') or (Name = 'datetime')) and (P^.Kind in [pkDate, pkDateTime]) then
+  else if ((Name = 'date') or (Name = 'datetime')) and (Prop^.Kind in [pkDate, pkDateTime]) then
   begin
     if Arg = '' then Exit;
-    P^.Cast := ckFormat;
-    P^.CastArg := Arg;
+    Prop^.Cast := ckFormat;
+    Prop^.CastArg := Arg;
   end
   else
     { integer, boolean, string, array, object, json, enum... are already the property type }
@@ -437,10 +437,10 @@ end;
 { resolves what depends on Configure }
 procedure TModelInfo.Finish;
 var
-  I, J, K: Integer;
-  D: TDbDialect;
-  R: TRelationDef;
-  N: string;
+  I, J, Index: Integer;
+  Dialect: TDbDialect;
+  Definition: TRelationDef;
+  UniqueName: string;
   Hit: Boolean;
 
   function Need(const Name: string): Integer;
@@ -450,8 +450,8 @@ var
 
 begin
   Db := Clermont.Db.Db.Connection(FConnection);
-  D := Db.Dialect;
-  QTable := QuoteName(D, TableName);
+  Dialect := Db.Dialect;
+  QTable := QuoteName(Dialect, TableName);
   for I := 0 to High(FPending) do
     if FPending[I].Op = poColumn then Props[NeedProp(FPending[I].Name)].Col := FPending[I].Arg;
 
@@ -484,62 +484,62 @@ begin
     end;
   end;
   for I := 0 to High(Accessors) do Accessors[I].Hidden := FVisibleSet;
-  for R in Relations do R.FHidden := FVisibleSet;
+  for Definition in Relations do Definition.FHidden := FVisibleSet;
 
   for I := 0 to High(FPending) do
   begin
-    N := FPending[I].Name;
-    K := PropOf(N);
+    UniqueName := FPending[I].Name;
+    Index := PropOf(UniqueName);
     case FPending[I].Op of
-      poFillable: Props[NeedProp(N)].Fillable := True;
+      poFillable: Props[NeedProp(UniqueName)].Fillable := True;
       poGuarded:
-        if N = '*' then
+        if UniqueName = '*' then
         begin
           FFillableSet := False;
           FUnguarded := False;
           for J := 0 to High(Props) do Props[J].Fillable := False;
         end
         else
-          Props[NeedProp(N)].Fillable := False;
-      poCast: ParseCast(@Props[NeedProp(N)], FPending[I].Arg, Cls.ClassName + '.' + N);
-      poExtra: Props[NeedProp(N)].IsExtra := True;
+          Props[NeedProp(UniqueName)].Fillable := False;
+      poCast: ParseCast(@Props[NeedProp(UniqueName)], FPending[I].Arg, Cls.ClassName + '.' + UniqueName);
+      poExtra: Props[NeedProp(UniqueName)].IsExtra := True;
       poDefault:
         begin
           SetLength(FDefaults, Length(FDefaults) + 1);
           FDefaults[High(FDefaults)] := FPending[I];
-          NeedProp(N);
+          NeedProp(UniqueName);
         end;
       poHidden, poVisible, poAppend:
         begin
           Hit := False;
-          if K >= 0 then
+          if Index >= 0 then
           begin
             Hit := FPending[I].Op <> poAppend;
-            if Hit then Props[K].Hidden := FPending[I].Op = poHidden;
+            if Hit then Props[Index].Hidden := FPending[I].Op = poHidden;
           end;
           for J := 0 to High(Accessors) do
-            if SameText(Accessors[J].Name, N) or SameText(SnakeCase(Accessors[J].Name), N) then
+            if SameText(Accessors[J].Name, UniqueName) or SameText(SnakeCase(Accessors[J].Name), UniqueName) then
             begin
               Hit := True;
               if FPending[I].Op = poAppend then Accessors[J].Append := True
               else Accessors[J].Hidden := FPending[I].Op = poHidden;
             end;
-          R := FindRelation(N);
-          if (R <> nil) and (FPending[I].Op <> poAppend) then
+          Definition := FindRelation(UniqueName);
+          if (Definition <> nil) and (FPending[I].Op <> poAppend) then
           begin
             Hit := True;
-            R.FHidden := FPending[I].Op = poHidden;
+            Definition.FHidden := FPending[I].Op = poHidden;
           end;
-          if not Hit then raise EModel.CreateFmt('%s has no %s', [Cls.ClassName, N]);
+          if not Hit then raise EModel.CreateFmt('%s has no %s', [Cls.ClassName, UniqueName]);
         end;
     end;
   end;
   FPending := nil;
 
-  for N in FUniqueNames do
+  for UniqueName in FUniqueNames do
   begin
-    I := NeedProp(N);
-    if Props[I].Kind <> pkText then raise EModel.CreateFmt('%s.%s: UUID and ULID need string', [Cls.ClassName, N]);
+    I := NeedProp(UniqueName);
+    if Props[I].Kind <> pkText then raise EModel.CreateFmt('%s.%s: UUID and ULID need string', [Cls.ClassName, UniqueName]);
     SetLength(FUnique, Length(FUnique) + 1);
     FUnique[High(FUnique)] := I;
   end;
@@ -547,7 +547,7 @@ begin
   SelectCols := '';
   for I := 0 to High(Props) do
   begin
-    Props[I].Quoted := QuoteName(D, Props[I].Col);
+    Props[I].Quoted := QuoteName(Dialect, Props[I].Col);
     Props[I].Prefix := JsonString(Props[I].Col) + ':';
     FEncrypted := FEncrypted or (Props[I].Cast = ckEncrypted);
     FHashed := FHashed or (Props[I].Cast = ckHashed);
@@ -561,35 +561,35 @@ begin
     FFindSql := 'SELECT ' + StringReplace(SelectCols, MarkTable, QTable, [rfReplaceAll]) + ' FROM ' + QTable +
       ' WHERE ' + Props[FKey].Quoted + ' = ?';
     if FDeleted >= 0 then FFindSql := FFindSql + ' AND ' + Props[FDeleted].Quoted + ' IS NULL';
-    FFindSql := D.Finish(FFindSql + ' LIMIT 1');
+    FFindSql := Dialect.Finish(FFindSql + ' LIMIT 1');
   end;
 
-  for R in Relations do
+  for Definition in Relations do
   begin
     { not declared: <relation>_id here = belongs to; otherwise the other side points here }
-    if (R.FKind = rkBelongsTo) and (R.FForeignKey = '') then
+    if (Definition.FKind = rkBelongsTo) and (Definition.FForeignKey = '') then
     begin
-      R.FForeignKey := R.FSnake + '_id';
-      if (PropOf(R.FForeignKey) < 0) and R.FAuto then
+      Definition.FForeignKey := Definition.FSnake + '_id';
+      if (PropOf(Definition.FForeignKey) < 0) and Definition.FAuto then
       begin
-        R.FKind := rkHasOne;
-        R.FForeignKey := '';
+        Definition.FKind := rkHasOne;
+        Definition.FForeignKey := '';
       end;
     end;
-    if (R.FKind <> rkMorphTo) and (R.FTarget = nil) then
-      R.Fail('declare the relation in Configure, for example Model.HasMany(''' + R.FName + ''', TOther)');
-    if R.FKind = rkBelongsTo then K := PropOf(R.FForeignKey)
-    else if R.FKind = rkMorphTo then K := PropOf(R.FMorphId)
-    else K := -1;
-    if K >= 0 then Props[K].IsForeign := True;
+    if (Definition.FKind <> rkMorphTo) and (Definition.FTarget = nil) then
+      Definition.Fail('declare the relation in Configure, for example Model.HasMany(''' + Definition.FName + ''', TOther)');
+    if Definition.FKind = rkBelongsTo then Index := PropOf(Definition.FForeignKey)
+    else if Definition.FKind = rkMorphTo then Index := PropOf(Definition.FMorphId)
+    else Index := -1;
+    if Index >= 0 then Props[Index].IsForeign := True;
   end;
-  for N in FTouches do
-    if FindRelation(N) = nil then raise EModel.CreateFmt('Touches: %s has no relation %s', [Cls.ClassName, N]);
+  for UniqueName in FTouches do
+    if FindRelation(UniqueName) = nil then raise EModel.CreateFmt('Touches: %s has no relation %s', [Cls.ClassName, UniqueName]);
 end;
 
-function OrdBytes(T: PTypeInfo): Integer;
+function OrdBytes(Info: PTypeInfo): Integer;
 begin
-  case GetTypeData(T)^.OrdType of
+  case GetTypeData(Info)^.OrdType of
     otSByte, otUByte: Result := 1;
     otSWord, otUWord: Result := 2;
     otSLong, otULong: Result := 4;
@@ -598,141 +598,141 @@ begin
   end;
 end;
 
-procedure DescribeProp(M: TModelInfo; P: PPropInfo);
+procedure DescribeProp(Info: TModelInfo; Prop: PPropInfo);
 var
-  A: PModelProp;
-  T: PTypeData;
+  Props: PModelProp;
+  Data: PTypeData;
 begin
-  SetLength(M.Props, Length(M.Props) + 1);
-  A := @M.Props[High(M.Props)];
-  A^.Name := P^.Name;
-  A^.Col := SnakeCase(P^.Name);
-  A^.Info := P;
-  A^.Offset := PtrUInt(P^.GetProc);
-  A^.Direct := ((P^.PropProcs and 3) = ptField) and (((P^.PropProcs shr 2) and 3) = ptField) and
-    (P^.GetProc = P^.SetProc);
-  T := GetTypeData(P^.PropType);
-  case P^.PropType^.Kind of
-    tkInteger: if A^.Direct and (T^.OrdType = otSLong) then A^.Kind := pkInt32 else A^.Kind := pkAnyInt;
-    tkInt64, tkQWord: if A^.Direct then A^.Kind := pkInt64 else A^.Kind := pkAnyInt;
+  SetLength(Info.Props, Length(Info.Props) + 1);
+  Props := @Info.Props[High(Info.Props)];
+  Props^.Name := Prop^.Name;
+  Props^.Col := SnakeCase(Prop^.Name);
+  Props^.Info := Prop;
+  Props^.Offset := PtrUInt(Prop^.GetProc);
+  Props^.Direct := ((Prop^.PropProcs and 3) = ptField) and (((Prop^.PropProcs shr 2) and 3) = ptField) and
+    (Prop^.GetProc = Prop^.SetProc);
+  Data := GetTypeData(Prop^.PropType);
+  case Prop^.PropType^.Kind of
+    tkInteger: if Props^.Direct and (Data^.OrdType = otSLong) then Props^.Kind := pkInt32 else Props^.Kind := pkAnyInt;
+    tkInt64, tkQWord: if Props^.Direct then Props^.Kind := pkInt64 else Props^.Kind := pkAnyInt;
     tkBool:
       begin
-        A^.Kind := pkBool;
-        A^.Size := OrdBytes(P^.PropType);
+        Props^.Kind := pkBool;
+        Props^.Size := OrdBytes(Prop^.PropType);
       end;
     tkEnumeration:
       begin
-        A^.Kind := pkEnum;
-        A^.Size := OrdBytes(P^.PropType);
-        A^.Names := EnumNames(P^.PropType);
+        Props^.Kind := pkEnum;
+        Props^.Size := OrdBytes(Prop^.PropType);
+        Props^.Names := EnumNames(Prop^.PropType);
       end;
-    tkAString: A^.Kind := pkText;
+    tkAString: Props^.Kind := pkText;
     tkFloat:
-      if P^.PropType = TypeInfo(TDateTime) then A^.Kind := pkDateTime
-      else if P^.PropType = TypeInfo(TDate) then A^.Kind := pkDate
-      else if T^.FloatType = ftCurr then A^.Kind := pkMoney
-      else if A^.Direct and (T^.FloatType = ftDouble) then A^.Kind := pkDouble
-      else A^.Kind := pkAnyFloat;
+      if Prop^.PropType = TypeInfo(TDateTime) then Props^.Kind := pkDateTime
+      else if Prop^.PropType = TypeInfo(TDate) then Props^.Kind := pkDate
+      else if Data^.FloatType = ftCurr then Props^.Kind := pkMoney
+      else if Props^.Direct and (Data^.FloatType = ftDouble) then Props^.Kind := pkDouble
+      else Props^.Kind := pkAnyFloat;
     tkClass:
       begin
-        if not A^.Direct then
-          raise EModel.CreateFmt('%s.%s: TJson must read and write a field directly', [M.Cls.ClassName, A^.Name]);
-        A^.Kind := pkJson;
+        if not Props^.Direct then
+          raise EModel.CreateFmt('%s.%s: TJson must read and write a field directly', [Info.Cls.ClassName, Props^.Name]);
+        Props^.Kind := pkJson;
       end;
   else
-    raise EModel.CreateFmt('%s.%s: type not supported in a model', [M.Cls.ClassName, A^.Name]);
+    raise EModel.CreateFmt('%s.%s: type not supported in a model', [Info.Cls.ClassName, Props^.Name]);
   end;
 end;
 
-procedure DescribeRelation(M: TModelInfo; P: PPropInfo; K: TClass);
+procedure DescribeRelation(Info: TModelInfo; Prop: PPropInfo; ClassRef: TClass);
 var
-  R: TRelationDef;
-  C: TModelCollection;
+  Relation: TRelationDef;
+  Collection: TModelCollection;
   Target: TModelClass;
 begin
-  if K.InheritsFrom(TModelBase) then
+  if ClassRef.InheritsFrom(TModelBase) then
   begin
-    if K = TModelBase then R := M.MorphTo(P^.Name)
-    else R := M.BelongsTo(P^.Name, TModelClass(K));
+    if ClassRef = TModelBase then Relation := Info.MorphTo(Prop^.Name)
+    else Relation := Info.BelongsTo(Prop^.Name, TModelClass(ClassRef));
   end
   else
   begin
     { the item class is only available as a method of the collection }
-    C := TModelCollectionClass(K).Create;
-    Target := C.ItemClass;
-    C.Free;
-    R := M.HasMany(P^.Name, Target);
-    R.FListClass := TModelCollectionClass(K);
+    Collection := TModelCollectionClass(ClassRef).Create;
+    Target := Collection.ItemClass;
+    Collection.Free;
+    Relation := Info.HasMany(Prop^.Name, Target);
+    Relation.FListClass := TModelCollectionClass(ClassRef);
   end;
-  R.FAuto := True;
-  if (P^.PropProcs and 3) = ptField then R.FOffset := PtrInt(PtrUInt(P^.GetProc));
+  Relation.FAuto := True;
+  if (Prop^.PropProcs and 3) = ptField then Relation.FOffset := PtrInt(PtrUInt(Prop^.GetProc));
 end;
 
-function OverridesRetrieved(C: TModelClass): Boolean;
+function OverridesRetrieved(Model: TModelClass): Boolean;
 var
-  M, Base: TModelBase;
-  P, Q: procedure of object;
+  Instance, Base: TModelBase;
+  Proc, Value: procedure of object;
 begin
   { Only the method table matters: the constructor does not run. Compares table with table because, when optimizing,
     FPC replaces the empty methods in it with a single one, different from @TModelBase.Retrieved }
-  M := TModelBase(C.NewInstance);
+  Instance := TModelBase(Model.NewInstance);
   Base := TModelBase(TModelBase.NewInstance);
-  P := @M.Retrieved;
-  Q := @Base.Retrieved;
-  Result := TMethod(P).Code <> TMethod(Q).Code;
+  Proc := @Instance.Retrieved;
+  Value := @Base.Retrieved;
+  Result := TMethod(Proc).Code <> TMethod(Value).Code;
   Base.FreeInstance;
-  M.FreeInstance;
+  Instance.FreeInstance;
 end;
 
-function BuildInfo(C: TModelClass): TModelInfo;
+function BuildInfo(Model: TModelClass): TModelInfo;
 var
   List: PPropList;
-  I, N: Integer;
-  P: PPropInfo;
-  K: TClass;
-  O: TObserverEntry;
+  I, Count: Integer;
+  Prop: PPropInfo;
+  ClassRef: TClass;
+  ObserverEntry: TObserverEntry;
 begin
   Result := TModelInfo.Create;
   List := nil;
   try
     try
-      Result.Cls := C;
-      Result.TableName := PluralName(BaseName(C));
+      Result.Cls := Model;
+      Result.TableName := PluralName(BaseName(Model));
       Result.FKeyName := 'id';
       Result.FIncrementing := True;
       Result.FTimestamps := True;
       Result.FPerPage := 15;
-      N := GetPropList(PTypeInfo(C.ClassInfo), List);
-      for I := 0 to N - 1 do
+      Count := GetPropList(PTypeInfo(Model.ClassInfo), List);
+      for I := 0 to Count - 1 do
       begin
-        P := List^[I];
-        if P^.PropType^.Kind = tkClass then
+        Prop := List^[I];
+        if Prop^.PropType^.Kind = tkClass then
         begin
-          K := GetTypeData(P^.PropType)^.ClassType;
-          if K.InheritsFrom(TModelBase) or K.InheritsFrom(TModelCollection) then DescribeRelation(Result, P, K)
-          else if K.InheritsFrom(TJson) and (P^.SetProc <> nil) then DescribeProp(Result, P);
+          ClassRef := GetTypeData(Prop^.PropType)^.ClassType;
+          if ClassRef.InheritsFrom(TModelBase) or ClassRef.InheritsFrom(TModelCollection) then DescribeRelation(Result, Prop, ClassRef)
+          else if ClassRef.InheritsFrom(TJson) and (Prop^.SetProc <> nil) then DescribeProp(Result, Prop);
           Continue;
         end;
-        if P^.SetProc <> nil then DescribeProp(Result, P)
+        if Prop^.SetProc <> nil then DescribeProp(Result, Prop)
         else
         begin
           SetLength(Result.Accessors, Length(Result.Accessors) + 1);
-          Result.Accessors[High(Result.Accessors)].Name := P^.Name;
-          Result.Accessors[High(Result.Accessors)].Prefix := JsonString(SnakeCase(P^.Name)) + ':';
-          Result.Accessors[High(Result.Accessors)].Info := P;
+          Result.Accessors[High(Result.Accessors)].Name := Prop^.Name;
+          Result.Accessors[High(Result.Accessors)].Prefix := JsonString(SnakeCase(Prop^.Name)) + ':';
+          Result.Accessors[High(Result.Accessors)].Info := Prop;
         end;
       end;
-      C.Configure(Result);
+      Model.Configure(Result);
       Result.Finish;
-      Result.FHasRetrieved := OverridesRetrieved(C);
+      Result.FHasRetrieved := OverridesRetrieved(Model);
       Result.FNeedsObject := Result.FHasRetrieved;
       for I := 0 to High(Result.Props) do
         Result.FNeedsObject := Result.FNeedsObject or not (Result.Props[I].Direct or Result.Props[I].Hidden);
-      for O in AllObservers do
-        if C.InheritsFrom(O.Cls) then
+      for ObserverEntry in AllObservers do
+        if Model.InheritsFrom(ObserverEntry.Cls) then
         begin
           SetLength(Result.FObservers, Length(Result.FObservers) + 1);
-          Result.FObservers[High(Result.FObservers)] := O.Observer;
+          Result.FObservers[High(Result.FObservers)] := ObserverEntry.Observer;
         end;
     finally
       if List <> nil then FreeMem(List);
@@ -744,29 +744,29 @@ begin
 end;
 
 { Lock-free read: a published description never changes or leaves the list }
-function InfoOf(C: TModelClass): TModelInfo;
+function InfoOf(Model: TModelClass): TModelInfo;
 var
-  H: Integer;
+  Hash: Integer;
 begin
-  H := (PtrUInt(C) shr 4) and 255;
-  Result := Infos[H];
+  Hash := (PtrUInt(Model) shr 4) and 255;
+  Result := Infos[Hash];
   while Result <> nil do
   begin
-    if Result.Cls = C then Exit;
+    if Result.Cls = Model then Exit;
     Result := Result.FNext;
   end;
   EnterCriticalSection(InfoLock);
   try
-    Result := Infos[H];
+    Result := Infos[Hash];
     while Result <> nil do
     begin
-      if Result.Cls = C then Exit;
+      if Result.Cls = Model then Exit;
       Result := Result.FNext;
     end;
-    Result := BuildInfo(C);
-    Result.FNext := Infos[H];
+    Result := BuildInfo(Model);
+    Result.FNext := Infos[Hash];
     WriteBarrier;
-    Infos[H] := Result;
+    Infos[Hash] := Result;
   finally
     LeaveCriticalSection(InfoLock);
   end;

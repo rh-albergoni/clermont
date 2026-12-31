@@ -4,36 +4,36 @@
 
 constructor TModelQuery.CreateFor(Cls: TModelClass);
 var
-  N: string;
+  Name: string;
 begin
   Create;
   FInfo := InfoOf(Cls);
   FDb := FInfo.Db;
-  S.Table := FInfo.TableName;
-  S.QTable := FInfo.QTable;
-  for N in FInfo.FIncludes do DoInclude(N, nil);
+  State.Table := FInfo.TableName;
+  State.QTable := FInfo.QTable;
+  for Name in FInfo.FIncludes do DoInclude(Name, nil);
 end;
 
 procedure TModelQuery.CopyFrom(Src: TQueryCore);
 var
-  M: TModelQuery;
+  ModelQuery: TModelQuery;
 begin
   inherited CopyFrom(Src);
-  M := Src as TModelQuery;
-  FInfo := M.FInfo;
-  FTrashed := M.FTrashed;
-  FNoScopes := M.FNoScopes;
-  FNoScope := M.FNoScope;
-  FIncludes := M.FIncludes;
-  FBools := M.FBools;
-  FNest := M.FNest;
-  FRel := M.FRel;
-  FParent := M.FParent;
-  FPivotRules := M.FPivotRules;
-  FPivotComplex := M.FPivotComplex;
-  FPivotValues := M.FPivotValues;
-  FAttributes := M.FAttributes;
-  FCrossed := M.FCrossed;
+  ModelQuery := Src as TModelQuery;
+  FInfo := ModelQuery.FInfo;
+  FTrashed := ModelQuery.FTrashed;
+  FNoScopes := ModelQuery.FNoScopes;
+  FNoScope := ModelQuery.FNoScope;
+  FIncludes := ModelQuery.FIncludes;
+  FBools := ModelQuery.FBools;
+  FNest := ModelQuery.FNest;
+  FRel := ModelQuery.FRel;
+  FParent := ModelQuery.FParent;
+  FPivotRules := ModelQuery.FPivotRules;
+  FPivotComplex := ModelQuery.FPivotComplex;
+  FPivotValues := ModelQuery.FPivotValues;
+  FAttributes := ModelQuery.FAttributes;
+  FCrossed := ModelQuery.FCrossed;
 end;
 
 function TModelQuery.NeedsPrepare: Boolean;
@@ -46,22 +46,22 @@ procedure TModelQuery.Prepare;
 type
   TScopeCall = procedure(Q_: TModelQuery);
 var
-  G: TGlobalScope;
+  GlobalScope: TGlobalScope;
   Before, Added: string;
 begin
-  for G in FInfo.FScopes do
+  for GlobalScope in FInfo.FScopes do
   begin
-    if ListHas(FNoScope, G.Name) then Continue;
+    if ListHas(FNoScope, GlobalScope.Name) then Continue;
     Enclose;
-    Before := S.Where;
-    S.Where := '';
-    TScopeCall(G.Proc)(Self);
-    Added := S.Where;
-    if S.HasOr then Added := '(' + Added + ')';
-    S.HasOr := False;
-    if Before = '' then S.Where := Added
-    else if Added = '' then S.Where := Before
-    else S.Where := Before + ' AND ' + Added;
+    Before := State.Where;
+    State.Where := '';
+    TScopeCall(GlobalScope.Proc)(Self);
+    Added := State.Where;
+    if State.HasOr then Added := '(' + Added + ')';
+    State.HasOr := False;
+    if Before = '' then State.Where := Added
+    else if Added = '' then State.Where := Before
+    else State.Where := Before + ' AND ' + Added;
   end;
 end;
 
@@ -81,19 +81,19 @@ end;
 
 function TModelQuery.OwnColumn(const Name: string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := FInfo.PropOf(Name);
-  if (I < 0) or FInfo.Props[I].IsExtra then Exit('');
-  Result := MarkPrefix + FInfo.Props[I].Quoted;
+  Index := FInfo.PropOf(Name);
+  if (Index < 0) or FInfo.Props[Index].IsExtra then Exit('');
+  Result := MarkPrefix + FInfo.Props[Index].Quoted;
 end;
 
 function TModelQuery.InsertCol(const Name: string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := FInfo.PropOf(Name);
-  if I < 0 then Result := inherited InsertCol(Name) else Result := FInfo.Props[I].Quoted;
+  Index := FInfo.PropOf(Name);
+  if Index < 0 then Result := inherited InsertCol(Name) else Result := FInfo.Props[Index].Quoted;
 end;
 
 function TModelQuery.DefaultCols: string;
@@ -110,7 +110,7 @@ function TModelQuery.KeyCol: string;
 begin
   Result := FInfo.KeyColumn;
   { with a join, the key of the other table is also called id }
-  if S.Joins <> '' then Result := S.Table + '.' + Result;
+  if State.Joins <> '' then Result := State.Table + '.' + Result;
 end;
 
 procedure TModelQuery.NoRows;
@@ -120,31 +120,31 @@ end;
 
 procedure TModelQuery.PrepareUpdate(var Pairs: TDbValues);
 var
-  I: Integer;
+  Index: Integer;
 begin
   if (FInfo.FUpdated < 0) or (StampsOff > 0) then Exit;
-  I := 0;
-  while I < Length(Pairs) do
+  Index := 0;
+  while Index < Length(Pairs) do
   begin
-    if FInfo.PropOf(Pairs[I].AsText) = FInfo.FUpdated then Exit;
-    Inc(I, 2);
+    if FInfo.PropOf(Pairs[Index].AsText) = FInfo.FUpdated then Exit;
+    Inc(Index, 2);
   end;
   AddParams(Pairs, [FInfo.Props[FInfo.FUpdated].Col, NowSeconds]);
 end;
 
 procedure TModelQuery.PrepareUpsert(var Rows: TRowPairs; var Update_: TStringArray);
 var
-  I, K: Integer;
+  I, Slot: Integer;
 
   function Has_(const Row_: TDbValues; Index: Integer): Boolean;
   var
-    J: Integer;
+    Total: Integer;
   begin
-    J := 0;
-    while J < Length(Row_) do
+    Total := 0;
+    while Total < Length(Row_) do
     begin
-      if FInfo.PropOf(Row_[J].AsText) = Index then Exit(True);
-      Inc(J, 2);
+      if FInfo.PropOf(Row_[Total].AsText) = Index then Exit(True);
+      Inc(Total, 2);
     end;
     Result := False;
   end;
@@ -152,10 +152,10 @@ var
 begin
   for I := 0 to High(Rows) do
   begin
-    for K in FInfo.FUnique do
-      if not Has_(Rows[I], K) then
-        if FInfo.FUlid then AddParams(Rows[I], [FInfo.Props[K].Col, NewUlid])
-        else AddParams(Rows[I], [FInfo.Props[K].Col, NewUuid7]);
+    for Slot in FInfo.FUnique do
+      if not Has_(Rows[I], Slot) then
+        if FInfo.FUlid then AddParams(Rows[I], [FInfo.Props[Slot].Col, NewUlid])
+        else AddParams(Rows[I], [FInfo.Props[Slot].Col, NewUuid7]);
     if StampsOff > 0 then Continue;
     if (FInfo.FCreated >= 0) and not Has_(Rows[I], FInfo.FCreated) then AddParams(Rows[I], [FInfo.Props[FInfo.FCreated].Col, NowSeconds]);
     if (FInfo.FUpdated >= 0) and not Has_(Rows[I], FInfo.FUpdated) then AddParams(Rows[I], [FInfo.Props[FInfo.FUpdated].Col, NowSeconds]);
@@ -166,8 +166,8 @@ begin
     I := 0;
     while I < Length(Rows[0]) do
     begin
-      K := FInfo.PropOf(Rows[0][I].AsText);
-      if (K < 0) or ((K <> FInfo.FCreated) and (K <> FInfo.FKey)) then AddName(Update_, Rows[0][I].AsText);
+      Slot := FInfo.PropOf(Rows[0][I].AsText);
+      if (Slot < 0) or ((Slot <> FInfo.FCreated) and (Slot <> FInfo.FKey)) then AddName(Update_, Rows[0][I].AsText);
       Inc(I, 2);
     end;
   end
@@ -203,12 +203,12 @@ end;
 
 procedure TModelQuery.DoInclude(const Relation: string; Constraint: TModelQuery);
 var
-  N, Rest: string;
+  Name, Rest: string;
   I: Integer;
 begin
   if Skipping then Exit;
-  N := SplitPath(ParseInclude(Relation, nil).Path, Rest);
-  if FInfo.FindRelation(N) = nil then raise EModel.CreateFmt('%s has no relation %s', [FInfo.Cls.ClassName, N]);
+  Name := SplitPath(ParseInclude(Relation, nil).Path, Rest);
+  if FInfo.FindRelation(Name) = nil then raise EModel.CreateFmt('%s has no relation %s', [FInfo.Cls.ClassName, Name]);
   { repeated: the last one wins }
   for I := 0 to High(FIncludes) do
     if SameText(FIncludes[I].Path, ParseInclude(Relation, nil).Path) then
@@ -223,10 +223,10 @@ end;
 
 procedure TModelQuery.DoInclude(const Relations: array of string);
 var
-  N: string;
+  Relation: string;
 begin
   if Skipping then Exit;
-  for N in Relations do DoInclude(N, nil);
+  for Relation in Relations do DoInclude(Relation, nil);
 end;
 
 procedure TModelQuery.DoIncludeOnly(const Relations: array of string);
@@ -238,21 +238,21 @@ end;
 
 procedure TModelQuery.DoWithout(const Relation: string);
 var
-  I, N: Integer;
-  L: array of TIncludeItem;
+  I, Total: Integer;
+  IncludeItems: array of TIncludeItem;
 begin
   if Skipping then Exit;
-  L := nil;
-  N := 0;
-  SetLength(L, Length(FIncludes));
+  IncludeItems := nil;
+  Total := 0;
+  SetLength(IncludeItems, Length(FIncludes));
   for I := 0 to High(FIncludes) do
     if not SameText(FIncludes[I].Path, Relation) and (Pos(LowerCase(Relation) + '.', LowerCase(FIncludes[I].Path)) <> 1) then
     begin
-      L[N] := FIncludes[I];
-      Inc(N);
+      IncludeItems[Total] := FIncludes[I];
+      Inc(Total);
     end;
-  SetLength(L, N);
-  FIncludes := L;
+  SetLength(IncludeItems, Total);
+  FIncludes := IncludeItems;
 end;
 
 procedure TModelQuery.DoIncludeWhereHas(const Relation: string; Constraint: TModelQuery);

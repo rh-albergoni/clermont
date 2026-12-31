@@ -34,7 +34,7 @@ for s, o in zip(docs, out):
         bad += 1
         if bad < 6: print("DIFF", repr(s)[:150], repr(o)[:150])
 for n, o in zip(nums, out[len(docs):]):
-    if o in ('', 'ERROR') or json.loads(o)['v'] != n:
+    if o in ('', 'ERROR') or json.loads(o)['value'] != n:
         bad += 1
         if bad < 12: print("NUM", n, o)
 print(len(docs), "documents,", len(nums), "numbers,", bad, "difference(s)"); sys.exit(bool(bad))

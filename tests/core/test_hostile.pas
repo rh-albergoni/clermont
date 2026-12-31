@@ -10,7 +10,7 @@ uses
   Clermont.Validation;
 
 const
-  B = 'http://127.0.0.1:18501';
+  BaseUrl = 'http://127.0.0.1:18501';
 
 type
   TInspectData = class(TRule)
@@ -34,15 +34,15 @@ end;
 
 procedure Locks;
 var
-  L, Other: TCacheLock;
+  CacheLock, Other: TCacheLock;
 begin
-  L := Cache.Lock('a', 1);
-  Ok(L.Get and not L.Get, 'lock: the same object does not acquire twice');
+  CacheLock := Cache.Lock('a', 1);
+  Ok(CacheLock.Get and not CacheLock.Get, 'lock: the same object does not acquire twice');
   Sleep(1100);
-  Ok(L.Get and L.IsOwnedByCurrentProcess, 'lock: once expired, the same object acquires again');
+  Ok(CacheLock.Get and CacheLock.IsOwnedByCurrentProcess, 'lock: once expired, the same object acquires again');
   Sleep(1100);
   Other := Cache.Lock('a', 60);
-  Ok(Other.Get and not L.Release and not L.Refresh and Other.IsOwnedByCurrentProcess, 'lock: an owner whose lock expired does not release the lock of another');
+  Ok(Other.Get and not CacheLock.Release and not CacheLock.Refresh and Other.IsOwnedByCurrentProcess, 'lock: an owner whose lock expired does not release the lock of another');
   Other.Release;
 end;
 
@@ -68,9 +68,9 @@ end;
 
 procedure FileCache;
 var
-  H, Tmp: string;
-  F: TFileStream;
-  V: TCacheValue;
+  Header, Tmp: string;
+  Stream: TFileStream;
+  Value: TCacheValue;
 begin
   Doc := TFileStore.Create(Dir + '/cache');
   try
@@ -78,11 +78,11 @@ begin
     SameInt(Errors, 0, 'file: Put during Flush does not fail');
     { leftover of a process that died in the middle of a write }
     Doc.Put('alive', 1, 60);
-    H := Sha1('alive');
-    Tmp := Dir + '/cache/' + Copy(H, 1, 2) + '/' + Copy(H, 3, 2) + '/' + H + '.abcdefgh';
-    F := TFileStream.Create(Tmp, fmCreate);
-    F.Free;
-    Ok((Doc.Prune = 0) and not FileExists(Tmp) and Doc.Get('alive', V), 'file: Prune collects a forgotten temporary file and spares the valid one');
+    Header := Sha1('alive');
+    Tmp := Dir + '/cache/' + Copy(Header, 1, 2) + '/' + Copy(Header, 3, 2) + '/' + Header + '.abcdefgh';
+    Stream := TFileStream.Create(Tmp, fmCreate);
+    Stream.Free;
+    Ok((Doc.Prune = 0) and not FileExists(Tmp) and Doc.Get('alive', Value), 'file: Prune collects a forgotten temporary file and spares the valid one');
   finally
     Doc.Free;
   end;
@@ -95,7 +95,7 @@ end;
 
 procedure DatabaseCache;
 var
-  C: TCacheRepository;
+  Repository: TCacheRepository;
 begin
   Db.ConfigureFromEnv;
   Db.Execute('DROP TABLE IF EXISTS cache');
@@ -103,13 +103,13 @@ begin
   Db.Execute(CacheTableSql);
   Db.Execute(CacheLocksTableSql);
   Cache.AddStore('database', TDatabaseStore.Create(Db.Config, '', 4));
-  C := Cache.Store('database');
-  C.Put('account', 'from one', 60);
-  C.Put('account ', 'from another', 60);
-  Ok((C.Get('account').AsString = 'from one') and (C.Get('account ').AsString = 'from another'), 'database: a trailing space in the key makes another key');
-  C.Put('full', High(Int64), 60);
+  Repository := Cache.Store('database');
+  Repository.Put('account', 'from one', 60);
+  Repository.Put('account ', 'from another', 60);
+  Ok((Repository.Get('account').AsString = 'from one') and (Repository.Get('account ').AsString = 'from another'), 'database: a trailing space in the key makes another key');
+  Repository.Put('full', High(Int64), 60);
   Raises(@SumTooMany, ECache, 'database: Increment does not wrap around', 'limit');
-  Ok((C.Increment('zero', 0) = 0) and (C.Increment('zero', 0) = 0) and C.Touch('zero', 60) and C.Touch('zero', 60),
+  Ok((Repository.Increment('zero', 0) = 0) and (Repository.Increment('zero', 0) = 0) and Repository.Touch('zero', 60) and Repository.Touch('zero', 60),
     'database: writing the same value counts as written');
   Db.Execute('DROP TABLE cache');
   Db.Execute('DROP TABLE cache_locks');
@@ -117,47 +117,47 @@ end;
 
 procedure Numbers;
 var
-  V: TCacheValue;
-  D: Double;
-  I: Int64;
+  Value: TCacheValue;
+  Number: Double;
+  Index: Int64;
 begin
-  V := '1e999';
-  D := V;
-  Ok(D = 0, 'cache: 1e999 becomes 0');
+  Value := '1e999';
+  Number := Value;
+  Ok(Number = 0, 'cache: 1e999 becomes 0');
   { the deferred exception used to show up here, in unrelated math }
-  D := 1.5;
-  V := D * 2;
-  I := V;
-  Ok(I = 3, 'cache: the next calculation does not break');
-  V := 1e300;
-  I := V;
-  Ok(I = 0, 'cache: integer from 1e300 does not raise an exception');
+  Number := 1.5;
+  Value := Number * 2;
+  Index := Value;
+  Ok(Index = 3, 'cache: the next calculation does not break');
+  Value := 1e300;
+  Index := Value;
+  Ok(Index = 0, 'cache: integer from 1e300 does not raise an exception');
 end;
 
 { ---------- log ---------- }
 
 procedure Logs;
 var
-  C: TLogConfig;
-  L: TStringList;
+  Settings: TLogConfig;
+  Lines: TStringList;
 begin
-  C := DefaultLogConfig('single');
-  C.Path := Dir + '/log/a.log';
-  Log.AddChannel('single', C);
-  C := DefaultLogConfig('stack');
-  C.Channels := ['single'];
-  Log.AddChannel('stack', C);
+  Settings := DefaultLogConfig('single');
+  Settings.Path := Dir + '/log/a.log';
+  Log.AddChannel('single', Settings);
+  Settings := DefaultLogConfig('stack');
+  Settings.Channels := ['single'];
+  Log.AddChannel('stack', Settings);
   Log.SetDefault('stack');
   { ConfigureFromEnv at boot and, later, a custom channel in the AppServiceProvider }
   Log.AddChannel('audit', DefaultLogConfig('null'));
   Log.Error('arrived'#10'[2026-01-01 00:00:00] production.ERROR: forged', ['k'#13#10, 'v'#10]);
   Log.FlushAll;
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    if FileExists(Dir + '/log/a.log') then L.LoadFromFile(Dir + '/log/a.log');
-    SameInt(L.Count, 1, 'log: the default channel keeps writing after AddChannel, on a single line');
+    if FileExists(Dir + '/log/a.log') then Lines.LoadFromFile(Dir + '/log/a.log');
+    SameInt(Lines.Count, 1, 'log: the default channel keeps writing after AddChannel, on a single line');
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
@@ -166,31 +166,31 @@ end;
 procedure TimeZones;
 var
   I, Accepted: Integer;
-  C: Carbon;
-  S: string;
+  Moment: Carbon;
+  Item: string;
 begin
   for I := 1 to 840 do
-    for S in TStringArray.Create('+', '-') do Carbon.TryParse('2026-01-01T00:00:00' + S + Format('%.2d:%.2d', [I div 60, I mod 60]), C);
-  Ok(Carbon.TryParse('2026-01-01T00:00:00-12:30', C) and (Carbon.Now('America/Sao_Paulo').UtcOffset = -180),
+    for Item in TStringArray.Create('+', '-') do Carbon.TryParse('2026-01-01T00:00:00' + Item + Format('%.2d:%.2d', [I div 60, I mod 60]), Moment);
+  Ok(Carbon.TryParse('2026-01-01T00:00:00-12:30', Moment) and (Carbon.Now('America/Sao_Paulo').UtcOffset = -180),
     'Carbon: dates from outside do not exhaust the time zone table');
   Accepted := 0;
-  for S in TStringArray.Create('+x5:00', '+05A30', '+-5', '--9:00', '+05-30', '+15:00', '-14:01', '+05:60', '+', '+5', 'posix/UTC', '/etc/passwd') do
-    if Carbon.TryParse('2026-01-01T00:00:00' + S, C) then
+  for Item in TStringArray.Create('+x5:00', '+05A30', '+-5', '--9:00', '+05-30', '+15:00', '-14:01', '+05:60', '+', '+5', 'posix/UTC', '/etc/passwd') do
+    if Carbon.TryParse('2026-01-01T00:00:00' + Item, Moment) then
     begin
       Inc(Accepted);
-      WriteLn('  accepted ', S);
+      WriteLn('  accepted ', Item);
     end;
   SameInt(Accepted, 0, 'Carbon: malformed time zones');
-  Ok(Carbon.TryParse('2026-01-01T00:00:00+0530', C) and (C.TimezoneName = '+05:30') and
-    Carbon.TryParse('2026-01-01T00:00:00-03', C) and (C.TimezoneName = '-03:00') and (C.Utc.ToTimeString = '03:00:00'), 'Carbon: +hhmm and +hh');
+  Ok(Carbon.TryParse('2026-01-01T00:00:00+0530', Moment) and (Moment.TimezoneName = '+05:30') and
+    Carbon.TryParse('2026-01-01T00:00:00-03', Moment) and (Moment.TimezoneName = '-03:00') and (Moment.Utc.ToTimeString = '03:00:00'), 'Carbon: +hhmm and +hh');
 end;
 
 procedure Formats;
 
-  procedure F(const Fmt, S, Expected: string);
+  procedure FormatFails(const Fmt, Text, Expected: string);
   begin
     try
-      Same(Carbon.CreateFromFormat(Fmt, S).ToDateTimeString, Expected, 'CreateFromFormat ' + Fmt);
+      Same(Carbon.CreateFromFormat(Fmt, Text).ToDateTimeString, Expected, 'CreateFromFormat ' + Fmt);
     except
       on E: Exception do Ok(False, 'CreateFromFormat ' + Fmt + ': ' + E.Message);
     end;
@@ -199,43 +199,43 @@ procedure Formats;
 begin
   { verified answers, with the clock on 12/31 }
   Carbon.SetTestNow(Carbon.Parse('2026-12-31 10:00:00'));
-  F('Y-m', '2026-02', '2026-03-03 10:00:00');
-  F('!Y-m', '2026-02', '2026-02-01 00:00:00');
-  F('Y-m|', '2026-02', '2026-02-01 00:00:00');
-  F('H:i|', '10:20', '1970-01-01 10:20:00');
-  F('!H:i', '10:20', '1970-01-01 10:20:00');
-  F('Y|', '2026', '2026-01-01 00:00:00');
+  FormatFails('Y-m', '2026-02', '2026-03-03 10:00:00');
+  FormatFails('!Y-m', '2026-02', '2026-02-01 00:00:00');
+  FormatFails('Y-m|', '2026-02', '2026-02-01 00:00:00');
+  FormatFails('H:i|', '10:20', '1970-01-01 10:20:00');
+  FormatFails('!H:i', '10:20', '1970-01-01 10:20:00');
+  FormatFails('Y|', '2026', '2026-01-01 00:00:00');
   Carbon.SetTestNow;
 end;
 
 procedure Defaults;
 var
-  R: TRegex;
-  T: Int64;
+  Pattern: TRegex;
+  Ticks: Int64;
   Budget: Integer;
 begin
-  R := TRegex.Create('/(?=a)[a-z]{1000}[0-9]{900}/');
+  Pattern := TRegex.Create('/(?=a)[a-z]{1000}[0-9]{900}/');
   try
     Budget := 10 * 1000 * 1000;
-    T := NowNanos;
-    Ok((R.Match(StringOfChar('z', 1000000), Budget) = rmLimit) and (Budget <= 0), 'regex: the cost of (?=) counts toward the budget');
-    Fast(T, 1000, 'regex: (?=) in a huge pattern');
+    Ticks := NowNanos;
+    Ok((Pattern.Match(StringOfChar('z', 1000000), Budget) = rmLimit) and (Budget <= 0), 'regex: the cost of (?=) counts toward the budget');
+    Fast(Ticks, 1000, 'regex: (?=) in a huge pattern');
   finally
-    R.Free;
+    Pattern.Free;
   end;
 end;
 
 procedure Emails;
 var
-  M: TMailable;
-  T: Int64;
+  Mailable: TMailable;
+  Ticks: Int64;
 begin
   Mail.Fake;
-  M := TMailable.Create;
-  M.ToAddress('a@b.com').Subject('x').Html(StringOfChar('&', 300000));
-  T := NowNanos;
-  Mail.Send(M);
-  Fast(T, 1500, 'email: HTML with 300 thousand &');
+  Mailable := TMailable.Create;
+  Mailable.ToAddress('a@b.com').Subject('x').Html(StringOfChar('&', 300000));
+  Ticks := NowNanos;
+  Mail.Send(Mailable);
+  Fast(Ticks, 1500, 'email: HTML with 300 thousand &');
   Mail.Unfake;
 end;
 
@@ -254,23 +254,23 @@ end;
 
 procedure Scopes;
 var
-  V: TValidator;
-  D: TJson;
-  R: TClientResponse;
+  Validation: TValidator;
+  Data: TJson;
+  Response: TClientResponse;
   I: Integer;
 begin
   { outer object used inside an inner scope: what it creates and keeps must live as long as it does }
-  D := TJson.New(jkObject);
-  for I := 1 to 40 do D.Add('c' + IntToStr(I), TJson.New(jkNumber, IntToStr(I)));
-  V := TValidator.Make(D, ['c1', Rule.Use(TInspectData.Create), 'c2', 'integer', 'c3', 'integer']);
-  Ok(V.Passes and (V.Validated.Count = 3) and (V.GetValue('c40').AsString = '40'), 'inner scope in an app rule');
+  Data := TJson.New(jkObject);
+  for I := 1 to 40 do Data.Add('c' + IntToStr(I), TJson.New(jkNumber, IntToStr(I)));
+  Validation := TValidator.Make(Data, ['c1', Rule.Use(TInspectData.Create), 'c2', 'integer', 'c3', 'integer']);
+  Ok(Validation.Passes and (Validation.Validated.Count = 3) and (Validation.GetValue('c40').AsString = '40'), 'inner scope in an app rule');
   Http.Fake('json.test/*', '{"a":{"b":"value"}}');
-  R := Http.Get('http://json.test/');
+  Response := Http.Get('http://json.test/');
   BeginScope;
-  I := R.Json.Count;
+  I := Response.Json.Count;
   EndScope;
   for I := 1 to 50 do TJson.New(jkString, 'junk');
-  Same(R.Value('a.b'), 'value', 'inner scope reading the response JSON');
+  Same(Response.Value('a.b'), 'value', 'inner scope reading the response JSON');
   Http.StopFaking;
 end;
 
@@ -278,17 +278,17 @@ end;
 
 procedure Ask(const Path, Expected: string; Ms: Integer = 1500; Max: Int64 = 0);
 var
-  T: Int64;
-  S: string;
+  Ticks: Int64;
+  Body: string;
 begin
-  T := NowNanos;
+  Ticks := NowNanos;
   try
-    S := Http.Timeout(1).WithOptions(['max_body', Max]).Get(B + Path).Body;
+    Body := Http.Timeout(1).WithOptions(['max_body', Max]).Get(BaseUrl + Path).Body;
   except
-    on E: EHttpConnection do S := 'EHttpConnection: ' + E.Message;
+    on E: EHttpConnection do Body := 'EHttpConnection: ' + E.Message;
   end;
-  Ok(Pos(Expected, S) = 1, 'http ' + Path + ' | ' + Copy(S, 1, 150));
-  Fast(T, Ms, 'http ' + Path + ': on time');
+  Ok(Pos(Expected, Body) = 1, 'http ' + Path + ' | ' + Copy(Body, 1, 150));
+  Fast(Ticks, Ms, 'http ' + Path + ': on time');
 end;
 
 procedure HostileHttp;
@@ -314,32 +314,32 @@ begin
   Ask('/infinite', Failed, 1500, 1000);
   Ok(GetFPCHeapStatus.MaxHeapUsed < Heap + 8 * 1024 * 1024, 'http /infinite: max_body applies before everything is gathered in memory');
   { credentials on redirect }
-  Ok(Pos('secret', Http.WithToken('secret').Get(B + '/go?http://localhost:18501/echo').Body) = 0, 'http: token does not go to another server');
-  Ok(Pos('secret', Http.WithToken('secret').Get(B + '/go?//localhost:18501/echo').Body) = 0, 'http: not even with Location //other');
-  Ok(Pos('secret', Http.WithToken('secret').Get(B + '/go?/echo').Body) > 0, 'http: the same server receives it');
+  Ok(Pos('secret', Http.WithToken('secret').Get(BaseUrl + '/go?http://localhost:18501/echo').Body) = 0, 'http: token does not go to another server');
+  Ok(Pos('secret', Http.WithToken('secret').Get(BaseUrl + '/go?//localhost:18501/echo').Body) = 0, 'http: not even with Location //other');
+  Ok(Pos('secret', Http.WithToken('secret').Get(BaseUrl + '/go?/echo').Body) > 0, 'http: the same server receives it');
 end;
 
 procedure MailCase(const Scenario, Expected: string; Ms: Integer);
 var
-  C: TMailConfig;
-  T: Int64;
-  S: string;
+  Settings: TMailConfig;
+  Ticks: Int64;
+  Text: string;
 begin
-  C := DefaultMailConfig('smtp');
-  C.Host := '127.0.0.1';
-  C.Port := 18502;
-  C.TimeoutMs := 1000;
-  C.EhloDomain := Scenario + '.x';
-  Mail.AddMailer('hostile', C);
-  T := NowNanos;
-  S := 'sent';
+  Settings := DefaultMailConfig('smtp');
+  Settings.Host := '127.0.0.1';
+  Settings.Port := 18502;
+  Settings.TimeoutMs := 1000;
+  Settings.EhloDomain := Scenario + '.x';
+  Mail.AddMailer('hostile', Settings);
+  Ticks := NowNanos;
+  Text := 'sent';
   try
     Mail.Mailer('hostile').Raw('a@b.com', 'x', 'y');
   except
-    on E: EMail do S := E.ClassName + ': ' + E.Message;
+    on E: EMail do Text := E.ClassName + ': ' + E.Message;
   end;
-  Ok((Pos(Expected, S) = 1) and (Pos(#27, S) = 0), 'smtp ' + Scenario + ' | ' + S);
-  Fast(T, Ms, 'smtp ' + Scenario + ': on time');
+  Ok((Pos(Expected, Text) = 1) and (Pos(#27, Text) = 0), 'smtp ' + Scenario + ' | ' + Text);
+  Fast(Ticks, Ms, 'smtp ' + Scenario + ': on time');
 end;
 
 procedure RedisSelect;
@@ -354,14 +354,14 @@ end;
 
 procedure HostileRedis;
 var
-  C: TRedisConfig;
+  Settings: TRedisConfig;
   Scenario: string;
   GoodList: Integer;
 begin
-  C := DefaultRedisConfig;
-  C.Port := 18503;
-  C.TimeoutMs := 1000;
-  Redis.Configure(C);
+  Settings := DefaultRedisConfig;
+  Settings.Port := 18503;
+  Settings.TimeoutMs := 1000;
+  Redis.Configure(Settings);
   GoodList := 0;
   for Scenario in TStringArray.Create('CHUNK', 'KIND', 'HUGE', 'DEEP', 'NEGATIVE', 'LEFTOVER') do
   begin
@@ -385,11 +385,11 @@ begin
 end;
 
 var
-  P: TProcess;
+  Server: TProcess;
 
 begin
   Dir := TempDir('hostile');
-  P := Spawn('/usr/bin/env', ['python3', '-I', FixturesDir + 'hostile.py', '18501', '18502', '18503']);
+  Server := Spawn('/usr/bin/env', ['python3', '-I', FixturesDir + 'hostile.py', '18501', '18502', '18503']);
   try
     BeginScope;
     if not WaitPort(18501) or not WaitPort(18502) or not WaitPort(18503) then raise Exception.Create('server did not start');
@@ -413,7 +413,7 @@ begin
     Scopes;
     EndScope;
   finally
-    Stop(P);
+    Stop(Server);
   end;
   Finish;
 end.

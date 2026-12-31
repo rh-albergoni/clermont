@@ -12,70 +12,70 @@ begin
 end;
 
 { strips trailing zeros: 10.5000 -> 10.5 }
-procedure WriteDecimal(var W: TJsonWriter; const S: string);
+procedure WriteDecimal(var Writer: TJsonWriter; const Text: string);
 var
-  N: Integer;
+  Size: Integer;
 begin
-  N := Length(S);
-  if Pos('.', S) > 0 then
+  Size := Length(Text);
+  if Pos('.', Text) > 0 then
   begin
-    while S[N] = '0' do Dec(N);
-    if S[N] = '.' then Dec(N);
+    while Text[Size] = '0' do Dec(Size);
+    if Text[Size] = '.' then Dec(Size);
   end;
-  W.Raw(PChar(S), N);
+  Writer.Raw(PChar(Text), Size);
 end;
 
-procedure WriteValue(var W: TJsonWriter; const V: TDbValue; AsBool: Boolean);
+procedure WriteValue(var Writer: TJsonWriter; const Value: TDbValue; AsBool: Boolean);
 begin
-  case V.Kind of
-    dkNull: W.Null;
-    dkBool: if V.I <> 0 then W.Add('true') else W.Add('false');
+  case Value.Kind of
+    dkNull: Writer.Null;
+    dkBool: if Value.Int <> 0 then Writer.Add('true') else Writer.Add('false');
     dkInt:
-      if not AsBool then W.Int(V.I)
-      else if V.I <> 0 then W.Add('true')
-      else W.Add('false');
-    dkUInt: W.Add(V.AsText);
-    dkFloat: W.Float(V.D);
-    dkDecimal: WriteDecimal(W, V.S);
-    dkDate: W.DateOnly(V.D);
-    dkDateTime: W.Date(V.D);
-    dkJson: W.Add(V.S);
+      if not AsBool then Writer.Int(Value.Int)
+      else if Value.Int <> 0 then Writer.Add('true')
+      else Writer.Add('false');
+    dkUInt: Writer.Add(Value.AsText);
+    dkFloat: Writer.Float(Value.Float);
+    dkDecimal: WriteDecimal(Writer, Value.Text);
+    dkDate: Writer.DateOnly(Value.Float);
+    dkDateTime: Writer.Date(Value.Float);
+    dkJson: Writer.Add(Value.Text);
   else
-    W.Text(V.AsText);
+    Writer.Text(Value.AsText);
   end;
 end;
 
-function TPivot.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TPivot.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 var
   I: Integer;
 begin
   Result := True;
-  W.Ch('{');
+  Writer.Ch('{');
   for I := 0 to High(FNames) do
   begin
-    if I > 0 then W.Ch(',');
-    W.Text(FNames[I]);
-    W.Ch(':');
-    WriteValue(W, FValues[I], False);
+    if I > 0 then Writer.Ch(',');
+    Writer.Text(FNames[I]);
+    Writer.Ch(':');
+    WriteValue(Writer, FValues[I], False);
   end;
-  W.Ch('}');
+  Writer.Ch('}');
 end;
 
-class operator TPivotItem.:= (V: Int64): TPivotItem;
+class operator TPivotItem.:= (Value: Int64): TPivotItem;
 begin
-  Result.Id := V;
+  Result.Id := Value;
   Result.Pairs := nil;
 end;
 
-class operator TPivotItem.:= (const V: string): TPivotItem;
+class operator TPivotItem.:= (const Value: string): TPivotItem;
 begin
-  Result.Id := V;
+  Result.Id := Value;
   Result.Pairs := nil;
 end;
 
-class operator TPivotItem.:= (const V: TDbValue): TPivotItem;
+class operator TPivotItem.:= (const Value: TDbValue): TPivotItem;
 begin
-  Result.Id := V;
+  Result.Id := Value;
   Result.Pairs := nil;
 end;
 
@@ -133,9 +133,9 @@ end;
 
 function TRelationDef.WithPivot(const Cols: array of string): TRelationDef;
 var
-  C: string;
+  Column: string;
 begin
-  for C in Cols do AddName(FPivotCols, C);
+  for Column in Cols do AddName(FPivotCols, Column);
   Result := Self;
 end;
 
@@ -153,9 +153,9 @@ begin
   Result := Self;
 end;
 
-function TRelationDef.WherePivot(const Col: string; const V: TDbValue): TRelationDef;
+function TRelationDef.WherePivot(const Col: string; const Value: TDbValue): TRelationDef;
 begin
-  Where(Col, V);
+  Where(Col, Value);
   FRules[High(FRules)].Pivot := True;
   Result := Self;
 end;
@@ -172,20 +172,20 @@ begin
   Result := Self;
 end;
 
-function TRelationDef.Where(const Col: string; const V: TDbValue): TRelationDef;
+function TRelationDef.Where(const Col: string; const Value: TDbValue): TRelationDef;
 begin
-  Result := Where(Col, '=', V);
+  Result := Where(Col, '=', Value);
 end;
 
-function TRelationDef.Where(const Col, Op: string; const V: TDbValue): TRelationDef;
+function TRelationDef.Where(const Col, Op: string; const Value: TDbValue): TRelationDef;
 var
-  N: Integer;
+  Size: Integer;
 begin
-  N := Length(FRules);
-  SetLength(FRules, N + 1);
-  FRules[N].Col := Col;
-  FRules[N].Op := Op;
-  FRules[N].Value := V;
+  Size := Length(FRules);
+  SetLength(FRules, Size + 1);
+  FRules[Size].Col := Col;
+  FRules[Size].Op := Op;
+  FRules[Size].Value := Value;
   Result := Self;
 end;
 
@@ -252,12 +252,12 @@ end;
 { uses the conventions to fill in what depends on both models; on first use, because they may refer to each other }
 procedure TRelationDef.Resolve;
 var
-  A, B: string;
+  Left, Right: string;
 
-  function PropIn(M: TModelInfo; const Col, What: string): Integer;
+  function PropIn(Info: TModelInfo; const Col, What: string): Integer;
   begin
-    Result := M.PropOf(Col);
-    if Result < 0 then Fail(Format('%s has no column %s (%s)', [M.Cls.ClassName, Col, What]));
+    Result := Info.PropOf(Col);
+    if Result < 0 then Fail(Format('%s has no column %s (%s)', [Info.Cls.ClassName, Col, What]));
   end;
 
 begin
@@ -276,8 +276,8 @@ begin
     FTargetInfo := InfoOf(FTarget);
     if (FTargetInfo.Db <> FOwner.Db) and (FKind in [rkBelongsToMany, rkMorphToMany, rkMorphedByMany, rkHasOneThrough, rkHasManyThrough]) then
       Fail('both models must use the same connection');
-    A := BaseName(FOwner.Cls);
-    B := BaseName(FTarget);
+    Left := BaseName(FOwner.Cls);
+    Right := BaseName(FTarget);
     if FKind <> rkBelongsTo then
     begin
       if FLocalKey = '' then FLocalKey := FOwner.KeyColumn;
@@ -286,7 +286,7 @@ begin
     case FKind of
       rkHasOne, rkHasMany:
         begin
-          if FForeignKey = '' then FForeignKey := A + '_id';
+          if FForeignKey = '' then FForeignKey := Left + '_id';
           FChildProp := PropIn(FTargetInfo, FForeignKey, 'foreign key');
         end;
       rkBelongsTo:
@@ -304,7 +304,7 @@ begin
       rkHasOneThrough, rkHasManyThrough:
         begin
           FThroughInfo := InfoOf(FThrough);
-          if FForeignKey = '' then FForeignKey := A + '_id';
+          if FForeignKey = '' then FForeignKey := Left + '_id';
           if FSecondKey = '' then FSecondKey := BaseName(FThrough) + '_id';
           if FSecondLocalKey = '' then FSecondLocalKey := FThroughInfo.KeyColumn;
           FQTable := FThroughInfo.QTable;
@@ -314,21 +314,21 @@ begin
       rkBelongsToMany:
         begin
           if FTable = '' then
-            if CompareStr(A, B) < 0 then FTable := A + '_' + B else FTable := B + '_' + A;
-          if FForeignKey = '' then FForeignKey := A + '_id';
-          if FRelatedKey = '' then FRelatedKey := B + '_id';
+            if CompareStr(Left, Right) < 0 then FTable := Left + '_' + Right else FTable := Right + '_' + Left;
+          if FForeignKey = '' then FForeignKey := Left + '_id';
+          if FRelatedKey = '' then FRelatedKey := Right + '_id';
         end;
       rkMorphToMany:
         begin
           if FTable = '' then FTable := PluralName(FMorphName);
           if FForeignKey = '' then FForeignKey := FMorphId;
-          if FRelatedKey = '' then FRelatedKey := B + '_id';
+          if FRelatedKey = '' then FRelatedKey := Right + '_id';
           FMorphValue := MorphNameOf(FOwner.Cls);
         end;
       rkMorphedByMany:
         begin
           if FTable = '' then FTable := PluralName(FMorphName);
-          if FForeignKey = '' then FForeignKey := A + '_id';
+          if FForeignKey = '' then FForeignKey := Left + '_id';
           if FRelatedKey = '' then FRelatedKey := FMorphId;
           FMorphValue := MorphNameOf(FTarget);
         end;

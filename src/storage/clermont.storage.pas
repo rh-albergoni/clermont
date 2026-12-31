@@ -1,4 +1,4 @@
-{ Files: Storage.Put('a.txt', X); Storage.Disk('s3').Get(...)
+{ Files: Storage.Put('a.txt', Text); Storage.Disk('s3').Get(...)
   This unit has the local disk. S3 lives in Clermont.Storage.S3. }
 unit Clermont.Storage;
 
@@ -35,20 +35,20 @@ type
     FName: string;
   protected
     FConfig: TDiskConfig;
-    { with P already normalized }
-    procedure DoPut(const P, Content, Mime, Visibility: string); virtual; abstract;
-    function DoGet(const P: string; out Content: string): Boolean; virtual; abstract;
-    function DoExists(const P: string): Boolean; virtual; abstract;
+    { with Piece already normalized }
+    procedure DoPut(const Piece, Content, Mime, Visibility: string); virtual; abstract;
+    function DoGet(const Piece: string; out Content: string): Boolean; virtual; abstract;
+    function DoExists(const Piece: string): Boolean; virtual; abstract;
     { True if it was deleted or did not exist }
-    procedure DoDelete(const P: string); virtual; abstract;
-    procedure DoCopy(const A, B: string); virtual; abstract;
-    procedure DoMove(const A, B: string); virtual;
-    procedure DoAppend(const P, Content: string); virtual;
-    procedure DoStat(const P: string; out Bytes, Modified: Int64); virtual; abstract;
-    procedure DoList(const P: string; Deep, Dirs: Boolean; L: TStringList); virtual; abstract;
-    procedure DoMakeDir(const P: string); virtual; abstract;
-    procedure DoDeleteDir(const P: string); virtual; abstract;
-    procedure DoSetVisibility(const P, Visibility: string); virtual; abstract;
+    procedure DoDelete(const Piece: string); virtual; abstract;
+    procedure DoCopy(const Source, Target: string); virtual; abstract;
+    procedure DoMove(const Source, Target: string); virtual;
+    procedure DoAppend(const Piece, Content: string); virtual;
+    procedure DoStat(const Piece: string; out Bytes, Modified: Int64); virtual; abstract;
+    procedure DoList(const Piece: string; Deep, Dirs: Boolean; Lines: TStringList); virtual; abstract;
+    procedure DoMakeDir(const Piece: string); virtual; abstract;
+    procedure DoDeleteDir(const Piece: string); virtual; abstract;
+    procedure DoSetVisibility(const Piece, Visibility: string); virtual; abstract;
     procedure Writable;
     function Failed(E: Exception): Boolean;
   public
@@ -119,23 +119,23 @@ type
 
   TLocalDisk = class(TDisk)
   private
-    function Full(const P: string): string;
+    function Full(const Piece: string): string;
     procedure WriteNew(const Target, Content: string; const CopyFrom: string; Mode: Integer);
     procedure NeedDir(const Dir: string);
     procedure RemoveTree(const Dir: string);
   protected
-    procedure DoPut(const P, Content, Mime, Visibility: string); override;
-    function DoGet(const P: string; out Content: string): Boolean; override;
-    function DoExists(const P: string): Boolean; override;
-    procedure DoDelete(const P: string); override;
-    procedure DoCopy(const A, B: string); override;
-    procedure DoMove(const A, B: string); override;
-    procedure DoAppend(const P, Content: string); override;
-    procedure DoStat(const P: string; out Bytes, Modified: Int64); override;
-    procedure DoList(const P: string; Deep, Dirs: Boolean; L: TStringList); override;
-    procedure DoMakeDir(const P: string); override;
-    procedure DoDeleteDir(const P: string); override;
-    procedure DoSetVisibility(const P, Visibility: string); override;
+    procedure DoPut(const Piece, Content, Mime, Visibility: string); override;
+    function DoGet(const Piece: string; out Content: string): Boolean; override;
+    function DoExists(const Piece: string): Boolean; override;
+    procedure DoDelete(const Piece: string); override;
+    procedure DoCopy(const Source, Target: string); override;
+    procedure DoMove(const Source, Target: string); override;
+    procedure DoAppend(const Piece, Content: string); override;
+    procedure DoStat(const Piece: string; out Bytes, Modified: Int64); override;
+    procedure DoList(const Piece: string; Deep, Dirs: Boolean; Lines: TStringList); override;
+    procedure DoMakeDir(const Piece: string); override;
+    procedure DoDeleteDir(const Piece: string); override;
+    procedure DoSetVisibility(const Piece, Visibility: string); override;
   public
     constructor Create(const AName: string; const Settings: TDiskConfig); override;
     function GetVisibility(const FileName: string): string; override;
@@ -199,42 +199,42 @@ end;
 { ---------- types ---------- }
 
 type
-  TMimePair = record E, M: string; end;
+  TMimePair = record Extension, MimeType: string; end;
 
 const
   Mimes: array[0..44] of TMimePair = (
-    (E: 'jpg'; M: 'image/jpeg'), (E: 'jpeg'; M: 'image/jpeg'), (E: 'png'; M: 'image/png'), (E: 'gif'; M: 'image/gif'),
-    (E: 'webp'; M: 'image/webp'), (E: 'avif'; M: 'image/avif'), (E: 'heic'; M: 'image/heic'), (E: 'bmp'; M: 'image/bmp'),
-    (E: 'tiff'; M: 'image/tiff'), (E: 'ico'; M: 'image/x-icon'), (E: 'svg'; M: 'image/svg+xml'), (E: 'pdf'; M: 'application/pdf'),
-    (E: 'zip'; M: 'application/zip'), (E: 'gz'; M: 'application/gzip'), (E: 'rar'; M: 'application/vnd.rar'),
-    (E: '7z'; M: 'application/x-7z-compressed'), (E: 'tar'; M: 'application/x-tar'), (E: 'json'; M: 'application/json'),
-    (E: 'xml'; M: 'application/xml'), (E: 'txt'; M: 'text/plain'), (E: 'log'; M: 'text/plain'), (E: 'md'; M: 'text/markdown'),
-    (E: 'csv'; M: 'text/csv'), (E: 'html'; M: 'text/html'), (E: 'htm'; M: 'text/html'), (E: 'css'; M: 'text/css'),
-    (E: 'js'; M: 'text/javascript'), (E: 'mp3'; M: 'audio/mpeg'), (E: 'ogg'; M: 'audio/ogg'), (E: 'wav'; M: 'audio/wav'),
-    (E: 'm4a'; M: 'audio/mp4'), (E: 'mp4'; M: 'video/mp4'), (E: 'webm'; M: 'video/webm'), (E: 'mov'; M: 'video/quicktime'),
-    (E: 'avi'; M: 'video/x-msvideo'), (E: 'doc'; M: 'application/msword'), (E: 'xls'; M: 'application/vnd.ms-excel'),
-    (E: 'docx'; M: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
-    (E: 'xlsx'; M: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-    (E: 'pptx'; M: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'),
-    (E: 'odt'; M: 'application/vnd.oasis.opendocument.text'), (E: 'ods'; M: 'application/vnd.oasis.opendocument.spreadsheet'),
-    (E: 'pfx'; M: 'application/x-pkcs12'), (E: 'p12'; M: 'application/x-pkcs12'), (E: 'ofx'; M: 'application/x-ofx'));
+    (Extension: 'jpg'; MimeType: 'image/jpeg'), (Extension: 'jpeg'; MimeType: 'image/jpeg'), (Extension: 'png'; MimeType: 'image/png'), (Extension: 'gif'; MimeType: 'image/gif'),
+    (Extension: 'webp'; MimeType: 'image/webp'), (Extension: 'avif'; MimeType: 'image/avif'), (Extension: 'heic'; MimeType: 'image/heic'), (Extension: 'bmp'; MimeType: 'image/bmp'),
+    (Extension: 'tiff'; MimeType: 'image/tiff'), (Extension: 'ico'; MimeType: 'image/x-icon'), (Extension: 'svg'; MimeType: 'image/svg+xml'), (Extension: 'pdf'; MimeType: 'application/pdf'),
+    (Extension: 'zip'; MimeType: 'application/zip'), (Extension: 'gz'; MimeType: 'application/gzip'), (Extension: 'rar'; MimeType: 'application/vnd.rar'),
+    (Extension: '7z'; MimeType: 'application/x-7z-compressed'), (Extension: 'tar'; MimeType: 'application/x-tar'), (Extension: 'json'; MimeType: 'application/json'),
+    (Extension: 'xml'; MimeType: 'application/xml'), (Extension: 'txt'; MimeType: 'text/plain'), (Extension: 'log'; MimeType: 'text/plain'), (Extension: 'md'; MimeType: 'text/markdown'),
+    (Extension: 'csv'; MimeType: 'text/csv'), (Extension: 'html'; MimeType: 'text/html'), (Extension: 'htm'; MimeType: 'text/html'), (Extension: 'css'; MimeType: 'text/css'),
+    (Extension: 'js'; MimeType: 'text/javascript'), (Extension: 'mp3'; MimeType: 'audio/mpeg'), (Extension: 'ogg'; MimeType: 'audio/ogg'), (Extension: 'wav'; MimeType: 'audio/wav'),
+    (Extension: 'm4a'; MimeType: 'audio/mp4'), (Extension: 'mp4'; MimeType: 'video/mp4'), (Extension: 'webm'; MimeType: 'video/webm'), (Extension: 'mov'; MimeType: 'video/quicktime'),
+    (Extension: 'avi'; MimeType: 'video/x-msvideo'), (Extension: 'doc'; MimeType: 'application/msword'), (Extension: 'xls'; MimeType: 'application/vnd.ms-excel'),
+    (Extension: 'docx'; MimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+    (Extension: 'xlsx'; MimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+    (Extension: 'pptx'; MimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'),
+    (Extension: 'odt'; MimeType: 'application/vnd.oasis.opendocument.text'), (Extension: 'ods'; MimeType: 'application/vnd.oasis.opendocument.spreadsheet'),
+    (Extension: 'pfx'; MimeType: 'application/x-pkcs12'), (Extension: 'p12'; MimeType: 'application/x-pkcs12'), (Extension: 'ofx'; MimeType: 'application/x-ofx'));
 
 function MimeOfName(const FileName: string): string;
 var
-  E: string;
+  Text: string;
   I: Integer;
 begin
-  E := LowerCase(System.Copy(ExtractFileExt(FileName), 2, MaxInt));
+  Text := LowerCase(System.Copy(ExtractFileExt(FileName), 2, MaxInt));
   for I := 0 to High(Mimes) do
-    if Mimes[I].E = E then Exit(Mimes[I].M);
+    if Mimes[I].Extension = Text then Exit(Mimes[I].MimeType);
   Result := 'application/octet-stream';
 end;
 
 function SniffMime(const Content: string): string;
 
-  function At(P: Integer; const Sig: string): Boolean;
+  function At(Position: Integer; const Sig: string): Boolean;
   begin
-    Result := (Length(Content) >= P + Length(Sig) - 1) and CompareMem(@Content[P], @Sig[1], Length(Sig));
+    Result := (Length(Content) >= Position + Length(Sig) - 1) and CompareMem(@Content[Position], @Sig[1], Length(Sig));
   end;
 
 begin
@@ -272,27 +272,27 @@ const
   { harmless text: html, svg, js, scripts and the like become txt }
   TextKinds: array[0..6] of string = ('txt', 'csv', 'json', 'xml', 'md', 'log', 'ofx');
 var
-  M, E, S: string;
+  Text, Other, ZipKind: string;
   I: Integer;
 begin
-  E := LowerCase(System.Copy(ExtractFileExt(ClientName), 2, MaxInt));
-  M := SniffMime(Content);
-  if M = 'application/zip' then
+  Other := LowerCase(System.Copy(ExtractFileExt(ClientName), 2, MaxInt));
+  Text := SniffMime(Content);
+  if Text = 'application/zip' then
   begin
-    for S in ZipKinds do
-      if S = E then Exit(E);
+    for ZipKind in ZipKinds do
+      if ZipKind = Other then Exit(Other);
     Exit('zip');
   end;
-  if (M = 'application/msword') and (E = 'xls') then Exit('xls');
-  if M <> '' then
+  if (Text = 'application/msword') and (Other = 'xls') then Exit('xls');
+  if Text <> '' then
   begin
     for I := 0 to High(Mimes) do
-      if Mimes[I].M = M then Exit(Mimes[I].E);
+      if Mimes[I].MimeType = Text then Exit(Mimes[I].Extension);
     Exit('');
   end;
   if Pos(#0, Content) > 0 then Exit('');
-  for S in TextKinds do
-    if S = E then Exit(E);
+  for ZipKind in TextKinds do
+    if ZipKind = Other then Exit(Other);
   Result := 'txt';
 end;
 
@@ -345,26 +345,26 @@ begin
   Result := FConfig.Throw;
 end;
 
-procedure CheckVisibility(const V: string);
+procedure CheckVisibility(const Value: string);
 begin
-  if (V <> '') and (V <> 'public') and (V <> 'private') then raise EStorage.Create('Invalid visibility: use public or private');
+  if (Value <> '') and (Value <> 'public') and (Value <> 'private') then raise EStorage.Create('Invalid visibility: use public or private');
 end;
 
 function TDisk.Put(const FileName, Content, Visibility: string): Boolean;
 var
-  V, M: string;
+  Value, Text: string;
 begin
   CheckVisibility(Visibility);
-  V := Visibility;
+  Value := Visibility;
   try
     Writable;
-    M := MimeOfName(FileName);
-    if M = 'application/octet-stream' then
+    Text := MimeOfName(FileName);
+    if Text = 'application/octet-stream' then
     begin
-      M := SniffMime(Content);
-      if M = '' then M := 'application/octet-stream';
+      Text := SniffMime(Content);
+      if Text = '' then Text := 'application/octet-stream';
     end;
-    DoPut(Normalize(FileName), Content, M, V);
+    DoPut(Normalize(FileName), Content, Text, Value);
     Result := True;
   except
     on E: EStorage do
@@ -388,12 +388,12 @@ end;
 
 function TDisk.Json(const FileName: string): TJson;
 var
-  S: string;
+  Text: string;
 begin
   Result := nil;
-  if TryGet(FileName, S) then
+  if TryGet(FileName, Text) then
     try
-      Result := ParseJson(S);
+      Result := ParseJson(Text);
     except
       on EJson do Result := nil;
     end;
@@ -448,11 +448,11 @@ begin
   end;
 end;
 
-procedure TDisk.DoMove(const A, B: string);
+procedure TDisk.DoMove(const Source, Target: string);
 begin
-  if A = B then Exit;
-  DoCopy(A, B);
-  DoDelete(A);
+  if Source = Target then Exit;
+  DoCopy(Source, Target);
+  DoDelete(Source);
 end;
 
 function TDisk.Move(const Source, Target: string): Boolean;
@@ -470,22 +470,22 @@ begin
   end;
 end;
 
-procedure TDisk.DoAppend(const P, Content: string);
+procedure TDisk.DoAppend(const Piece, Content: string);
 var
   Old: string;
 begin
-  DoGet(P, Old);
-  DoPut(P, Old + Content, MimeOfName(P), '');
+  DoGet(Piece, Old);
+  DoPut(Piece, Old + Content, MimeOfName(Piece), '');
 end;
 
 function TDisk.Append(const FileName, Data, Separator: string): Boolean;
 var
-  P: string;
+  Piece: string;
 begin
   try
     Writable;
-    P := Normalize(FileName);
-    if DoExists(P) then DoAppend(P, Separator + Data) else DoPut(P, Data, MimeOfName(P), '');
+    Piece := Normalize(FileName);
+    if DoExists(Piece) then DoAppend(Piece, Separator + Data) else DoPut(Piece, Data, MimeOfName(Piece), '');
     Result := True;
   except
     on E: EStorage do
@@ -505,24 +505,24 @@ end;
 
 function TDisk.Size(const FileName: string): Int64;
 var
-  M: Int64;
+  Number: Int64;
 begin
-  DoStat(Normalize(FileName), Result, M);
+  DoStat(Normalize(FileName), Result, Number);
 end;
 
 function TDisk.LastModified(const FileName: string): Int64;
 var
-  S: Int64;
+  Seconds: Int64;
 begin
-  DoStat(Normalize(FileName), S, Result);
+  DoStat(Normalize(FileName), Seconds, Result);
 end;
 
 function TDisk.MimeType(const FileName: string): string;
 var
-  S: string;
+  Text: string;
 begin
-  if not TryGet(FileName, S) then raise EStorage.Create('File not found: ' + FileName);
-  Result := SniffMime(S);
+  if not TryGet(FileName, Text) then raise EStorage.Create('File not found: ' + FileName);
+  Result := SniffMime(Text);
   { a zip may be docx, xlsx...: the name breaks the tie }
   if (Result = '') or (Result = 'application/zip') or (Result = 'application/msword') then
     if (Result = '') or (MimeOfName(FileName) <> 'application/octet-stream') then Result := MimeOfName(FileName);
@@ -530,32 +530,32 @@ end;
 
 function TDisk.Checksum(const FileName, Algo: string): string;
 var
-  S: string;
+  Text: string;
 begin
-  if not TryGet(FileName, S) then raise EStorage.Create('File not found: ' + FileName);
+  if not TryGet(FileName, Text) then raise EStorage.Create('File not found: ' + FileName);
   case LowerCase(Algo) of
-    'md5': Result := Md5(S);
-    'sha1': Result := Sha1(S);
-    'sha256': Result := Sha256(S);
+    'md5': Result := Md5(Text);
+    'sha1': Result := Sha1(Text);
+    'sha256': Result := Sha256(Text);
   else
     raise EStorage.Create('Unsupported checksum: ' + Algo);
   end;
 end;
 
-function ListOf(D: TDisk; const Directory: string; Deep, Dirs: Boolean): TStringArray;
+function ListOf(Disk: TDisk; const Directory: string; Deep, Dirs: Boolean): TStringArray;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    D.DoList(TDisk.Normalize(Directory, True), Deep, Dirs, L);
-    L.Sort;
+    Disk.DoList(TDisk.Normalize(Directory, True), Deep, Dirs, Lines);
+    Lines.Sort;
     Result := nil;
-    SetLength(Result, L.Count);
-    for I := 0 to L.Count - 1 do Result[I] := L[I];
+    SetLength(Result, Lines.Count);
+    for I := 0 to Lines.Count - 1 do Result[I] := Lines[I];
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
@@ -643,12 +643,12 @@ begin
   end;
 end;
 
-function EncodePath(const P: string): string;
+function EncodePath(const Path: string): string;
 var
   Part: string;
 begin
   Result := '';
-  for Part in P.Split(['/']) do Result := Result + '/' + UrlEncode(Part);
+  for Part in Path.Split(['/']) do Result := Result + '/' + UrlEncode(Part);
 end;
 
 function TDisk.Url(const FileName: string): string;
@@ -671,7 +671,7 @@ begin
   raise EStorage.Create('Disk not configured: ' + DiskName);
 end;
 
-procedure Replace(const Name: string; D: TDisk; IsFake: Boolean);
+procedure Replace(const Name: string; Disk: TDisk; IsFake: Boolean);
 var
   I: Integer;
 begin
@@ -686,14 +686,14 @@ begin
         Retired[High(Retired)] := Disks[I];
         if IsFake then Retired[High(Retired)].Real := nil else Disks[I].Real := nil;
       end;
-      if Default_ = Disks[I].Disk then Default_ := D;
-      Disks[I].Disk := D;
+      if Default_ = Disks[I].Disk then Default_ := Disk;
+      Disks[I].Disk := Disk;
       Disks[I].Fake := IsFake;
       Exit;
     end;
   SetLength(Disks, Length(Disks) + 1);
   Disks[High(Disks)].Name := Name;
-  Disks[High(Disks)].Disk := D;
+  Disks[High(Disks)].Disk := Disk;
   Disks[High(Disks)].Fake := IsFake;
 end;
 
@@ -718,75 +718,75 @@ end;
 
 procedure TDisk.ConfigureFromEnv;
 var
-  C: TDiskConfig;
+  DiskConfig: TDiskConfig;
   Base, App: string;
 begin
   Base := EnvStr('STORAGE_PATH', 'storage');
   App := EnvStr('APP_URL', 'http://localhost');
   while (App <> '') and (App[Length(App)] = '/') do SetLength(App, Length(App) - 1);
-  C := DefaultDiskConfig('local');
-  C.Root := Base + '/app/private';
-  C.Url := App + '/storage';
-  AddDisk('local', C);
-  C := DefaultDiskConfig('local');
-  C.Root := Base + '/app/public';
-  C.Url := App + '/storage';
-  C.Visibility := 'public';
-  AddDisk('public', C);
+  DiskConfig := DefaultDiskConfig('local');
+  DiskConfig.Root := Base + '/app/private';
+  DiskConfig.Url := App + '/storage';
+  AddDisk('local', DiskConfig);
+  DiskConfig := DefaultDiskConfig('local');
+  DiskConfig.Root := Base + '/app/public';
+  DiskConfig.Url := App + '/storage';
+  DiskConfig.Visibility := 'public';
+  AddDisk('public', DiskConfig);
   if EnvStr('AWS_BUCKET') <> '' then
   begin
-    C := DefaultDiskConfig('s3');
-    C.Key := EnvStr('AWS_ACCESS_KEY_ID');
-    C.Secret := EnvStr('AWS_SECRET_ACCESS_KEY');
-    C.Token := EnvStr('AWS_SESSION_TOKEN');
-    C.Region := EnvStr('AWS_DEFAULT_REGION', 'us-east-1');
-    C.Bucket := EnvStr('AWS_BUCKET');
-    C.Url := EnvStr('AWS_URL');
-    C.Endpoint := EnvStr('AWS_ENDPOINT');
-    C.PathStyle := EnvBool('AWS_USE_PATH_STYLE_ENDPOINT', False);
-    AddDisk('s3', C);
+    DiskConfig := DefaultDiskConfig('s3');
+    DiskConfig.Key := EnvStr('AWS_ACCESS_KEY_ID');
+    DiskConfig.Secret := EnvStr('AWS_SECRET_ACCESS_KEY');
+    DiskConfig.Token := EnvStr('AWS_SESSION_TOKEN');
+    DiskConfig.Region := EnvStr('AWS_DEFAULT_REGION', 'us-east-1');
+    DiskConfig.Bucket := EnvStr('AWS_BUCKET');
+    DiskConfig.Url := EnvStr('AWS_URL');
+    DiskConfig.Endpoint := EnvStr('AWS_ENDPOINT');
+    DiskConfig.PathStyle := EnvBool('AWS_USE_PATH_STYLE_ENDPOINT', False);
+    AddDisk('s3', DiskConfig);
   end;
   SetDefault(EnvStr('FILESYSTEM_DISK', 'local'));
 end;
 
 function TDisk.Fake(const DiskName: string): TDisk;
 var
-  C: TDiskConfig;
-  N: string;
+  DiskConfig: TDiskConfig;
+  Title: string;
 begin
-  N := DiskName;
-  if N = '' then N := Default_.FName;
-  C := DefaultDiskConfig('local');
-  C.Root := GetTempDir + 'fw-storage-fake-' + Str.Random(16);
-  C.Url := 'http://localhost/storage';
-  Result := TLocalDisk.Create(N, C);
-  Replace(N, Result, True);
+  Title := DiskName;
+  if Title = '' then Title := Default_.FName;
+  DiskConfig := DefaultDiskConfig('local');
+  DiskConfig.Root := GetTempDir + 'fw-storage-fake-' + Str.Random(16);
+  DiskConfig.Url := 'http://localhost/storage';
+  Result := TLocalDisk.Create(Title, DiskConfig);
+  Replace(Title, Result, True);
 end;
 
-procedure DropDisk(var E: TDiskEntry);
+procedure DropDisk(var DiskEntry: TDiskEntry);
 begin
-  if E.Fake then TLocalDisk(E.Disk).RemoveTree(TLocalDisk(E.Disk).FConfig.Root);
-  E.Disk.Free;
-  E.Real.Free;
+  if DiskEntry.Fake then TLocalDisk(DiskEntry.Disk).RemoveTree(TLocalDisk(DiskEntry.Disk).FConfig.Root);
+  DiskEntry.Disk.Free;
+  DiskEntry.Real.Free;
 end;
 
 procedure TDisk.Unfake;
 var
   I: Integer;
-  E: TDiskEntry;
+  DiskEntry: TDiskEntry;
 begin
   { nothing here uses Self, which may be one of the fakes }
   for I := High(Disks) downto 0 do
   begin
     if not Disks[I].Fake then Continue;
-    E := Disks[I];
-    E.Real := nil;
-    if Default_ = E.Disk then Default_ := Disks[I].Real;
+    DiskEntry := Disks[I];
+    DiskEntry.Real := nil;
+    if Default_ = DiskEntry.Disk then Default_ := Disks[I].Real;
     Disks[I].Disk := Disks[I].Real;
     Disks[I].Real := nil;
     Disks[I].Fake := False;
     if Disks[I].Disk = nil then System.Delete(Disks, I, 1);
-    DropDisk(E);
+    DropDisk(DiskEntry);
   end;
   for I := High(Retired) downto 0 do
     if Retired[I].Fake and (Retired[I].Real = nil) then
@@ -816,39 +816,39 @@ begin
   FConfig.Root := ExcludeTrailingPathDelimiter(ExpandFileName(Settings.Root));
 end;
 
-procedure IoError(const What, P: string);
+procedure IoError(const What, Path: string);
 begin
-  raise EStorage.Create(What + ' ' + P + ' (error ' + IntToStr(fpGetErrno) + ': ' + SysErrorMessage(fpGetErrno) + ')');
+  raise EStorage.Create(What + ' ' + Path + ' (error ' + IntToStr(fpGetErrno) + ': ' + SysErrorMessage(fpGetErrno) + ')');
 end;
 
 { full path, rejecting links at any level }
-function TLocalDisk.Full(const P: string): string;
+function TLocalDisk.Full(const Piece: string): string;
 var
   I: Integer;
-  S: TStat;
+  Info: TStat;
   Part: string;
 begin
   Result := FConfig.Root;
-  if P = '' then Exit;
-  Result := Result + '/' + P;
+  if Piece = '' then Exit;
+  Result := Result + '/' + Piece;
   for I := Length(FConfig.Root) + 2 to Length(Result) + 1 do
     if (I > Length(Result)) or (Result[I] = '/') then
     begin
       Part := System.Copy(Result, 1, I - 1);
-      if fpLStat(Part, S) <> 0 then Exit; { nothing exists from here on }
-      if fpS_ISLNK(S.st_mode) then raise EStoragePath.Create('The path goes through a link: ' + P);
+      if fpLStat(Part, Info) <> 0 then Exit; { nothing exists from here on }
+      if fpS_ISLNK(Info.st_mode) then raise EStoragePath.Create('The path goes through a link: ' + Piece);
     end;
 end;
 
 procedure TLocalDisk.NeedDir(const Dir: string);
 var
   I, Mode: Integer;
-  S: TStat;
+  Info: TStat;
   Part: string;
 begin
-  if fpStat(Dir, S) = 0 then
+  if fpStat(Dir, Info) = 0 then
   begin
-    if not fpS_ISDIR(S.st_mode) then raise EStorage.Create('Not a folder: ' + Dir);
+    if not fpS_ISDIR(Info.st_mode) then raise EStorage.Create('Not a folder: ' + Dir);
     Exit;
   end;
   if FConfig.Visibility = 'public' then Mode := &755 else Mode := &700;
@@ -856,25 +856,25 @@ begin
     if (I > Length(Dir)) or (Dir[I] = '/') then
     begin
       Part := System.Copy(Dir, 1, I - 1);
-      if fpStat(Part, S) = 0 then Continue;
+      if fpStat(Part, Info) = 0 then Continue;
       if (fpMkDir(Part, Mode) <> 0) and (fpGetErrno <> ESysEEXIST) then IoError('Could not create the folder', Part);
     end;
 end;
 
-procedure WriteAll(H: THandle; P: PChar; Len: SizeInt; const Name: string);
+procedure WriteAll(Handle: THandle; Cursor: PChar; Len: SizeInt; const Name: string);
 var
-  N: TSSize;
+  Written: TSSize;
 begin
   while Len > 0 do
   begin
-    N := fpWrite(H, P^, Len);
-    if N < 0 then
+    Written := fpWrite(Handle, Cursor^, Len);
+    if Written < 0 then
     begin
       if fpGetErrno = ESysEINTR then Continue;
       IoError('Failed to write', Name);
     end;
-    Inc(P, N);
-    Dec(Len, N);
+    Inc(Cursor, Written);
+    Dec(Len, Written);
   end;
 end;
 
@@ -882,9 +882,9 @@ end;
 procedure TLocalDisk.WriteNew(const Target, Content, CopyFrom: string; Mode: Integer);
 var
   Tmp, Dir: string;
-  H, Src: THandle;
+  Handle, Src: THandle;
   Buf: array of Byte;
-  N: TSSize;
+  Written: TSSize;
   Good: Boolean;
 begin
   Dir := ExtractFileDir(Target);
@@ -897,32 +897,32 @@ begin
     if Src < 0 then IoError('Failed to open', CopyFrom);
   end;
   Good := False;
-  H := fpOpen(Tmp, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC or O_NOFOLLOW, Mode);
+  Handle := fpOpen(Tmp, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC or O_NOFOLLOW, Mode);
   try
-    if H < 0 then IoError('Failed to create a file in', Dir);
+    if Handle < 0 then IoError('Failed to create a file in', Dir);
     try
       if Src >= 0 then
       begin
         SetLength(Buf, 256 * 1024);
         repeat
-          N := fpRead(Src, Buf[0], Length(Buf));
-          if (N < 0) and (fpGetErrno = ESysEINTR) then Continue;
-          if N < 0 then IoError('Failed to read', CopyFrom);
-          WriteAll(H, @Buf[0], N, Target);
-        until N = 0;
+          Written := fpRead(Src, Buf[0], Length(Buf));
+          if (Written < 0) and (fpGetErrno = ESysEINTR) then Continue;
+          if Written < 0 then IoError('Failed to read', CopyFrom);
+          WriteAll(Handle, @Buf[0], Written, Target);
+        until Written = 0;
       end
       else
-        WriteAll(H, PChar(Content), Length(Content), Target);
+        WriteAll(Handle, PChar(Content), Length(Content), Target);
       { the umask may have removed permissions }
       fpChmod(Tmp, Mode);
     finally
-      if fpClose(H) <> 0 then IoError('Failed to write', Target);
+      if fpClose(Handle) <> 0 then IoError('Failed to write', Target);
     end;
     if fpRename(Tmp, Target) <> 0 then IoError('Failed to write', Target);
     Good := True;
   finally
     if Src >= 0 then fpClose(Src);
-    if not Good and (H >= 0) then fpUnlink(Tmp);
+    if not Good and (Handle >= 0) then fpUnlink(Tmp);
   end;
 end;
 
@@ -931,192 +931,192 @@ begin
   if Visibility = 'public' then Result := &644 else Result := &600;
 end;
 
-procedure TLocalDisk.DoPut(const P, Content, Mime, Visibility: string);
+procedure TLocalDisk.DoPut(const Piece, Content, Mime, Visibility: string);
 var
-  F: string;
-  S: TStat;
+  FileName: string;
+  Info: TStat;
   Mode: Integer;
 begin
-  F := Full(P);
+  FileName := Full(Piece);
   Mode := ModeOf(FConfig.Visibility);
   if Visibility <> '' then Mode := ModeOf(Visibility)
-  else if fpStat(F, S) = 0 then Mode := S.st_mode and &777; { overwriting does not change the visibility }
-  WriteNew(F, Content, '', Mode);
+  else if fpStat(FileName, Info) = 0 then Mode := Info.st_mode and &777; { overwriting does not change the visibility }
+  WriteNew(FileName, Content, '', Mode);
 end;
 
-function TLocalDisk.DoGet(const P: string; out Content: string): Boolean;
+function TLocalDisk.DoGet(const Piece: string; out Content: string): Boolean;
 var
-  H: THandle;
-  S: TStat;
-  Got, N: Int64;
+  Handle: THandle;
+  Info: TStat;
+  Got, Count: Int64;
 begin
   Content := '';
-  H := fpOpen(Full(P), O_RDONLY or O_CLOEXEC or O_NOFOLLOW);
-  if H < 0 then
+  Handle := fpOpen(Full(Piece), O_RDONLY or O_CLOEXEC or O_NOFOLLOW);
+  if Handle < 0 then
   begin
     if (fpGetErrno = ESysENOENT) or (fpGetErrno = ESysENOTDIR) then Exit(False);
-    IoError('Failed to open', P);
+    IoError('Failed to open', Piece);
   end;
   try
-    if (fpFStat(H, S) <> 0) or not fpS_ISREG(S.st_mode) then Exit(False);
-    SetLength(Content, S.st_size);
+    if (fpFStat(Handle, Info) <> 0) or not fpS_ISREG(Info.st_mode) then Exit(False);
+    SetLength(Content, Info.st_size);
     Got := 0;
-    while Got < S.st_size do
+    while Got < Info.st_size do
     begin
-      N := fpRead(H, Content[Got + 1], S.st_size - Got);
-      if (N < 0) and (fpGetErrno = ESysEINTR) then Continue;
-      if N < 0 then IoError('Failed to read', P);
-      if N = 0 then Break;
-      Inc(Got, N);
+      Count := fpRead(Handle, Content[Got + 1], Info.st_size - Got);
+      if (Count < 0) and (fpGetErrno = ESysEINTR) then Continue;
+      if Count < 0 then IoError('Failed to read', Piece);
+      if Count = 0 then Break;
+      Inc(Got, Count);
     end;
     SetLength(Content, Got);
   finally
-    fpClose(H);
+    fpClose(Handle);
   end;
   Result := True;
 end;
 
-function TLocalDisk.DoExists(const P: string): Boolean;
+function TLocalDisk.DoExists(const Piece: string): Boolean;
 var
-  S: TStat;
+  Info: TStat;
 begin
-  Result := fpStat(Full(P), S) = 0;
+  Result := fpStat(Full(Piece), Info) = 0;
 end;
 
-procedure TLocalDisk.DoDelete(const P: string);
+procedure TLocalDisk.DoDelete(const Piece: string);
 var
-  F: string;
+  FileName: string;
 begin
-  F := Full(P);
-  if (fpUnlink(F) <> 0) and (fpGetErrno <> ESysENOENT) then IoError('Failed to delete', P);
+  FileName := Full(Piece);
+  if (fpUnlink(FileName) <> 0) and (fpGetErrno <> ESysENOENT) then IoError('Failed to delete', Piece);
 end;
 
-procedure TLocalDisk.DoCopy(const A, B: string);
+procedure TLocalDisk.DoCopy(const Source, Target: string);
 var
-  S: TStat;
+  Info: TStat;
 begin
-  if (fpStat(Full(A), S) <> 0) or not fpS_ISREG(S.st_mode) then raise EStorage.Create('File not found: ' + A);
-  WriteNew(Full(B), '', Full(A), S.st_mode and &777);
+  if (fpStat(Full(Source), Info) <> 0) or not fpS_ISREG(Info.st_mode) then raise EStorage.Create('File not found: ' + Source);
+  WriteNew(Full(Target), '', Full(Source), Info.st_mode and &777);
 end;
 
-procedure TLocalDisk.DoMove(const A, B: string);
+procedure TLocalDisk.DoMove(const Source, Target: string);
 var
-  S: TStat;
-  F: string;
+  Info: TStat;
+  FileName: string;
 begin
-  F := Full(B);
-  if fpStat(Full(A), S) <> 0 then raise EStorage.Create('File not found: ' + A);
-  NeedDir(ExtractFileDir(F));
-  if fpRename(Full(A), F) <> 0 then IoError('Failed to move', A);
+  FileName := Full(Target);
+  if fpStat(Full(Source), Info) <> 0 then raise EStorage.Create('File not found: ' + Source);
+  NeedDir(ExtractFileDir(FileName));
+  if fpRename(Full(Source), FileName) <> 0 then IoError('Failed to move', Source);
 end;
 
-procedure TLocalDisk.DoAppend(const P, Content: string);
+procedure TLocalDisk.DoAppend(const Piece, Content: string);
 var
-  H: THandle;
+  Handle: THandle;
 begin
   { O_APPEND with a single write: several threads append without mixing their data }
-  H := fpOpen(Full(P), O_WRONLY or O_APPEND or O_CLOEXEC or O_NOFOLLOW);
-  if H < 0 then IoError('Failed to open', P);
+  Handle := fpOpen(Full(Piece), O_WRONLY or O_APPEND or O_CLOEXEC or O_NOFOLLOW);
+  if Handle < 0 then IoError('Failed to open', Piece);
   try
-    WriteAll(H, PChar(Content), Length(Content), P);
+    WriteAll(Handle, PChar(Content), Length(Content), Piece);
   finally
-    fpClose(H);
+    fpClose(Handle);
   end;
 end;
 
-procedure TLocalDisk.DoStat(const P: string; out Bytes, Modified: Int64);
+procedure TLocalDisk.DoStat(const Piece: string; out Bytes, Modified: Int64);
 var
-  S: TStat;
+  Info: TStat;
 begin
-  if fpStat(Full(P), S) <> 0 then raise EStorage.Create('File not found: ' + P);
-  Bytes := S.st_size;
-  Modified := S.st_mtime;
+  if fpStat(Full(Piece), Info) <> 0 then raise EStorage.Create('File not found: ' + Piece);
+  Bytes := Info.st_size;
+  Modified := Info.st_mtime;
 end;
 
-procedure TLocalDisk.DoList(const P: string; Deep, Dirs: Boolean; L: TStringList);
+procedure TLocalDisk.DoList(const Piece: string; Deep, Dirs: Boolean; Lines: TStringList);
 var
-  D: pDir;
-  E: pDirent;
+  Value: pDir;
+  Source: pDirent;
   Base, Item, Rel: string;
-  S: TStat;
+  Info: TStat;
 begin
-  Base := Full(P);
-  D := fpOpenDir(Base);
-  if D = nil then Exit;
+  Base := Full(Piece);
+  Value := fpOpenDir(Base);
+  if Value = nil then Exit;
   try
     repeat
-      E := fpReadDir(D^);
-      if E = nil then Break;
-      Item := PChar(@E^.d_name);
+      Source := fpReadDir(Value^);
+      if Source = nil then Break;
+      Item := PChar(@Source^.d_name);
       if (Item = '.') or (Item = '..') or Str.EndsWith(Item, TmpSuffix) then Continue;
-      if fpLStat(Base + '/' + Item, S) <> 0 then Continue;
-      if P = '' then Rel := Item else Rel := P + '/' + Item;
-      if fpS_ISDIR(S.st_mode) then
+      if fpLStat(Base + '/' + Item, Info) <> 0 then Continue;
+      if Piece = '' then Rel := Item else Rel := Piece + '/' + Item;
+      if fpS_ISDIR(Info.st_mode) then
       begin
-        if Dirs then L.Add(Rel);
-        if Deep then DoList(Rel, True, Dirs, L);
+        if Dirs then Lines.Add(Rel);
+        if Deep then DoList(Rel, True, Dirs, Lines);
       end
-      else if fpS_ISREG(S.st_mode) and not Dirs then L.Add(Rel);
+      else if fpS_ISREG(Info.st_mode) and not Dirs then Lines.Add(Rel);
     until False;
   finally
-    fpCloseDir(D^);
+    fpCloseDir(Value^);
   end;
 end;
 
-procedure TLocalDisk.DoMakeDir(const P: string);
+procedure TLocalDisk.DoMakeDir(const Piece: string);
 begin
-  NeedDir(Full(P));
+  NeedDir(Full(Piece));
 end;
 
 { links are deleted, never followed }
 procedure TLocalDisk.RemoveTree(const Dir: string);
 var
-  D: pDir;
-  E: pDirent;
+  Value: pDir;
+  Source: pDirent;
   Item: string;
-  S: TStat;
+  Info: TStat;
 begin
-  D := fpOpenDir(Dir);
-  if D = nil then Exit;
+  Value := fpOpenDir(Dir);
+  if Value = nil then Exit;
   try
     repeat
-      E := fpReadDir(D^);
-      if E = nil then Break;
-      Item := PChar(@E^.d_name);
+      Source := fpReadDir(Value^);
+      if Source = nil then Break;
+      Item := PChar(@Source^.d_name);
       if (Item = '.') or (Item = '..') then Continue;
-      if fpLStat(Dir + '/' + Item, S) <> 0 then Continue;
-      if fpS_ISDIR(S.st_mode) then RemoveTree(Dir + '/' + Item)
+      if fpLStat(Dir + '/' + Item, Info) <> 0 then Continue;
+      if fpS_ISDIR(Info.st_mode) then RemoveTree(Dir + '/' + Item)
       else fpUnlink(Dir + '/' + Item);
     until False;
   finally
-    fpCloseDir(D^);
+    fpCloseDir(Value^);
   end;
   fpRmDir(Dir);
 end;
 
-procedure TLocalDisk.DoDeleteDir(const P: string);
+procedure TLocalDisk.DoDeleteDir(const Piece: string);
 var
-  F: string;
-  S: TStat;
+  FileName: string;
+  Info: TStat;
 begin
-  F := Full(P);
-  if fpLStat(F, S) <> 0 then raise EStorage.Create('Folder not found: ' + P);
-  if not fpS_ISDIR(S.st_mode) then raise EStorage.Create('Not a folder: ' + P);
-  RemoveTree(F);
-  if fpLStat(F, S) = 0 then raise EStorage.Create('Could not delete the whole folder ' + P);
+  FileName := Full(Piece);
+  if fpLStat(FileName, Info) <> 0 then raise EStorage.Create('Folder not found: ' + Piece);
+  if not fpS_ISDIR(Info.st_mode) then raise EStorage.Create('Not a folder: ' + Piece);
+  RemoveTree(FileName);
+  if fpLStat(FileName, Info) = 0 then raise EStorage.Create('Could not delete the whole folder ' + Piece);
 end;
 
-procedure TLocalDisk.DoSetVisibility(const P, Visibility: string);
+procedure TLocalDisk.DoSetVisibility(const Piece, Visibility: string);
 begin
-  if fpChmod(Full(P), ModeOf(Visibility)) <> 0 then IoError('Failed to change the permissions of', P);
+  if fpChmod(Full(Piece), ModeOf(Visibility)) <> 0 then IoError('Failed to change the permissions of', Piece);
 end;
 
 function TLocalDisk.GetVisibility(const FileName: string): string;
 var
-  S: TStat;
+  Info: TStat;
 begin
-  if fpStat(Full(Normalize(FileName)), S) <> 0 then raise EStorage.Create('File not found: ' + FileName);
-  if S.st_mode and &004 <> 0 then Result := 'public' else Result := 'private';
+  if fpStat(Full(Normalize(FileName)), Info) <> 0 then raise EStorage.Create('File not found: ' + FileName);
+  if Info.st_mode and &004 <> 0 then Result := 'public' else Result := 'private';
 end;
 
 function TLocalDisk.Path(const FileName: string): string;
@@ -1124,17 +1124,17 @@ begin
   Result := Full(Normalize(FileName, True));
 end;
 
-function SignData(const Disk, P: string; Expires: Int64): string;
+function SignData(const Disk, Path: string; Expires: Int64): string;
 begin
-  Result := 'storage'#10 + Disk + #10 + P + #10 + IntToStr(Expires);
+  Result := 'storage'#10 + Disk + #10 + Path + #10 + IntToStr(Expires);
 end;
 
 function TLocalDisk.TemporaryUrl(const FileName: string; const Expires: Carbon; const Options: array of string): string;
 var
-  T: Int64;
+  Timestamp: Int64;
 begin
-  T := Expires.Timestamp;
-  Result := Url(FileName) + '?expires=' + IntToStr(T) + '&signature=' + Crypt.Sign(SignData(FName, Normalize(FileName), T));
+  Timestamp := Expires.Timestamp;
+  Result := Url(FileName) + '?expires=' + IntToStr(Timestamp) + '&signature=' + Crypt.Sign(SignData(FName, Normalize(FileName), Timestamp));
 end;
 
 function TLocalDisk.CheckTemporaryUrl(const FileName: string; Expires: Int64; const Signature: string): Boolean;
@@ -1155,12 +1155,12 @@ end;
 
 procedure Boot;
 var
-  C: TDiskConfig;
+  DiskConfig: TDiskConfig;
 begin
-  C := DefaultDiskConfig('local');
-  C.Root := 'storage/app/private';
-  C.Url := 'http://localhost/storage';
-  Default_ := TLocalDisk.Create('local', C);
+  DiskConfig := DefaultDiskConfig('local');
+  DiskConfig.Root := 'storage/app/private';
+  DiskConfig.Url := 'http://localhost/storage';
+  Default_ := TLocalDisk.Create('local', DiskConfig);
   Replace('local', Default_, False);
 end;
 

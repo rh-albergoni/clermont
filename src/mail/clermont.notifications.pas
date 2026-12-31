@@ -61,13 +61,13 @@ type
     FTitle: string;
   public
     procedure Build; override;
-    function Subject(const S: string): TMailMessage; reintroduce;
-    function Greeting(const S: string): TMailMessage;
+    function Subject(const Title: string): TMailMessage; reintroduce;
+    function Greeting(const Content: string): TMailMessage;
     { plain text: HTML is escaped }
-    function Line(const S: string): TMailMessage;
-    function LineIf(Condition: Boolean; const S: string): TMailMessage;
-    function Action(const S, Url: string): TMailMessage;
-    function Salutation(const S: string): TMailMessage;
+    function Line(const Content: string): TMailMessage;
+    function LineIf(Condition: Boolean; const Content: string): TMailMessage;
+    function Action(const ActionText, Url: string): TMailMessage;
+    function Salutation(const Content: string): TMailMessage;
     { red button }
     function Error: TMailMessage;
     { another mailer from config/mail }
@@ -77,7 +77,7 @@ type
   { Channel. Published dependencies are injected }
   TNotificationChannel = class(TInjectable)
   public
-    procedure Send(Notifiable: TObject; N: TNotification); virtual; abstract;
+    procedure Send(Notifiable: TObject; Notification: TNotification); virtual; abstract;
   end;
   TChannelClass = class of TNotificationChannel;
 
@@ -88,13 +88,13 @@ type
   public
     constructor Create;
     function Route(const Channel, Value: string): TAnonymousNotifiable;
-    procedure Notify(N: TNotification);
-    procedure NotifyNow(N: TNotification);
+    procedure Notify(Notification: TNotification);
+    procedure NotifyNow(Notification: TNotification);
     function RouteFor(const Channel: string): string;
   end;
 
   { Address of a recipient on a channel ('' = does not receive) }
-  TRouteFunc = function(Notifiable: TObject; const Channel: string; N: TNotification): string;
+  TRouteFunc = function(Notifiable: TObject; const Channel: string; Notification: TNotification): string;
 
   TNotificationSender = class
   private
@@ -104,33 +104,33 @@ type
     FLock: TRTLCriticalSection;
     FSent: array of record Cls: TNotificationClass; Who, Data: string; end;
     FCount: Integer;
-    procedure SendOne(Notifiable: TObject; N: TNotification; Now_: Boolean);
-    function Matching(const Who: string; C: TNotificationClass): Integer;
+    procedure SendOne(Notifiable: TObject; Notification: TNotification; Now_: Boolean);
+    function Matching(const Who: string; Notification: TNotificationClass): Integer;
   public
     constructor Create;
     destructor Destroy; override;
     { a model, a collection of models or a TAnonymousNotifiable }
-    procedure Send(Notifiable: TObject; N: TNotification);
+    procedure Send(Notifiable: TObject; Notification: TNotification);
     { not queued, even with ShouldQueue }
-    procedure SendNow(Notifiable: TObject; N: TNotification);
+    procedure SendNow(Notifiable: TObject; Notification: TNotification);
     function Route(const Channel, Value: string): TAnonymousNotifiable;
-    procedure Deliver(Notifiable: TObject; N: TNotification; const Channel: string);
+    procedure Deliver(Notifiable: TObject; Notification: TNotification; const Channel: string);
 
     { ---- at boot ---- }
-    procedure Extend(const Name: string; C: TChannelClass);
+    procedure Extend(const Name: string; Channel: TChannelClass);
     { how to route notifications for a class and its descendants. Without this, 'mail' uses the published Email property }
-    procedure RouteUsing(C: TClass; Func: TRouteFunc);
-    function RouteFor(Notifiable: TObject; const Channel: string; N: TNotification): string;
+    procedure RouteUsing(ClassRef: TClass; Func: TRouteFunc);
+    function RouteFor(Notifiable: TObject; const Channel: string; Notification: TNotification): string;
 
     { ---- tests ---- }
     procedure Fake;
     procedure Restore;
-    procedure AssertSentTo(Notifiable: TObject; C: TNotificationClass; Times: Integer = -1); overload;
+    procedure AssertSentTo(Notifiable: TObject; Notification: TNotificationClass; Times: Integer = -1); overload;
     { at least one with these values: AssertSentTo(User, TInvoicePaid, ['Number', 5]) }
-    procedure AssertSentTo(Notifiable: TObject; C: TNotificationClass; const Values: array of TJsonValue); overload;
-    procedure AssertNotSentTo(Notifiable: TObject; C: TNotificationClass);
-    procedure AssertSentOnDemand(C: TNotificationClass);
-    procedure AssertSentTimes(C: TNotificationClass; Times: Integer);
+    procedure AssertSentTo(Notifiable: TObject; Notification: TNotificationClass; const Values: array of TJsonValue); overload;
+    procedure AssertNotSentTo(Notifiable: TObject; Notification: TNotificationClass);
+    procedure AssertSentOnDemand(Notification: TNotificationClass);
+    procedure AssertSentTimes(Notification: TNotificationClass; Times: Integer);
     procedure AssertCount(Count: Integer);
     procedure AssertNothingSent;
   end;
@@ -158,7 +158,7 @@ type
     function Unread: TNotificationQuery;
     function Read: TNotificationQuery;
     function OfType(const Name: string): TNotificationQuery;
-    function Limit(N: Integer): TNotificationQuery;
+    function Limit(Number: Integer): TNotificationQuery;
     { items: TDatabaseNotification }
     function Get: TManagedList;
     { nil if it does not belong to this recipient }
@@ -198,8 +198,8 @@ type
 
 function Notification: TNotificationSender;
 { notifies one recipient }
-procedure Notify(Notifiable: TObject; N: TNotification);
-procedure NotifyNow(Notifiable: TObject; N: TNotification);
+procedure Notify(Notifiable: TObject; Notification: TNotification);
+procedure NotifyNow(Notifiable: TObject; Notification: TNotification);
 function Notifications(Notifiable: TObject): TNotificationQuery;
 function UnreadNotifications(Notifiable: TObject): TNotificationQuery;
 function ReadNotifications(Notifiable: TObject): TNotificationQuery;
@@ -214,11 +214,11 @@ uses
 type
   TMailChannel = class(TNotificationChannel)
   public
-    procedure Send(Notifiable: TObject; N: TNotification); override;
+    procedure Send(Notifiable: TObject; Notification: TNotification); override;
   end;
   TDatabaseChannel = class(TNotificationChannel)
   public
-    procedure Send(Notifiable: TObject; N: TNotification); override;
+    procedure Send(Notifiable: TObject; Notification: TNotification); override;
   end;
 
 var
@@ -229,14 +229,14 @@ begin
   Result := Main;
 end;
 
-procedure Notify(Notifiable: TObject; N: TNotification);
+procedure Notify(Notifiable: TObject; Notification: TNotification);
 begin
-  Main.Send(Notifiable, N);
+  Main.Send(Notifiable, Notification);
 end;
 
-procedure NotifyNow(Notifiable: TObject; N: TNotification);
+procedure NotifyNow(Notifiable: TObject; Notification: TNotification);
 begin
-  Main.SendNow(Notifiable, N);
+  Main.SendNow(Notifiable, Notification);
 end;
 
 procedure RegisterNotification(const List: array of TNotificationClass);
@@ -348,50 +348,50 @@ end;
 
 { ---------- TMailMessage ---------- }
 
-procedure Push(var L: TStringArray; const S: string);
+procedure Push(var Items: TStringArray; const Text: string);
 begin
-  SetLength(L, Length(L) + 1);
-  L[High(L)] := S;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Text;
 end;
 
-function TMailMessage.Subject(const S: string): TMailMessage;
+function TMailMessage.Subject(const Title: string): TMailMessage;
 begin
-  FTitle := S;
-  inherited Subject(S);
+  FTitle := Title;
+  inherited Subject(Title);
   Result := Self;
 end;
 
-function TMailMessage.Greeting(const S: string): TMailMessage;
+function TMailMessage.Greeting(const Content: string): TMailMessage;
 begin
-  FGreeting := S;
+  FGreeting := Content;
   Result := Self;
 end;
 
-function TMailMessage.Line(const S: string): TMailMessage;
+function TMailMessage.Line(const Content: string): TMailMessage;
 begin
-  if FActionText = '' then Push(FIntro, S) else Push(FOther, S);
+  if FActionText = '' then Push(FIntro, Content) else Push(FOther, Content);
   Result := Self;
 end;
 
-function TMailMessage.LineIf(Condition: Boolean; const S: string): TMailMessage;
+function TMailMessage.LineIf(Condition: Boolean; const Content: string): TMailMessage;
 begin
   Result := Self;
-  if Condition then Line(S);
+  if Condition then Line(Content);
 end;
 
-function TMailMessage.Action(const S, Url: string): TMailMessage;
+function TMailMessage.Action(const ActionText, Url: string): TMailMessage;
 begin
   { the address becomes a link: only web and email, never javascript: }
   if not Str.StartsWith(LowerCase(Url), ['http://', 'https://', 'mailto:']) then
     raise ENotification.Create('Action: use a full http(s) address');
-  FActionText := S;
+  FActionText := ActionText;
   FActionUrl := Url;
   Result := Self;
 end;
 
-function TMailMessage.Salutation(const S: string): TMailMessage;
+function TMailMessage.Salutation(const Content: string): TMailMessage;
 begin
-  FSalutation := S;
+  FSalutation := Content;
   Result := Self;
 end;
 
@@ -410,42 +410,42 @@ end;
 procedure TMailMessage.Build;
 const
   Colors: array[Boolean] of string = ('#2d3748', '#e53e3e');
-  P = '<p style="font-size:16px;line-height:1.5;margin:0 0 16px">';
+  Proc = '<p style="font-size:16px;line-height:1.5;margin:0 0 16px">';
 var
-  H, T, S, AppName: string;
+  Other, Part, Item, AppName: string;
 begin
   { if the body was already built with Html or Text, that one wins }
   if (HtmlBody <> '') or (TextBody <> '') then Exit;
   AppName := Config('app.name', 'Clermont');
-  H := '';
-  T := '';
+  Other := '';
+  Part := '';
   if FGreeting <> '' then
   begin
-    H := '<h1 style="font-size:18px;margin:0 0 16px">' + Str.EscapeHtml(FGreeting) + '</h1>';
-    T := FGreeting + #13#10#13#10;
+    Other := '<h1 style="font-size:18px;margin:0 0 16px">' + Str.EscapeHtml(FGreeting) + '</h1>';
+    Part := FGreeting + #13#10#13#10;
   end;
-  for S in FIntro do
+  for Item in FIntro do
   begin
-    H := H + P + Str.EscapeHtml(S) + '</p>';
-    T := T + S + #13#10#13#10;
+    Other := Other + Proc + Str.EscapeHtml(Item) + '</p>';
+    Part := Part + Item + #13#10#13#10;
   end;
   if FActionText <> '' then
   begin
-    H := H + '<p style="text-align:center;margin:24px 0"><a href="' + Str.EscapeHtml(FActionUrl) + '" style="background:' + Colors[FError] +
+    Other := Other + '<p style="text-align:center;margin:24px 0"><a href="' + Str.EscapeHtml(FActionUrl) + '" style="background:' + Colors[FError] +
       ';color:#fff;padding:10px 18px;border-radius:4px;text-decoration:none;display:inline-block">' + Str.EscapeHtml(FActionText) + '</a></p>';
-    T := T + FActionText + ': ' + FActionUrl + #13#10#13#10;
+    Part := Part + FActionText + ': ' + FActionUrl + #13#10#13#10;
   end;
-  for S in FOther do
+  for Item in FOther do
   begin
-    H := H + P + Str.EscapeHtml(S) + '</p>';
-    T := T + S + #13#10#13#10;
+    Other := Other + Proc + Str.EscapeHtml(Item) + '</p>';
+    Part := Part + Item + #13#10#13#10;
   end;
   if FSalutation = '' then FSalutation := AppName;
-  H := H + P + Str.EscapeHtml(FSalutation) + '</p>';
-  T := T + FSalutation + #13#10;
+  Other := Other + Proc + Str.EscapeHtml(FSalutation) + '</p>';
+  Part := Part + FSalutation + #13#10;
   Html('<!DOCTYPE html><html><body style="background:#edf2f7;margin:0;padding:24px;font-family:Arial,sans-serif;color:#4a5568">' +
-    '<div style="max-width:570px;margin:0 auto;background:#fff;padding:32px;border-radius:4px">' + H + '</div></body></html>');
-  Text(T);
+    '<div style="max-width:570px;margin:0 auto;background:#fff;padding:32px;border-radius:4px">' + Other + '</div></body></html>');
+  Text(Part);
 end;
 
 { ---------- anonymous recipient ---------- }
@@ -462,23 +462,23 @@ begin
   Result := Self;
 end;
 
-procedure TAnonymousNotifiable.Notify(N: TNotification);
+procedure TAnonymousNotifiable.Notify(Notification: TNotification);
 begin
-  Main.Send(Self, N);
+  Main.Send(Self, Notification);
 end;
 
-procedure TAnonymousNotifiable.NotifyNow(N: TNotification);
+procedure TAnonymousNotifiable.NotifyNow(Notification: TNotification);
 begin
-  Main.SendNow(Self, N);
+  Main.SendNow(Self, Notification);
 end;
 
 function TAnonymousNotifiable.RouteFor(const Channel: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
   Result := '';
-  J := FRoutes.Find(Channel);
-  if J <> nil then Result := J.AsString;
+  Json := FRoutes.Find(Channel);
+  if Json <> nil then Result := Json.AsString;
 end;
 
 { ---------- sending ---------- }
@@ -496,76 +496,76 @@ begin
   inherited Destroy;
 end;
 
-procedure TNotificationSender.Extend(const Name: string; C: TChannelClass);
+procedure TNotificationSender.Extend(const Name: string; Channel: TChannelClass);
 var
   I: Integer;
 begin
   for I := 0 to High(FChannels) do
     if FChannels[I].Name = Name then
     begin
-      FChannels[I].Cls := C;
+      FChannels[I].Cls := Channel;
       Exit;
     end;
   SetLength(FChannels, Length(FChannels) + 1);
   FChannels[High(FChannels)].Name := Name;
-  FChannels[High(FChannels)].Cls := C;
+  FChannels[High(FChannels)].Cls := Channel;
 end;
 
-procedure TNotificationSender.RouteUsing(C: TClass; Func: TRouteFunc);
+procedure TNotificationSender.RouteUsing(ClassRef: TClass; Func: TRouteFunc);
 begin
   SetLength(FRoutes, Length(FRoutes) + 1);
-  FRoutes[High(FRoutes)].Cls := C;
+  FRoutes[High(FRoutes)].Cls := ClassRef;
   FRoutes[High(FRoutes)].Func := Func;
 end;
 
-function TNotificationSender.RouteFor(Notifiable: TObject; const Channel: string; N: TNotification): string;
+function TNotificationSender.RouteFor(Notifiable: TObject; const Channel: string; Notification: TNotification): string;
 var
   I: Integer;
-  P: PPropInfo;
+  Prop: PPropInfo;
 begin
   if Notifiable is TAnonymousNotifiable then Exit(TAnonymousNotifiable(Notifiable).RouteFor(Channel));
   for I := High(FRoutes) downto 0 do
-    if Notifiable is FRoutes[I].Cls then Exit(FRoutes[I].Func(Notifiable, Channel, N));
+    if Notifiable is FRoutes[I].Cls then Exit(FRoutes[I].Func(Notifiable, Channel, Notification));
   Result := '';
   if (Channel <> 'mail') or (Notifiable.ClassInfo = nil) then Exit;
-  P := GetPropInfo(Notifiable, 'Email');
-  if (P <> nil) and (P^.PropType^.Kind = tkAString) then Result := GetStrProp(Notifiable, P);
+  Prop := GetPropInfo(Notifiable, 'Email');
+  if (Prop <> nil) and (Prop^.PropType^.Kind = tkAString) then Result := GetStrProp(Notifiable, Prop);
 end;
 
-procedure TNotificationSender.Deliver(Notifiable: TObject; N: TNotification; const Channel: string);
+procedure TNotificationSender.Deliver(Notifiable: TObject; Notification: TNotification; const Channel: string);
 var
   I: Integer;
 begin
   for I := 0 to High(FChannels) do
     if FChannels[I].Name = Channel then
     begin
-      if not N.ShouldSend(Notifiable, Channel) then Exit;
-      TNotificationChannel(Container.MakeClass(FChannels[I].Cls)).Send(Notifiable, N);
-      N.AfterSending(Notifiable, Channel);
+      if not Notification.ShouldSend(Notifiable, Channel) then Exit;
+      TNotificationChannel(Container.MakeClass(FChannels[I].Cls)).Send(Notifiable, Notification);
+      Notification.AfterSending(Notifiable, Channel);
       Exit;
     end;
   raise ENotification.CreateFmt('Channel "%s" does not exist: use Notification.Extend at boot', [Channel]);
 end;
 
-procedure TNotificationSender.SendOne(Notifiable: TObject; N: TNotification; Now_: Boolean);
+procedure TNotificationSender.SendOne(Notifiable: TObject; Notification: TNotification; Now_: Boolean);
 var
   Channel, Who: string;
   Channels: TStringArray;
-  J: TSendQueuedNotification;
+  QueuedNotification: TSendQueuedNotification;
   Queued: Boolean;
 begin
   Who := WhoIs(Notifiable);
-  Channels := N.Via(Notifiable);
+  Channels := Notification.Via(Notifiable);
   if Channels = nil then Exit;
   if FFaking then
   begin
     EnterCriticalSection(FLock);
     try
       if FCount = Length(FSent) then SetLength(FSent, FCount * 2 + 8);
-      FSent[FCount].Cls := TNotificationClass(N.ClassType);
+      FSent[FCount].Cls := TNotificationClass(Notification.ClassType);
       FSent[FCount].Who := Who;
       try
-        FSent[FCount].Data := SerializeObject(N);
+        FSent[FCount].Data := SerializeObject(Notification);
       except
         on ESerializer do FSent[FCount].Data := '{}';
       end;
@@ -576,60 +576,60 @@ begin
     Exit;
   end;
   { in creation order: breaks ties between notifications from the same second }
-  N.Id := Str.OrderedUuid;
-  Queued := not Now_ and ((N.GetInterfaceEntry(ShouldQueue) <> nil) or (N.GetInterfaceEntry(ShouldQueueAfterCommit) <> nil));
+  Notification.Id := Str.OrderedUuid;
+  Queued := not Now_ and ((Notification.GetInterfaceEntry(ShouldQueue) <> nil) or (Notification.GetInterfaceEntry(ShouldQueueAfterCommit) <> nil));
   for Channel in Channels do
   begin
     if (Notifiable is TAnonymousNotifiable) and (Channel = 'database') then Continue;
     if not Queued then
     begin
-      Container.Inject(N);
-      Deliver(Notifiable, N, Channel);
+      Container.Inject(Notification);
+      Deliver(Notifiable, Notification, Channel);
       Continue;
     end;
-    if LookupType(N.ClassName) <> N.ClassType then
-      raise ENotification.CreateFmt('%s is not registered: call RegisterNotification([%0:s]) in the initialization of the unit', [N.ClassName]);
-    J := TSendQueuedNotification.Create;
-    J.CopyOptions(N);
-    J.CopyMarks(N.ClassType);
-    if N.GetInterfaceEntry(ShouldQueueAfterCommit) <> nil then J.CommitMode := cmAfter;
-    J.QueueName := N.ViaQueue(Channel);
-    J.ConnectionName := N.ViaConnection(Channel);
-    J.DelaySeconds := N.WithDelay(Notifiable, Channel);
-    J.FName := N.ClassName;
-    J.FData := SerializeObject(N);
-    J.FChannel := Channel;
-    J.FNotificationId := N.Id;
-    if Notifiable is TAnonymousNotifiable then J.FRoutes := ObjectToJson(TAnonymousNotifiable(Notifiable).FRoutes)
+    if LookupType(Notification.ClassName) <> Notification.ClassType then
+      raise ENotification.CreateFmt('%s is not registered: call RegisterNotification([%0:s]) in the initialization of the unit', [Notification.ClassName]);
+    QueuedNotification := TSendQueuedNotification.Create;
+    QueuedNotification.CopyOptions(Notification);
+    QueuedNotification.CopyMarks(Notification.ClassType);
+    if Notification.GetInterfaceEntry(ShouldQueueAfterCommit) <> nil then QueuedNotification.CommitMode := cmAfter;
+    QueuedNotification.QueueName := Notification.ViaQueue(Channel);
+    QueuedNotification.ConnectionName := Notification.ViaConnection(Channel);
+    QueuedNotification.DelaySeconds := Notification.WithDelay(Notifiable, Channel);
+    QueuedNotification.FName := Notification.ClassName;
+    QueuedNotification.FData := SerializeObject(Notification);
+    QueuedNotification.FChannel := Channel;
+    QueuedNotification.FNotificationId := Notification.Id;
+    if Notifiable is TAnonymousNotifiable then QueuedNotification.FRoutes := ObjectToJson(TAnonymousNotifiable(Notifiable).FRoutes)
     else
     begin
       if not (Notifiable is TBindable) then
         raise ENotification.Create('When queued, the recipient must be a model: ' + Notifiable.ClassName);
       if LookupType(Notifiable.ClassName) <> Notifiable.ClassType then
         raise ENotification.CreateFmt('%s is not registered: call RegisterTypes([%0:s]) at boot', [Notifiable.ClassName]);
-      J.FNotifiableName := Notifiable.ClassName;
-      J.FNotifiableKey := ModelKey(TBindable(Notifiable));
+      QueuedNotification.FNotifiableName := Notifiable.ClassName;
+      QueuedNotification.FNotifiableKey := ModelKey(TBindable(Notifiable));
     end;
-    J.Dispatch;
+    QueuedNotification.Dispatch;
   end;
 end;
 
-procedure TNotificationSender.Send(Notifiable: TObject; N: TNotification);
+procedure TNotificationSender.Send(Notifiable: TObject; Notification: TNotification);
 var
   I: Integer;
 begin
   if Notifiable is TManagedList then
-    for I := 0 to TManagedList(Notifiable).Count - 1 do SendOne(TManagedList(Notifiable)[I], N, False)
-  else SendOne(Notifiable, N, False);
+    for I := 0 to TManagedList(Notifiable).Count - 1 do SendOne(TManagedList(Notifiable)[I], Notification, False)
+  else SendOne(Notifiable, Notification, False);
 end;
 
-procedure TNotificationSender.SendNow(Notifiable: TObject; N: TNotification);
+procedure TNotificationSender.SendNow(Notifiable: TObject; Notification: TNotification);
 var
   I: Integer;
 begin
   if Notifiable is TManagedList then
-    for I := 0 to TManagedList(Notifiable).Count - 1 do SendOne(TManagedList(Notifiable)[I], N, True)
-  else SendOne(Notifiable, N, True);
+    for I := 0 to TManagedList(Notifiable).Count - 1 do SendOne(TManagedList(Notifiable)[I], Notification, True)
+  else SendOne(Notifiable, Notification, True);
 end;
 
 function TNotificationSender.Route(const Channel, Value: string): TAnonymousNotifiable;
@@ -641,12 +641,12 @@ end;
 
 procedure TSendQueuedNotification.LoadNotification;
 var
-  C: TClass;
+  ClassRef: TClass;
 begin
   if FNotification <> nil then Exit;
-  C := FindType(FName);
-  if not C.InheritsFrom(TNotification) then raise ENotification.Create(FName + ' is not a notification');
-  FNotification := TNotification(TNotificationClass(C).Create);
+  ClassRef := FindType(FName);
+  if not ClassRef.InheritsFrom(TNotification) then raise ENotification.Create(FName + ' is not a notification');
+  FNotification := TNotification(TNotificationClass(ClassRef).Create);
   RestoreObject(FNotification, FData);
   FNotification.Id := FNotificationId;
   Container.Inject(FNotification);
@@ -655,21 +655,21 @@ end;
 
 procedure TSendQueuedNotification.Load;
 var
-  C: TClass;
-  A: TAnonymousNotifiable;
+  ClassRef: TClass;
+  NewNotifiable: TAnonymousNotifiable;
 begin
   LoadNotification;
   if FNotifiable <> nil then Exit;
   if FNotifiableName = '' then
   begin
-    A := TAnonymousNotifiable.Create;
-    A.FRoutes := ParseJson(FRoutes);
-    FNotifiable := A;
+    NewNotifiable := TAnonymousNotifiable.Create;
+    NewNotifiable.FRoutes := ParseJson(FRoutes);
+    FNotifiable := NewNotifiable;
     Exit;
   end;
-  C := FindType(FNotifiableName);
-  if not C.InheritsFrom(TBindable) then raise ENotification.Create(FNotifiableName + ' is not a model');
-  FNotifiable := FindModel(TBindableClass(C), FNotifiableKey);
+  ClassRef := FindType(FNotifiableName);
+  if not ClassRef.InheritsFrom(TBindable) then raise ENotification.Create(FNotifiableName + ' is not a model');
+  FNotifiable := FindModel(TBindableClass(ClassRef), FNotifiableKey);
 end;
 
 function TSendQueuedNotification.DisplayName: string;
@@ -702,46 +702,46 @@ end;
 
 { ---------- channels ---------- }
 
-procedure TMailChannel.Send(Notifiable: TObject; N: TNotification);
+procedure TMailChannel.Send(Notifiable: TObject; Notification: TNotification);
 var
   Address: string;
-  M: TMailable;
+  Mailable: TMailable;
   Msg: TMailMessage;
   Sender: TMailer;
   Name: string;
 begin
-  Address := Main.RouteFor(Notifiable, 'mail', N);
-  M := N.ToMail(Notifiable);
-  if M = nil then Exit;
+  Address := Main.RouteFor(Notifiable, 'mail', Notification);
+  Mailable := Notification.ToMail(Notifiable);
+  if Mailable = nil then Exit;
   Sender := Mail;
-  if M is TMailMessage then
+  if Mailable is TMailMessage then
   begin
     { without an address, this recipient gets no email }
     if Address = '' then Exit;
-    Msg := TMailMessage(M);
+    Msg := TMailMessage(Mailable);
     if Msg.FTitle = '' then
     begin
-      Name := N.ClassName;
+      Name := Notification.ClassName;
       if (Length(Name) > 1) and (Name[1] = 'T') then System.Delete(Name, 1, 1);
       Msg.Subject(Str.Headline(Name));
     end;
     if Msg.FMailer <> '' then Sender := Mail.Mailer(Msg.FMailer);
   end;
-  if (Address <> '') and not M.HasTo(Address) then M.ToAddress(Address);
-  Sender.Send(M);
+  if (Address <> '') and not Mailable.HasTo(Address) then Mailable.ToAddress(Address);
+  Sender.Send(Mailable);
 end;
 
-procedure TDatabaseChannel.Send(Notifiable: TObject; N: TNotification);
+procedure TDatabaseChannel.Send(Notifiable: TObject; Notification: TNotification);
 var
   Now_: TDateTime;
 begin
   if not (Notifiable is TBindable) then raise ENotification.Create('The database channel needs a model as the recipient');
   Now_ := Carbon.Now.ToDateTime;
   { a job repeated after a crash must not duplicate the notification }
-  if Db.Scalar('SELECT COUNT(*) FROM notifications WHERE id = ?', DbParams([N.Id])).AsInt > 0 then Exit;
+  if Db.Scalar('SELECT COUNT(*) FROM notifications WHERE id = ?', DbParams([Notification.Id])).AsInt > 0 then Exit;
   Db.Execute('INSERT INTO notifications (id, type, notifiable_type, notifiable_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [N.Id, N.DatabaseType(Notifiable), ModelTypeName(Notifiable.ClassType), ModelKey(TBindable(Notifiable)),
-    ObjectToJson(N.ToDatabase(Notifiable)), Now_, Now_]);
+    [Notification.Id, Notification.DatabaseType(Notifiable), ModelTypeName(Notifiable.ClassType), ModelKey(TBindable(Notifiable)),
+    ObjectToJson(Notification.ToDatabase(Notifiable)), Now_, Now_]);
 end;
 
 { ---------- reading ---------- }
@@ -768,12 +768,12 @@ end;
 
 function TNotificationQuery.Filter(const Sql: string; const Values: array of string): TNotificationQuery;
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
   FWhere := FWhere + ' AND ' + Sql;
-  N := Length(FParams);
-  SetLength(FParams, N + Length(Values));
-  for I := 0 to High(Values) do FParams[N + I] := Values[I];
+  Size := Length(FParams);
+  SetLength(FParams, Size + Length(Values));
+  for I := 0 to High(Values) do FParams[Size + I] := Values[I];
   Result := Self;
 end;
 
@@ -792,34 +792,34 @@ begin
   Result := Filter('type = ?', [Name]);
 end;
 
-function TNotificationQuery.Limit(N: Integer): TNotificationQuery;
+function TNotificationQuery.Limit(Number: Integer): TNotificationQuery;
 begin
-  if N < 1 then raise ENotification.Create('Limit must be greater than zero');
-  FLimit := N;
+  if Number < 1 then raise ENotification.Create('Limit must be greater than zero');
+  FLimit := Number;
   Result := Self;
 end;
 
 { the SET parameters come before the WHERE ones }
-function Values(const First: array of TDbValue; const Q: TNotificationQuery): TDbValues;
+function Values(const First: array of TDbValue; const Query: TNotificationQuery): TDbValues;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(First) + Length(Q.FParams));
+  SetLength(Result, Length(First) + Length(Query.FParams));
   for I := 0 to High(First) do Result[I] := First[I];
-  for I := 0 to High(Q.FParams) do Result[Length(First) + I] := Q.FParams[I];
+  for I := 0 to High(Query.FParams) do Result[Length(First) + I] := Query.FParams[I];
 end;
 
 function TNotificationQuery.Get: TManagedList;
 var
-  Rows, R: TJson;
+  Rows, Root: TJson;
   Sql: string;
-  N: TDatabaseNotification;
+  Notification: TDatabaseNotification;
 
   procedure Date(const Name: string);
   begin
-    if R.Find(Name).Kind = jkNull then N.Put(Name, TObject(nil))
-    else N.Put(Name, Carbon.Parse(R.Find(Name).AsString).ToDateTime);
+    if Root.Find(Name).Kind = jkNull then Notification.Put(Name, TObject(nil))
+    else Notification.Put(Name, Carbon.Parse(Root.Find(Name).AsString).ToDateTime);
   end;
 
 begin
@@ -827,27 +827,27 @@ begin
   if FLimit > 0 then Sql := Sql + ' LIMIT ' + IntToStr(FLimit);
   Rows := Db.Select(Sql, Values([], Self));
   Result := TManagedList.Create;
-  R := Rows.First;
-  while R <> nil do
+  Root := Rows.First;
+  while Root <> nil do
   begin
-    N := TDatabaseNotification.New(jkObject);
-    N.Put('id', R.Find('id').AsString);
-    N.Put('type', R.Find('type').AsString);
-    if R.Find('data').Kind = jkString then N.Add('data', ParseJson(R.Find('data').AsString))
-    else N.Add('data', R.Find('data').Clone);
+    Notification := TDatabaseNotification.New(jkObject);
+    Notification.Put('id', Root.Find('id').AsString);
+    Notification.Put('type', Root.Find('type').AsString);
+    if Root.Find('data').Kind = jkString then Notification.Add('data', ParseJson(Root.Find('data').AsString))
+    else Notification.Add('data', Root.Find('data').Clone);
     Date('read_at');
     Date('created_at');
-    Result.Add(N);
-    R := R.Next;
+    Result.Add(Notification);
+    Root := Root.Next;
   end;
 end;
 
 function TNotificationQuery.Find(const Id: string): TDatabaseNotification;
 var
-  L: TManagedList;
+  List: TManagedList;
 begin
-  L := Filter('id = ?', [Id]).Get;
-  if L.Count = 0 then Result := nil else Result := TDatabaseNotification(L[0]);
+  List := Filter('id = ?', [Id]).Get;
+  if List.Count = 0 then Result := nil else Result := TDatabaseNotification(List[0]);
 end;
 
 function TNotificationQuery.Count: Int64;
@@ -857,10 +857,10 @@ end;
 
 function TNotificationQuery.MarkAsRead: Int64;
 var
-  T: TDateTime;
+  DateTime: TDateTime;
 begin
-  T := Carbon.Now.ToDateTime;
-  Result := Db.Execute('UPDATE notifications SET read_at = ?, updated_at = ? WHERE ' + FWhere + ' AND read_at IS NULL', Values([T, T], Self));
+  DateTime := Carbon.Now.ToDateTime;
+  Result := Db.Execute('UPDATE notifications SET read_at = ?, updated_at = ? WHERE ' + FWhere + ' AND read_at IS NULL', Values([DateTime, DateTime], Self));
 end;
 
 function TNotificationQuery.MarkAsUnread: Int64;
@@ -896,12 +896,12 @@ end;
 
 procedure TDatabaseNotification.MarkAsRead;
 var
-  T: TDateTime;
+  DateTime: TDateTime;
 begin
   if IsRead then Exit;
-  T := Carbon.Now.ToDateTime;
-  Db.Execute('UPDATE notifications SET read_at = ?, updated_at = ? WHERE id = ?', [T, T, NotificationId]);
-  Put('read_at', T);
+  DateTime := Carbon.Now.ToDateTime;
+  Db.Execute('UPDATE notifications SET read_at = ?, updated_at = ? WHERE id = ?', [DateTime, DateTime, NotificationId]);
+  Put('read_at', DateTime);
 end;
 
 procedure TDatabaseNotification.MarkAsUnread;
@@ -932,51 +932,51 @@ begin
 end;
 
 { Who '' = anyone }
-function TNotificationSender.Matching(const Who: string; C: TNotificationClass): Integer;
+function TNotificationSender.Matching(const Who: string; Notification: TNotificationClass): Integer;
 var
   I: Integer;
 begin
   Expect(FFaking, 'Call Notification.Fake first');
   Result := 0;
   for I := 0 to FCount - 1 do
-    if (FSent[I].Cls = C) and ((Who = '') or (FSent[I].Who = Who)) then Inc(Result);
+    if (FSent[I].Cls = Notification) and ((Who = '') or (FSent[I].Who = Who)) then Inc(Result);
 end;
 
-procedure TNotificationSender.AssertSentTo(Notifiable: TObject; C: TNotificationClass; Times: Integer);
+procedure TNotificationSender.AssertSentTo(Notifiable: TObject; Notification: TNotificationClass; Times: Integer);
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Matching(WhoIs(Notifiable), C);
-  if Times < 0 then Expect(N > 0, C.ClassName + ' was not sent to ' + WhoIs(Notifiable))
-  else Expect(N = Times, Format('%s was sent %d time(s) to %s, not %d', [C.ClassName, N, WhoIs(Notifiable), Times]));
+  Count := Matching(WhoIs(Notifiable), Notification);
+  if Times < 0 then Expect(Count > 0, Notification.ClassName + ' was not sent to ' + WhoIs(Notifiable))
+  else Expect(Count = Times, Format('%s was sent %d time(s) to %s, not %d', [Notification.ClassName, Count, WhoIs(Notifiable), Times]));
 end;
 
-procedure TNotificationSender.AssertSentTo(Notifiable: TObject; C: TNotificationClass; const Values: array of TJsonValue);
+procedure TNotificationSender.AssertSentTo(Notifiable: TObject; Notification: TNotificationClass; const Values: array of TJsonValue);
 var
   I: Integer;
 begin
-  AssertSentTo(Notifiable, C);
+  AssertSentTo(Notifiable, Notification);
   for I := 0 to FCount - 1 do
-    if (FSent[I].Cls = C) and (FSent[I].Who = WhoIs(Notifiable)) and DataMatches(FSent[I].Data, Values) then Exit;
-  Expect(False, C.ClassName + ' was sent, but not with these values');
+    if (FSent[I].Cls = Notification) and (FSent[I].Who = WhoIs(Notifiable)) and DataMatches(FSent[I].Data, Values) then Exit;
+  Expect(False, Notification.ClassName + ' was sent, but not with these values');
 end;
 
-procedure TNotificationSender.AssertNotSentTo(Notifiable: TObject; C: TNotificationClass);
+procedure TNotificationSender.AssertNotSentTo(Notifiable: TObject; Notification: TNotificationClass);
 begin
-  AssertSentTo(Notifiable, C, 0);
+  AssertSentTo(Notifiable, Notification, 0);
 end;
 
-procedure TNotificationSender.AssertSentOnDemand(C: TNotificationClass);
+procedure TNotificationSender.AssertSentOnDemand(Notification: TNotificationClass);
 begin
-  Expect(Matching('*', C) > 0, C.ClassName + ' was not sent to an anonymous recipient');
+  Expect(Matching('*', Notification) > 0, Notification.ClassName + ' was not sent to an anonymous recipient');
 end;
 
-procedure TNotificationSender.AssertSentTimes(C: TNotificationClass; Times: Integer);
+procedure TNotificationSender.AssertSentTimes(Notification: TNotificationClass; Times: Integer);
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Matching('', C);
-  Expect(N = Times, Format('%s was sent %d time(s), not %d', [C.ClassName, N, Times]));
+  Count := Matching('', Notification);
+  Expect(Count = Times, Format('%s was sent %d time(s), not %d', [Notification.ClassName, Count, Times]));
 end;
 
 procedure TNotificationSender.AssertCount(Count: Integer);

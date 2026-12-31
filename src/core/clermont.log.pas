@@ -176,7 +176,7 @@ type
     FInode: TIno;
     FLastFail: Int64;
     procedure NewSecond(Ms: Int64);
-    procedure WriteOut(const Day: string; P: PChar; Len: SizeInt);
+    procedure WriteOut(const Day: string; Cursor: PChar; Len: SizeInt);
     function OpenFile(const Day: string): Boolean;
     procedure PruneDays;
   protected
@@ -292,18 +292,18 @@ begin
   Current := Result;
 end;
 
-procedure SetEntry(var L: TEntries; const E: TEntry);
+procedure SetEntry(var Entries: TEntries; const Entry: TEntry);
 var
   I: Integer;
 begin
-  for I := 0 to High(L) do
-    if (L[I].Key = E.Key) and (L[I].Channel = E.Channel) and (L[I].Extra = E.Extra) and (L[I].Hidden = E.Hidden) then
+  for I := 0 to High(Entries) do
+    if (Entries[I].Key = Entry.Key) and (Entries[I].Channel = Entry.Channel) and (Entries[I].Extra = Entry.Extra) and (Entries[I].Hidden = Entry.Hidden) then
     begin
-      L[I] := E;
+      Entries[I] := Entry;
       Exit;
     end;
-  SetLength(L, Length(L) + 1);
-  L[High(L)] := E;
+  SetLength(Entries, Length(Entries) + 1);
+  Entries[High(Entries)] := Entry;
 end;
 
 function IsHidden(const Key: string): Boolean;
@@ -318,58 +318,58 @@ begin
 end;
 
 { like TJsonWriter.Obj, hiding secrets at any depth }
-procedure SafeJson(var W: TJsonWriter; J: TJson; Depth: Integer);
+procedure SafeJson(var Writer: TJsonWriter; Json: TJson; Depth: Integer);
 var
-  C: TJson;
+  Child: TJson;
 begin
-  if (J = nil) or not (J.Kind in [jkObject, jkArray]) or (Depth > 60) then
+  if (Json = nil) or not (Json.Kind in [jkObject, jkArray]) or (Depth > 60) then
   begin
-    if Depth > 60 then W.Null else W.Obj(J, 0);
+    if Depth > 60 then Writer.Null else Writer.Obj(Json, 0);
     Exit;
   end;
-  if J.Kind = jkObject then W.Ch('{') else W.Ch('[');
-  C := J.First;
-  while C <> nil do
+  if Json.Kind = jkObject then Writer.Ch('{') else Writer.Ch('[');
+  Child := Json.First;
+  while Child <> nil do
   begin
-    if C <> J.First then W.Ch(',');
-    if J.Kind = jkObject then
+    if Child <> Json.First then Writer.Ch(',');
+    if Json.Kind = jkObject then
     begin
-      W.Text(C.Key);
-      W.Ch(':');
+      Writer.Text(Child.Key);
+      Writer.Ch(':');
     end;
-    if (J.Kind = jkObject) and IsHidden(C.Key) then W.Add(Mask) else SafeJson(W, C, Depth + 1);
-    C := C.Next;
+    if (Json.Kind = jkObject) and IsHidden(Child.Key) then Writer.Add(Mask) else SafeJson(Writer, Child, Depth + 1);
+    Child := Child.Next;
   end;
-  if J.Kind = jkObject then W.Ch('}') else W.Ch(']');
+  if Json.Kind = jkObject then Writer.Ch('}') else Writer.Ch(']');
 end;
 
-procedure SafeValue(var W: TJsonWriter; const Key: string; const V: TVarRec);
+procedure SafeValue(var Writer: TJsonWriter; const Key: string; const Item: TVarRec);
 begin
-  if IsHidden(Key) then W.Add(Mask)
-  else if (V.VType = vtObject) and (V.VObject is TJson) then SafeJson(W, TJson(V.VObject), 0)
-  else WriteJsonValue(W, V);
+  if IsHidden(Key) then Writer.Add(Mask)
+  else if (Item.VType = vtObject) and (Item.VObject is TJson) then SafeJson(Writer, TJson(Item.VObject), 0)
+  else WriteJsonValue(Writer, Item);
 end;
 
-procedure StoreContext(var L: TEntries; Channel: TLogChannel; const Pairs: array of const);
+procedure StoreContext(var Entries: TEntries; Channel: TLogChannel; const Pairs: array of const);
 var
-  I: Integer;
-  E: TEntry;
-  W: TJsonWriter;
+  Index: Integer;
+  Entry: TEntry;
+  Writer: TJsonWriter;
 begin
   if Odd(Length(Pairs)) then raise ELog.Create('Provide pairs: key, value');
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    E := Default(TEntry);
-    E.Channel := Channel;
-    E.Key := VarRecToText(Pairs[I]);
-    W.Buf := '';
-    W.Len := 0;
-    SafeValue(W, E.Key, Pairs[I + 1]);
-    E.Json := W.Done;
-    if IsHidden(E.Key) then E.Text := '[hidden]' else E.Text := VarRecToText(Pairs[I + 1]);
-    SetEntry(L, E);
-    Inc(I, 2);
+    Entry := Default(TEntry);
+    Entry.Channel := Channel;
+    Entry.Key := VarRecToText(Pairs[Index]);
+    Writer.Buf := '';
+    Writer.Len := 0;
+    SafeValue(Writer, Entry.Key, Pairs[Index + 1]);
+    Entry.Json := Writer.Done;
+    if IsHidden(Entry.Key) then Entry.Text := '[hidden]' else Entry.Text := VarRecToText(Pairs[Index + 1]);
+    SetEntry(Entries, Entry);
+    Inc(Index, 2);
   end;
 end;
 
@@ -392,74 +392,74 @@ end;
 { {id} in the message becomes the context value; builds the JSON object of the context. False = invalid pairs }
 function TLogChannel.Merge(const Msg: string; const Pairs: array of const; Json: TJson; out Text, Context: string): Boolean;
 var
-  W: TJsonWriter;
-  I, N: Integer;
+  Writer: TJsonWriter;
+  Index, Last: Integer;
   First: Boolean;
   Key: string;
-  C: TJson;
+  Child: TJson;
 
-  function Overridden(const K: string): Boolean;
+  function Overridden(const Key: string): Boolean;
   var
-    J: Integer;
+    Slot: Integer;
   begin
-    J := 0;
-    while J < High(Pairs) do
+    Slot := 0;
+    while Slot < High(Pairs) do
     begin
-      if Pairs[J].VType = vtAnsiString then
+      if Pairs[Slot].VType = vtAnsiString then
       begin
-        if AnsiString(Pairs[J].VAnsiString) = K then Exit(True);
+        if AnsiString(Pairs[Slot].VAnsiString) = Key then Exit(True);
       end
-      else if VarRecToText(Pairs[J]) = K then Exit(True);
-      Inc(J, 2);
+      else if VarRecToText(Pairs[Slot]) = Key then Exit(True);
+      Inc(Slot, 2);
     end;
-    Result := (Json <> nil) and (Json.Find(K) <> nil);
+    Result := (Json <> nil) and (Json.Find(Key) <> nil);
   end;
 
-  procedure AddList(const L: TEntries);
+  procedure AddList(const Entries: TEntries);
   var
     J: Integer;
   begin
-    for J := 0 to High(L) do
-      if not L[J].Extra and ((L[J].Channel = nil) or (L[J].Channel = Self)) and not Overridden(L[J].Key) then
+    for J := 0 to High(Entries) do
+      if not Entries[J].Extra and ((Entries[J].Channel = nil) or (Entries[J].Channel = Self)) and not Overridden(Entries[J].Key) then
       begin
-        if First then W.Ch('{') else W.Ch(',');
+        if First then Writer.Ch('{') else Writer.Ch(',');
         First := False;
-        W.Text(L[J].Key);
-        W.Ch(':');
-        W.Add(L[J].Json);
+        Writer.Text(Entries[J].Key);
+        Writer.Ch(':');
+        Writer.Add(Entries[J].Json);
       end;
   end;
 
-  function Lookup(const K: string; out V: string): Boolean;
+  function Lookup(const Key: string; out Value: string): Boolean;
   var
     J: Integer;
-    F: TJson;
+    Node: TJson;
   begin
     Result := True;
     J := 0;
     while J < High(Pairs) do
     begin
-      if VarRecToText(Pairs[J]) = K then
+      if VarRecToText(Pairs[J]) = Key then
       begin
-        if IsHidden(K) then V := '[hidden]' else V := VarRecToText(Pairs[J + 1]);
+        if IsHidden(Key) then Value := '[hidden]' else Value := VarRecToText(Pairs[J + 1]);
         Exit;
       end;
       Inc(J, 2);
     end;
     if Json <> nil then
     begin
-      F := Json.Find(K);
-      if F <> nil then
+      Node := Json.Find(Key);
+      if Node <> nil then
       begin
-        if IsHidden(K) or (F.Kind in [jkObject, jkArray]) then V := '[' + K + ']' else V := F.AsString;
+        if IsHidden(Key) or (Node.Kind in [jkObject, jkArray]) then Value := '[' + Key + ']' else Value := Node.AsString;
         Exit;
       end;
     end;
     if Current <> nil then
       for J := 0 to High(Current.Items) do
-        if (Current.Items[J].Key = K) and not Current.Items[J].Extra then
+        if (Current.Items[J].Key = Key) and not Current.Items[J].Extra then
         begin
-          V := Current.Items[J].Text;
+          Value := Current.Items[J].Text;
           Exit;
         end;
     Result := False;
@@ -467,31 +467,31 @@ var
 
   procedure Interpolate;
   var
-    P, E, From: Integer;
-    V: string;
+    Position, Finish, From: Integer;
+    Value: string;
   begin
-    W.Buf := '';
-    W.Len := 0;
+    Writer.Buf := '';
+    Writer.Len := 0;
     From := 1;
-    P := Pos('{', Msg);
-    while (P > 0) and (P <= Length(Msg)) do
+    Position := Pos('{', Msg);
+    while (Position > 0) and (Position <= Length(Msg)) do
     begin
-      E := P + 1;
-      while (E <= Length(Msg)) and not (Msg[E] in ['{', '}']) do Inc(E);
-      if (E <= Length(Msg)) and (Msg[E] = '}') and (E - P < 100) and Lookup(Copy(Msg, P + 1, E - P - 1), V) then
+      Finish := Position + 1;
+      while (Finish <= Length(Msg)) and not (Msg[Finish] in ['{', '}']) do Inc(Finish);
+      if (Finish <= Length(Msg)) and (Msg[Finish] = '}') and (Finish - Position < 100) and Lookup(Copy(Msg, Position + 1, Finish - Position - 1), Value) then
       begin
-        W.Raw(PChar(Msg) + From - 1, P - From);
-        W.Add(V);
-        From := E + 1;
-        P := From;
+        Writer.Raw(PChar(Msg) + From - 1, Position - From);
+        Writer.Add(Value);
+        From := Finish + 1;
+        Position := From;
       end
       else
-        P := E;
-      while (P <= Length(Msg)) and (Msg[P] <> '{') do Inc(P);
+        Position := Finish;
+      while (Position <= Length(Msg)) and (Msg[Position] <> '{') do Inc(Position);
     end;
     if From = 1 then Exit;
-    W.Raw(PChar(Msg) + From - 1, Length(Msg) - From + 1);
-    Text := W.Done;
+    Writer.Raw(PChar(Msg) + From - 1, Length(Msg) - From + 1);
+    Text := Writer.Done;
   end;
 
 begin
@@ -501,77 +501,77 @@ begin
   if Pos('{', Msg) > 0 then Interpolate;
   Text := EscapeControls(Text);
   if (High(Pairs) < 0) and ((Json = nil) or (Json.Count = 0)) and (Current = nil) and (Shared = nil) then Exit;
-  W.Buf := '';
-  W.Len := 0;
+  Writer.Buf := '';
+  Writer.Len := 0;
   First := True;
   AddList(Shared);
   if Current <> nil then AddList(Current.Items);
   if Json <> nil then
     if Json.Kind = jkObject then
     begin
-      C := Json.First;
-      while C <> nil do
+      Child := Json.First;
+      while Child <> nil do
       begin
-        if First then W.Ch('{') else W.Ch(',');
+        if First then Writer.Ch('{') else Writer.Ch(',');
         First := False;
-        W.Text(C.Key);
-        W.Ch(':');
-        if IsHidden(C.Key) then W.Add(Mask) else SafeJson(W, C, 1);
-        C := C.Next;
+        Writer.Text(Child.Key);
+        Writer.Ch(':');
+        if IsHidden(Child.Key) then Writer.Add(Mask) else SafeJson(Writer, Child, 1);
+        Child := Child.Next;
       end;
     end
     else
     begin
-      if First then W.Ch('{') else W.Ch(',');
+      if First then Writer.Ch('{') else Writer.Ch(',');
       First := False;
-      W.Add('"0":');
-      SafeJson(W, Json, 1);
+      Writer.Add('"0":');
+      SafeJson(Writer, Json, 1);
     end;
-  I := 0;
-  N := High(Pairs);
-  while I < N do
+  Index := 0;
+  Last := High(Pairs);
+  while Index < Last do
   begin
-    if First then W.Ch('{') else W.Ch(',');
+    if First then Writer.Ch('{') else Writer.Ch(',');
     First := False;
-    if Pairs[I].VType = vtAnsiString then
+    if Pairs[Index].VType = vtAnsiString then
     begin
-      Key := AnsiString(Pairs[I].VAnsiString);
-      W.Text(Key);
+      Key := AnsiString(Pairs[Index].VAnsiString);
+      Writer.Text(Key);
     end
     else
     begin
-      Key := VarRecToText(Pairs[I]);
-      W.Text(Key);
+      Key := VarRecToText(Pairs[Index]);
+      Writer.Text(Key);
     end;
-    W.Ch(':');
-    SafeValue(W, Key, Pairs[I + 1]);
-    Inc(I, 2);
+    Writer.Ch(':');
+    SafeValue(Writer, Key, Pairs[Index + 1]);
+    Inc(Index, 2);
   end;
   if First then Exit;
-  W.Ch('}');
-  Context := W.Done;
+  Writer.Ch('}');
+  Context := Writer.Done;
 end;
 
 function ExtraJson: string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
   I: Integer;
 begin
   Result := '';
   if Current = nil then Exit;
-  W.Buf := '';
-  W.Len := 0;
+  Writer.Buf := '';
+  Writer.Len := 0;
   for I := 0 to High(Current.Items) do
     if Current.Items[I].Extra and not Current.Items[I].Hidden then
     begin
-      if W.Len = 0 then W.Ch('{') else W.Ch(',');
-      W.Text(Current.Items[I].Key);
-      W.Ch(':');
-      W.Add(Current.Items[I].Json);
+      if Writer.Len = 0 then Writer.Ch('{') else Writer.Ch(',');
+      Writer.Text(Current.Items[I].Key);
+      Writer.Ch(':');
+      Writer.Add(Current.Items[I].Json);
     end;
-  if W.Len = 0 then Exit;
-  W.Ch('}');
-  Result := W.Done;
+  if Writer.Len = 0 then Exit;
+  Writer.Ch('}');
+  Result := Writer.Done;
 end;
 
 procedure TLogChannel.Write(Level: TLogLevel; const Msg: string; const Pairs: array of const);
@@ -703,18 +703,18 @@ end;
 
 function TLogChannel.WithoutContext: TLogChannel;
 var
-  I, N: Integer;
+  I, Count: Integer;
 begin
   Result := Self;
   if Current = nil then Exit;
-  N := 0;
+  Count := 0;
   for I := 0 to High(Current.Items) do
     if Current.Items[I].Extra or (Current.Items[I].Channel <> Self) then
     begin
-      Current.Items[N] := Current.Items[I];
-      Inc(N);
+      Current.Items[Count] := Current.Items[I];
+      Inc(Count);
     end;
-  SetLength(Current.Items, N);
+  SetLength(Current.Items, Count);
 end;
 
 function FindChannel(const Name: string): TLogChannel;
@@ -735,28 +735,28 @@ end;
 
 function TLogChannel.Stack(const Names: array of string): TLogChannel;
 var
-  C: TLogConfig;
+  Settings: TLogConfig;
   I: Integer;
 begin
-  C := DefaultLogConfig('stack');
-  SetLength(C.Channels, Length(Names));
-  for I := 0 to High(Names) do C.Channels[I] := Names[I];
-  Result := TStackChannel.Create('stack:' + string.Join(',', C.Channels), C);
+  Settings := DefaultLogConfig('stack');
+  SetLength(Settings.Channels, Length(Names));
+  for I := 0 to High(Names) do Settings.Channels[I] := Names[I];
+  Result := TStackChannel.Create('stack:' + string.Join(',', Settings.Channels), Settings);
   Scope.Own(Result);
   TStackChannel(Result).Bind(True);
 end;
 
 procedure TLogChannel.AddChannel(const Key: string; const Settings: TLogConfig);
 var
-  C: TLogChannel;
+  LogChannel: TLogChannel;
   I: Integer;
 begin
   case Settings.Driver of
-    'single', 'daily', 'stderr', 'stdout': C := TStreamChannel.Create(Key, Settings);
-    'stack': C := TStackChannel.Create(Key, Settings);
-    'null': C := TNullChannel.Create(Key, Settings);
-    'array': C := TArrayLogChannel.Create(Key, Settings);
-    'slack', 'webhook': C := TWebhookChannel.Create(Key, Settings);
+    'single', 'daily', 'stderr', 'stdout': LogChannel := TStreamChannel.Create(Key, Settings);
+    'stack': LogChannel := TStackChannel.Create(Key, Settings);
+    'null': LogChannel := TNullChannel.Create(Key, Settings);
+    'array': LogChannel := TArrayLogChannel.Create(Key, Settings);
+    'slack', 'webhook': LogChannel := TWebhookChannel.Create(Key, Settings);
   else
     raise ELog.Create('Unknown log driver: ' + Settings.Driver);
   end;
@@ -764,16 +764,16 @@ begin
     if Channels[I].FKey = Key then
     begin
       Channels[I].Stop;
-      if Default_ = Channels[I] then Default_ := C;
+      if Default_ = Channels[I] then Default_ := LogChannel;
       Channels[I].Free;
-      Channels[I] := C;
-      C := nil;
+      Channels[I] := LogChannel;
+      LogChannel := nil;
       Break;
     end;
-  if C <> nil then
+  if LogChannel <> nil then
   begin
     SetLength(Channels, Length(Channels) + 1);
-    Channels[High(Channels)] := C;
+    Channels[High(Channels)] := LogChannel;
   end;
   { stacks hold the objects: relink them, otherwise the default channel would stay silent until the next SetDefault }
   for I := 0 to High(Channels) do
@@ -782,20 +782,20 @@ end;
 
 procedure TLogChannel.SetDefault(const Key: string);
 var
-  C: TLogChannel;
+  LogChannel: TLogChannel;
   I: Integer;
 begin
-  C := FindChannel(Key);
-  if C = nil then raise ELog.Create('Log channel not configured: ' + Key);
+  LogChannel := FindChannel(Key);
+  if LogChannel = nil then raise ELog.Create('Log channel not configured: ' + Key);
   { links the stacks now: nobody changes them after boot }
   for I := 0 to High(Channels) do
     if Channels[I] is TStackChannel then TStackChannel(Channels[I]).Bind(True);
-  Default_ := C;
+  Default_ := LogChannel;
 end;
 
 procedure TLogChannel.ConfigureFromEnv;
 var
-  C: TLogConfig;
+  Settings: TLogConfig;
   Level: TLogLevel;
   Path: string;
 begin
@@ -803,33 +803,33 @@ begin
   Level := LogLevelOf(EnvStr('LOG_LEVEL', 'debug'));
   Path := EnvStr('LOG_PATH', 'storage/logs/clermont.log');
 
-  C := DefaultLogConfig('single');
-  C.Level := Level;
-  C.Path := Path;
-  AddChannel('single', C);
-  C := DefaultLogConfig('daily');
-  C.Level := Level;
-  C.Path := Path;
-  C.MaxFiles := EnvInt('LOG_DAILY_DAYS', 14);
-  AddChannel('daily', C);
-  C := DefaultLogConfig('stderr');
-  C.Level := Level;
-  AddChannel('stderr', C);
-  C := DefaultLogConfig('stdout');
-  C.Level := Level;
-  AddChannel('stdout', C);
+  Settings := DefaultLogConfig('single');
+  Settings.Level := Level;
+  Settings.Path := Path;
+  AddChannel('single', Settings);
+  Settings := DefaultLogConfig('daily');
+  Settings.Level := Level;
+  Settings.Path := Path;
+  Settings.MaxFiles := EnvInt('LOG_DAILY_DAYS', 14);
+  AddChannel('daily', Settings);
+  Settings := DefaultLogConfig('stderr');
+  Settings.Level := Level;
+  AddChannel('stderr', Settings);
+  Settings := DefaultLogConfig('stdout');
+  Settings.Level := Level;
+  AddChannel('stdout', Settings);
   AddChannel('null', DefaultLogConfig('null'));
   if EnvStr('LOG_SLACK_WEBHOOK_URL') <> '' then
   begin
-    C := DefaultLogConfig('slack');
-    C.Level := LogLevelOf(EnvStr('LOG_LEVEL', 'critical'));
-    C.Url := EnvStr('LOG_SLACK_WEBHOOK_URL');
-    C.Username := EnvStr('LOG_SLACK_USERNAME', 'Clermont Log');
-    AddChannel('slack', C);
+    Settings := DefaultLogConfig('slack');
+    Settings.Level := LogLevelOf(EnvStr('LOG_LEVEL', 'critical'));
+    Settings.Url := EnvStr('LOG_SLACK_WEBHOOK_URL');
+    Settings.Username := EnvStr('LOG_SLACK_USERNAME', 'Clermont Log');
+    AddChannel('slack', Settings);
   end;
-  C := DefaultLogConfig('stack');
-  C.Channels := EnvStr('LOG_STACK', 'single').Split([',']);
-  AddChannel('stack', C);
+  Settings := DefaultLogConfig('stack');
+  Settings.Channels := EnvStr('LOG_STACK', 'single').Split([',']);
+  AddChannel('stack', Settings);
   SetDefault(EnvStr('LOG_CHANNEL', 'stack'));
 end;
 
@@ -930,16 +930,16 @@ end;
 { holding FLock. The date is formatted only once per second }
 procedure TStreamChannel.NewSecond(Ms: Int64);
 var
-  C: Carbon;
+  Moment: Carbon;
   Day: string;
 begin
   FSecond := Ms div 1000;
-  C := Carbon.FromTimestamp(FSecond);
-  FStamp := '[' + C.ToDateTimeString + '] ';
+  Moment := Carbon.FromTimestamp(FSecond);
+  FStamp := '[' + Moment.ToDateTimeString + '] ';
   if FConfig.Json then
   begin
-    FIsoHead := C.Format('Y-m-d\TH:i:s');
-    FIsoTail := C.Format('P');
+    FIsoHead := Moment.Format('Y-m-d\TH:i:s');
+    FIsoTail := Moment.Format('P');
   end;
   if FConfig.Driver <> 'daily' then Exit;
   Day := Copy(FStamp, 2, 10);
@@ -1074,14 +1074,14 @@ end;
 function TStreamChannel.OpenFile(const Day: string): Boolean;
 var
   Path: string;
-  S: TStat;
+  ModelInfo: TStat;
 begin
   Path := FConfig.Path;
   if FConfig.Driver = 'daily' then Path := ChangeFileExt(Path, '') + '-' + Day + ExtractFileExt(Path);
   if FOpenPath <> '' then
   begin
     { logrotate swaps the file: detected through the inode }
-    if (FOpenPath = Path) and (fpStat(Path, S) = 0) and (S.st_ino = FInode) then Exit(True);
+    if (FOpenPath = Path) and (fpStat(Path, ModelInfo) = 0) and (ModelInfo.st_ino = FInode) then Exit(True);
     fpClose(FHandle);
     FOpenPath := '';
   end;
@@ -1093,8 +1093,8 @@ begin
   end;
   Result := FHandle >= 0;
   if not Result then Exit;
-  fpFStat(FHandle, S);
-  FInode := S.st_ino;
+  fpFStat(FHandle, ModelInfo);
+  FInode := ModelInfo.st_ino;
   FOpenPath := Path;
   if FConfig.Driver = 'daily' then PruneDays;
 end;
@@ -1102,67 +1102,67 @@ end;
 { keeps the newest MaxFiles; only touches name-YYYY-MM-DD.ext }
 procedure TStreamChannel.PruneDays;
 var
-  R: TSearchRec;
-  L: TStringList;
-  Base, Ext, D: string;
+  Entry: TSearchRec;
+  Lines: TStringList;
+  Base, Ext, Text: string;
 begin
   if FConfig.MaxFiles <= 0 then Exit;
   Ext := ExtractFileExt(FConfig.Path);
   Base := ChangeFileExt(ExtractFileName(FConfig.Path), '') + '-';
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    if FindFirst(ExtractFilePath(FConfig.Path) + Base + '*' + Ext, faAnyFile, R) = 0 then
+    if FindFirst(ExtractFilePath(FConfig.Path) + Base + '*' + Ext, faAnyFile, Entry) = 0 then
     try
       repeat
-        D := Copy(R.Name, Length(Base) + 1, Length(R.Name) - Length(Base) - Length(Ext));
-        if (Length(D) = 10) and Str.Matches('20*-*-*', D) then L.Add(R.Name);
-      until FindNext(R) <> 0;
+        Text := Copy(Entry.Name, Length(Base) + 1, Length(Entry.Name) - Length(Base) - Length(Ext));
+        if (Length(Text) = 10) and Str.Matches('20*-*-*', Text) then Lines.Add(Entry.Name);
+      until FindNext(Entry) <> 0;
     finally
-      FindClose(R);
+      FindClose(Entry);
     end;
-    L.Sort;
-    while L.Count > FConfig.MaxFiles do
+    Lines.Sort;
+    while Lines.Count > FConfig.MaxFiles do
     begin
-      fpUnlink(ExtractFilePath(FConfig.Path) + L[0]);
-      L.Delete(0);
+      fpUnlink(ExtractFilePath(FConfig.Path) + Lines[0]);
+      Lines.Delete(0);
     end;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
-procedure TStreamChannel.WriteOut(const Day: string; P: PChar; Len: SizeInt);
+procedure TStreamChannel.WriteOut(const Day: string; Cursor: PChar; Len: SizeInt);
 var
-  H: THandle;
-  N: TSSize;
+  Handle: THandle;
+  Written: TSSize;
   Msg: string;
 begin
   if Len = 0 then Exit;
   case FConfig.Driver of
-    'stderr': H := 2;
-    'stdout': H := 1;
+    'stderr': Handle := 2;
+    'stdout': Handle := 1;
   else
-    if OpenFile(Day) then H := FHandle else H := THandle(-1);
+    if OpenFile(Day) then Handle := FHandle else Handle := THandle(-1);
   end;
-  if H <> THandle(-1) then
+  if Handle <> THandle(-1) then
     while Len > 0 do
     begin
-      N := fpWrite(H, P^, Len);
-      if N > 0 then
+      Written := fpWrite(Handle, Cursor^, Len);
+      if Written > 0 then
       begin
-        Inc(P, N);
-        Dec(Len, N);
+        Inc(Cursor, Written);
+        Dec(Len, Written);
         Continue;
       end;
-      if (N < 0) and (fpGetErrno = ESysEINTR) then Continue;
-      if (N < 0) and (fpGetErrno = ESysEAGAIN) then
+      if (Written < 0) and (fpGetErrno = ESysEINTR) then Continue;
+      if (Written < 0) and (fpGetErrno = ESysEAGAIN) then
       begin
         Sleep(5);
         Continue;
       end;
       Break;
     end;
-  if (Len = 0) or (H = 2) then Exit;
+  if (Len = 0) or (Handle = 2) then Exit;
   { disk full or no permission: warns on stderr, at most once a minute, and sends the log there }
   if ClockMs - FLastFail > 60000 then
   begin
@@ -1170,7 +1170,7 @@ begin
     Msg := 'Failed to write the log to ' + FConfig.Path + ' (error ' + IntToStr(fpGetErrno) + '). Messages continue here:'#10;
     fpWrite(2, Msg[1], Length(Msg));
   end;
-  fpWrite(2, P^, Len);
+  fpWrite(2, Cursor^, Len);
 end;
 
 { ---------- TStackChannel ---------- }
@@ -1178,20 +1178,20 @@ end;
 procedure TStackChannel.Bind(Strict: Boolean);
 var
   I: Integer;
-  C: TLogChannel;
+  LogChannel: TLogChannel;
 begin
   FTargets := nil;
   for I := 0 to High(FConfig.Channels) do
   begin
-    C := FindChannel(Trim(FConfig.Channels[I]));
-    if C = nil then
+    LogChannel := FindChannel(Trim(FConfig.Channels[I]));
+    if LogChannel = nil then
     begin
       if not Strict then Continue;
       raise ELog.Create('Log channel not configured: ' + FConfig.Channels[I]);
     end;
-    if C is TStackChannel then raise ELog.Create('A stack cannot contain another one: ' + C.Name);
+    if LogChannel is TStackChannel then raise ELog.Create('A stack cannot contain another one: ' + LogChannel.Name);
     SetLength(FTargets, Length(FTargets) + 1);
-    FTargets[High(FTargets)] := C;
+    FTargets[High(FTargets)] := LogChannel;
   end;
 end;
 
@@ -1232,13 +1232,13 @@ end;
 
 procedure TArrayLogChannel.Deliver(Level: TLogLevel; const Text, Context, Extra: string);
 var
-  S: string;
+  Content: string;
 begin
-  S := LevelNames[Level] + ': ' + Text;
-  if Context <> '' then S := S + ' ' + Context;
-  if Extra <> '' then S := S + ' ' + Extra;
+  Content := LevelNames[Level] + ': ' + Text;
+  if Context <> '' then Content := Content + ' ' + Context;
+  if Extra <> '' then Content := Content + ' ' + Extra;
   EnterCriticalSection(FLock);
-  FLines.Add(S);
+  FLines.Add(Content);
   LeaveCriticalSection(FLock);
 end;
 
@@ -1259,10 +1259,10 @@ end;
 
 function TArrayLogChannel.Has(const Part: string): Boolean;
 var
-  S: string;
+  Line: string;
 begin
-  for S in Lines do
-    if Pos(Part, S) > 0 then Exit(True);
+  for Line in Lines do
+    if Pos(Part, Line) > 0 then Exit(True);
   Result := False;
 end;
 
@@ -1307,43 +1307,43 @@ end;
 
 procedure TWebhookChannel.Deliver(Level: TLogLevel; const Text, Context, Extra: string);
 var
-  W: TJsonWriter;
-  Title, T: string;
+  Writer: TJsonWriter;
+  Title, Part: string;
 begin
   Title := FConfig.Name;
   if Title = '' then Title := Env;
-  W.Buf := '';
-  W.Len := 0;
+  Writer.Buf := '';
+  Writer.Len := 0;
   if FConfig.Driver = 'slack' then
   begin
-    T := '*' + Title + '.' + LevelNames[Level] + '*: ' + Text;
-    if Context <> '' then T := T + #10'```' + Str.Limit(Context, 2500) + '```';
+    Part := '*' + Title + '.' + LevelNames[Level] + '*: ' + Text;
+    if Context <> '' then Part := Part + #10'```' + Str.Limit(Context, 2500) + '```';
     { Slack treats & < > as markup: <!channel> must not come from outside text }
-    T := StringReplace(T, '&', '&amp;', [rfReplaceAll]);
-    T := StringReplace(T, '<', '&lt;', [rfReplaceAll]);
-    T := StringReplace(T, '>', '&gt;', [rfReplaceAll]);
-    W.Add('{"username":');
-    W.Text(FConfig.Username);
-    W.Add(',"text":');
-    W.Text(ValidUtf8(T));
-    W.Ch('}');
+    Part := StringReplace(Part, '&', '&amp;', [rfReplaceAll]);
+    Part := StringReplace(Part, '<', '&lt;', [rfReplaceAll]);
+    Part := StringReplace(Part, '>', '&gt;', [rfReplaceAll]);
+    Writer.Add('{"username":');
+    Writer.Text(FConfig.Username);
+    Writer.Add(',"text":');
+    Writer.Text(ValidUtf8(Part));
+    Writer.Ch('}');
   end
   else
   begin
-    W.Add('{"message":');
-    W.Text(ValidUtf8(Text));
-    W.Add(',"context":');
-    if Context = '' then W.Add('{}') else W.Add(ValidUtf8(Context));
-    W.Add(',"level":');
-    W.Int(LevelCodes[Level]);
-    W.Add(',"level_name":"' + LevelNames[Level] + '","channel":');
-    W.Text(Title);
-    W.Add(',"datetime":"' + Carbon.Now.ToIso8601 + '","extra":');
-    if Extra = '' then W.Add('{}') else W.Add(ValidUtf8(Extra));
-    W.Ch('}');
+    Writer.Add('{"message":');
+    Writer.Text(ValidUtf8(Text));
+    Writer.Add(',"context":');
+    if Context = '' then Writer.Add('{}') else Writer.Add(ValidUtf8(Context));
+    Writer.Add(',"level":');
+    Writer.Int(LevelCodes[Level]);
+    Writer.Add(',"level_name":"' + LevelNames[Level] + '","channel":');
+    Writer.Text(Title);
+    Writer.Add(',"datetime":"' + Carbon.Now.ToIso8601 + '","extra":');
+    if Extra = '' then Writer.Add('{}') else Writer.Add(ValidUtf8(Extra));
+    Writer.Ch('}');
   end;
   EnterCriticalSection(FLock);
-  if FQueue.Count < 1000 then FQueue.Add(W.Done);
+  if FQueue.Count < 1000 then FQueue.Add(Writer.Done);
   if FDeadline = 0 then
   begin
     if FThread = nil then FThread := TLogThread.Create(Self, 5000);
@@ -1355,8 +1355,8 @@ end;
 procedure TWebhookChannel.Flush;
 var
   Body: string;
-  R: TRawRequest;
-  A: TRawResponse;
+  RawRequest: TRawRequest;
+  Response: TRawResponse;
   Tries: Integer;
 begin
   repeat
@@ -1372,13 +1372,13 @@ begin
     for Tries := 1 to 3 do
     begin
       if (FDeadline <> 0) and (GetTickCount64 > FDeadline) then Break;
-      R := NewRawRequest('POST', FConfig.Url);
-      R.Headers := 'Content-Type: application/json';
-      R.Body := Body;
-      R.TimeoutMs := 4000;
-      R.ConnectTimeoutMs := 3000;
+      RawRequest := NewRawRequest('POST', FConfig.Url);
+      RawRequest.Headers := 'Content-Type: application/json';
+      RawRequest.Body := Body;
+      RawRequest.TimeoutMs := 4000;
+      RawRequest.ConnectTimeoutMs := 3000;
       { the webhook URL is a secret: a failure does not show it anywhere }
-      if SendRaw(R, A) and (A.Status < 500) and (A.Status <> 429) then Break;
+      if SendRaw(RawRequest, Response) and (Response.Status < 500) and (Response.Status <> 429) then Break;
       if FDeadline = 0 then Sleep(500 * Tries);
     end;
   until False;
@@ -1388,15 +1388,15 @@ end;
 
 procedure PutExtra(const Key, Json, Text: string; IsSecret: Boolean);
 var
-  E: TEntry;
+  Entry: TEntry;
 begin
-  E := Default(TEntry);
-  E.Key := Key;
-  E.Json := Json;
-  E.Text := Text;
-  E.Extra := True;
-  E.Hidden := IsSecret;
-  SetEntry(RequestContext.Items, E);
+  Entry := Default(TEntry);
+  Entry.Key := Key;
+  Entry.Json := Json;
+  Entry.Text := Text;
+  Entry.Extra := True;
+  Entry.Hidden := IsSecret;
+  SetEntry(RequestContext.Items, Entry);
 end;
 
 function FindExtra(const Key: string; IsSecret: Boolean): Integer;
@@ -1424,18 +1424,18 @@ end;
 
 class function Context.Get(const Key, Default: string): string;
 var
-  I: Integer;
+  Extra: Integer;
 begin
-  I := FindExtra(Key, False);
-  if I < 0 then Result := Default else Result := Current.Items[I].Text;
+  Extra := FindExtra(Key, False);
+  if Extra < 0 then Result := Default else Result := Current.Items[Extra].Text;
 end;
 
 class function Context.GetHidden(const Key, Default: string): string;
 var
-  I: Integer;
+  Extra: Integer;
 begin
-  I := FindExtra(Key, True);
-  if I < 0 then Result := Default else Result := Current.Items[I].Text;
+  Extra := FindExtra(Key, True);
+  if Extra < 0 then Result := Default else Result := Current.Items[Extra].Text;
 end;
 
 class function Context.Has(const Key: string): Boolean;
@@ -1445,56 +1445,56 @@ end;
 
 class procedure Context.Forget(const Key: string);
 var
-  I: Integer;
+  Extra: Integer;
 begin
-  I := FindExtra(Key, False);
-  if I < 0 then Exit;
-  Current.Items[I] := Current.Items[High(Current.Items)];
+  Extra := FindExtra(Key, False);
+  if Extra < 0 then Exit;
+  Current.Items[Extra] := Current.Items[High(Current.Items)];
   SetLength(Current.Items, High(Current.Items));
 end;
 
 class function Context.Dehydrate: string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
   I: Integer;
   First: Boolean;
 begin
-  W.Buf := '';
-  W.Len := 0;
-  W.Ch('[');
+  Writer.Buf := '';
+  Writer.Len := 0;
+  Writer.Ch('[');
   First := True;
   if Current <> nil then
     for I := 0 to High(Current.Items) do
       if Current.Items[I].Extra then
       begin
-        if not First then W.Ch(',');
+        if not First then Writer.Ch(',');
         First := False;
-        W.Ch('[');
-        W.Text(Current.Items[I].Key);
-        W.Ch(',');
-        W.Text(Current.Items[I].Text);
-        W.Ch(',');
-        W.Add(BoolToStr(Current.Items[I].Hidden, 'true', 'false'));
-        W.Ch(',');
-        W.Add(BoolToStr((Current.Items[I].Json <> '') and (Current.Items[I].Json[1] <> '"'), 'true', 'false'));
-        W.Ch(']');
+        Writer.Ch('[');
+        Writer.Text(Current.Items[I].Key);
+        Writer.Ch(',');
+        Writer.Text(Current.Items[I].Text);
+        Writer.Ch(',');
+        Writer.Add(BoolToStr(Current.Items[I].Hidden, 'true', 'false'));
+        Writer.Ch(',');
+        Writer.Add(BoolToStr((Current.Items[I].Json <> '') and (Current.Items[I].Json[1] <> '"'), 'true', 'false'));
+        Writer.Ch(']');
       end;
-  W.Ch(']');
-  Result := W.Done;
+  Writer.Ch(']');
+  Result := Writer.Done;
 end;
 
 class procedure Context.Hydrate(const Payload: string);
 var
-  C: TJson;
-  N: Int64;
+  Child: TJson;
+  Count: Int64;
 begin
-  C := ParseJson(Payload).First;
-  while C <> nil do
+  Child := ParseJson(Payload).First;
+  while Child <> nil do
   begin
-    if C[2].AsBool then AddHidden(C[0].AsString, C[1].AsString)
-    else if C[3].AsBool and TryStrToInt64(C[1].AsString, N) then Add(C[0].AsString, N)
-    else Add(C[0].AsString, C[1].AsString);
-    C := C.Next;
+    if Child[2].AsBool then AddHidden(Child[0].AsString, Child[1].AsString)
+    else if Child[3].AsBool and TryStrToInt64(Child[1].AsString, Count) then Add(Child[0].AsString, Count)
+    else Add(Child[0].AsString, Child[1].AsString);
+    Child := Child.Next;
   end;
 end;
 

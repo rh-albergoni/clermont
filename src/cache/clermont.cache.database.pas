@@ -17,7 +17,7 @@ type
     FPrefix, FTable, FLocks, FKey, FValue, FExp, FOwner: string;
     FUpsert: string;
     FNextStore: TDatabaseStore;
-    function K(const Key: string): string;
+    function FullKey(const Key: string): string;
     function Exec(const Sql: string; const Params: array of TDbValue): Int64;
     function Read(const Key: string; out Raw: string; out Expires: Int64): Boolean;
     function Swap(const Key, OldRaw: string; OldExp: Int64; const NewRaw: string; NewExp: Int64): Boolean;
@@ -26,11 +26,11 @@ type
     { Conns: connections in the cache pool }
     constructor Create(const Config: TDbConfig; const Prefix: string = ''; Conns: Integer = 4);
     destructor Destroy; override;
-    function Get(const Key: string; out V: TCacheValue): Boolean; override;
-    procedure Put(const Key: string; const V: TCacheValue; Seconds: Int64); override;
-    function Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean; override;
+    function Get(const Key: string; out Value: TCacheValue): Boolean; override;
+    procedure Put(const Key: string; const Value: TCacheValue; Seconds: Int64); override;
+    function Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean; override;
     function Increment(const Key: string; Delta: Int64): Int64; override;
-    function Pull(const Key: string; out V: TCacheValue): Boolean; override;
+    function Pull(const Key: string; out Value: TCacheValue): Boolean; override;
     function Forget(const Key: string): Boolean; override;
     function Touch(const Key: string; Seconds: Int64): Boolean; override;
     procedure Flush; override;
@@ -85,52 +85,52 @@ begin
 end;
 
 { the column is UTF-8 text: binary content is stored as base64 }
-function Pack(const V: TCacheValue): string;
+function Pack(const Value: TCacheValue): string;
 begin
-  Result := EncodeCacheValue(V);
-  if (V.Kind = ckText) and (ValidUtf8(Result) <> Result) then Result := 'x:' + Str.ToBase64(V.Text);
+  Result := EncodeCacheValue(Value);
+  if (Value.Kind = ckText) and (ValidUtf8(Result) <> Result) then Result := 'x:' + Str.ToBase64(Value.Text);
 end;
 
-function Unpack(const S: string): TCacheValue;
+function Unpack(const Text: string): TCacheValue;
 begin
-  if Copy(S, 1, 2) = 'x:' then Result := Str.FromBase64(Copy(S, 3, MaxInt))
-  else Result := DecodeCacheValue(S);
+  if Copy(Text, 1, 2) = 'x:' then Result := Str.FromBase64(Copy(Text, 3, MaxInt))
+  else Result := DecodeCacheValue(Text);
 end;
 
 constructor TDatabaseStore.Create(const Config: TDbConfig; const Prefix: string; Conns: Integer);
 var
-  C: TDbConfig;
-  D: TDbDialect;
+  Settings: TDbConfig;
+  Dialect: TDbDialect;
 begin
-  C := Config;
-  C.MaxConns := Conns;
+  Settings := Config;
+  Settings.MaxConns := Conns;
   FDb := TDatabase.Create;
-  FDb.Configure(C);
+  FDb.Configure(Settings);
   FPrefix := Prefix;
-  D := FDb.Dialect;
-  FTable := D.Quote('cache');
-  FLocks := D.Quote('cache_locks');
-  FKey := D.Quote('key');
-  FValue := D.Quote('value');
-  FExp := D.Quote('expiration');
-  FOwner := D.Quote('owner');
-  FUpsert := D.UpsertTail([FKey], [FValue, FExp]);
+  Dialect := FDb.Dialect;
+  FTable := Dialect.Quote('cache');
+  FLocks := Dialect.Quote('cache_locks');
+  FKey := Dialect.Quote('key');
+  FValue := Dialect.Quote('value');
+  FExp := Dialect.Quote('expiration');
+  FOwner := Dialect.Quote('owner');
+  FUpsert := Dialect.UpsertTail([FKey], [FValue, FExp]);
   FNextStore := Live;
   Live := Self;
 end;
 
 destructor TDatabaseStore.Destroy;
 var
-  P: ^TDatabaseStore;
+  Proc: ^TDatabaseStore;
 begin
-  P := @Live;
-  while (P^ <> nil) and (P^ <> Self) do P := @P^.FNextStore;
-  if P^ = Self then P^ := FNextStore;
+  Proc := @Live;
+  while (Proc^ <> nil) and (Proc^ <> Self) do Proc := @Proc^.FNextStore;
+  if Proc^ = Self then Proc^ := FNextStore;
   FDb.Free;
   inherited Destroy;
 end;
 
-function TDatabaseStore.K(const Key: string): string;
+function TDatabaseStore.FullKey(const Key: string): string;
 begin
   Result := FPrefix + Key;
   { MySQL ignores trailing spaces when comparing: 'x' and 'x ' would be the same item }
@@ -158,18 +158,18 @@ end;
 { valid items only }
 function TDatabaseStore.Read(const Key: string; out Raw: string; out Expires: Int64): Boolean;
 var
-  S: TPairSink;
-  R: TDbResult;
+  Sink: TPairSink;
+  Reply: TDbResult;
 begin
-  S := TPairSink.Create;
+  Sink := TPairSink.Create;
   try
     FDb.Run(FDb.Dialect.Finish('SELECT ' + FValue + ', ' + FExp + ' FROM ' + FTable + ' WHERE ' + FKey + ' = ? AND ' + FExp + ' > ?'),
-      DbParams([Key, NowSec]), S, R);
-    Result := S.Got;
-    Raw := S.Value;
-    Expires := S.Expires;
+      DbParams([Key, NowSec]), Sink, Reply);
+    Result := Sink.Got;
+    Raw := Sink.Value;
+    Expires := Sink.Expires;
   finally
-    S.Free;
+    Sink.Free;
   end;
 end;
 
@@ -193,24 +193,24 @@ begin
     [Value, Expires, Key, NowSec]) = 1;
 end;
 
-function TDatabaseStore.Get(const Key: string; out V: TCacheValue): Boolean;
+function TDatabaseStore.Get(const Key: string; out Value: TCacheValue): Boolean;
 var
   Raw: string;
-  E: Int64;
+  Finish: Int64;
 begin
-  Result := Read(K(Key), Raw, E);
-  if Result then V := Unpack(Raw) else V := CacheNull;
+  Result := Read(FullKey(Key), Raw, Finish);
+  if Result then Value := Unpack(Raw) else Value := CacheNull;
 end;
 
-procedure TDatabaseStore.Put(const Key: string; const V: TCacheValue; Seconds: Int64);
+procedure TDatabaseStore.Put(const Key: string; const Value: TCacheValue; Seconds: Int64);
 begin
   Exec('INSERT INTO ' + FTable + ' (' + FKey + ', ' + FValue + ', ' + FExp + ') VALUES (?, ?, ?)' + FUpsert,
-    [K(Key), Pack(V), ExpiryOf(Seconds)]);
+    [FullKey(Key), Pack(Value), ExpiryOf(Seconds)]);
 end;
 
-function TDatabaseStore.Add(const Key: string; const V: TCacheValue; Seconds: Int64): Boolean;
+function TDatabaseStore.Add(const Key: string; const Value: TCacheValue; Seconds: Int64): Boolean;
 begin
-  Result := Insert(FTable, FValue, K(Key), Pack(V), ExpiryOf(Seconds));
+  Result := Insert(FTable, FValue, FullKey(Key), Pack(Value), ExpiryOf(Seconds));
 end;
 
 procedure Busy;
@@ -226,21 +226,21 @@ end;
 function TDatabaseStore.Increment(const Key: string; Delta: Int64): Int64;
 var
   Name, Raw: string;
-  E: Int64;
-  V: TCacheValue;
+  Finish: Int64;
+  Value: TCacheValue;
   I: Integer;
 begin
-  Name := K(Key);
+  Name := FullKey(Key);
   for I := 1 to MaxSwaps do
   begin
-    if Read(Name, Raw, E) then
+    if Read(Name, Raw, Finish) then
     begin
-      V := Unpack(Raw);
-      if V.Kind <> ckInt then raise ECache.Create('The value of "' + EscapeControls(Key) + '" in the cache is not an integer');
-      if ((Delta > 0) and (V.Int > High(Int64) - Delta)) or ((Delta < 0) and (V.Int < Low(Int64) - Delta)) then
+      Value := Unpack(Raw);
+      if Value.Kind <> ckInt then raise ECache.Create('The value of "' + EscapeControls(Key) + '" in the cache is not an integer');
+      if ((Delta > 0) and (Value.Int > High(Int64) - Delta)) or ((Delta < 0) and (Value.Int < Low(Int64) - Delta)) then
         raise ECache.Create('The value of "' + EscapeControls(Key) + '" in the cache exceeded the limit');
-      Result := V.Int + Delta;
-      if Swap(Name, Raw, E, IntToStr(Result), E) then Exit;
+      Result := Value.Int + Delta;
+      if Swap(Name, Raw, Finish, IntToStr(Result), Finish) then Exit;
     end
     else if Insert(FTable, FValue, Name, IntToStr(Delta), ExpiryOf(0)) then Exit(Delta);
     Pause(I);
@@ -248,32 +248,32 @@ begin
   Busy;
 end;
 
-function TDatabaseStore.Pull(const Key: string; out V: TCacheValue): Boolean;
+function TDatabaseStore.Pull(const Key: string; out Value: TCacheValue): Boolean;
 var
   Raw: string;
-  E: Int64;
+  Finish: Int64;
 begin
-  V := CacheNull;
-  if not Read(K(Key), Raw, E) then Exit(False);
+  Value := CacheNull;
+  if not Read(FullKey(Key), Raw, Finish) then Exit(False);
   { whoever deletes it gets it }
-  Result := Exec('DELETE FROM ' + FTable + ' WHERE ' + FKey + ' = ? AND ' + FValue + ' = ? AND ' + FExp + ' = ?', [K(Key), Raw, E]) = 1;
-  if Result then V := Unpack(Raw);
+  Result := Exec('DELETE FROM ' + FTable + ' WHERE ' + FKey + ' = ? AND ' + FValue + ' = ? AND ' + FExp + ' = ?', [FullKey(Key), Raw, Finish]) = 1;
+  if Result then Value := Unpack(Raw);
 end;
 
 function TDatabaseStore.Forget(const Key: string): Boolean;
 begin
-  Result := Exec('DELETE FROM ' + FTable + ' WHERE ' + FKey + ' = ?', [K(Key)]) > 0;
+  Result := Exec('DELETE FROM ' + FTable + ' WHERE ' + FKey + ' = ?', [FullKey(Key)]) > 0;
 end;
 
 function TDatabaseStore.Touch(const Key: string; Seconds: Int64): Boolean;
 begin
   Result := Exec('UPDATE ' + FTable + ' SET ' + FExp + ' = ? WHERE ' + FKey + ' = ? AND ' + FExp + ' > ?',
-    [ExpiryOf(Seconds), K(Key), NowSec]) = 1;
+    [ExpiryOf(Seconds), FullKey(Key), NowSec]) = 1;
 end;
 
-function LikePrefix(const S: string): string;
+function LikePrefix(const Text: string): string;
 begin
-  Result := StringReplace(S, '\', '\\', [rfReplaceAll]);
+  Result := StringReplace(Text, '\', '\\', [rfReplaceAll]);
   Result := StringReplace(Result, '%', '\%', [rfReplaceAll]);
   Result := StringReplace(Result, '_', '\_', [rfReplaceAll]) + '%';
 end;
@@ -293,20 +293,20 @@ end;
 function TDatabaseStore.Hit(const Key: string; Delta, Max, Seconds: Int64; out Total, ResetMs: Int64): Boolean;
 var
   Name, Raw: string;
-  E: Int64;
+  Finish: Int64;
   I: Integer;
 begin
-  Name := K(Key);
+  Name := FullKey(Key);
   for I := 1 to MaxSwaps do
   begin
-    if Read(Name, Raw, E) then
+    if Read(Name, Raw, Finish) then
     begin
       Total := Unpack(Raw).AsInt;
-      ResetMs := (E - NowSec) * 1000;
+      ResetMs := (Finish - NowSec) * 1000;
       Result := (Max <= 0) or (Total + Delta <= Max);
       if not Result then Exit;
       Inc(Total, Delta);
-      if Swap(Name, Raw, E, IntToStr(Total), E) then Exit;
+      if Swap(Name, Raw, Finish, IntToStr(Total), Finish) then Exit;
     end
     else
     begin
@@ -325,40 +325,40 @@ end;
 procedure TDatabaseStore.Peek(const Key: string; out Total, ResetMs: Int64);
 var
   Raw: string;
-  E: Int64;
+  Finish: Int64;
 begin
   Total := 0;
   ResetMs := 0;
-  if not Read(K(Key), Raw, E) then Exit;
+  if not Read(FullKey(Key), Raw, Finish) then Exit;
   Total := Unpack(Raw).AsInt;
-  ResetMs := (E - NowSec) * 1000;
+  ResetMs := (Finish - NowSec) * 1000;
 end;
 
 function TDatabaseStore.Acquire(const Name, Owner: string; Seconds: Int64): Boolean;
 begin
-  Result := Insert(FLocks, FOwner, K(Name), Owner, ExpiryOf(Seconds));
+  Result := Insert(FLocks, FOwner, FullKey(Name), Owner, ExpiryOf(Seconds));
 end;
 
 function TDatabaseStore.Release(const Name, Owner: string): Boolean;
 begin
-  Result := Exec('DELETE FROM ' + FLocks + ' WHERE ' + FKey + ' = ? AND ' + FOwner + ' = ?', [K(Name), Owner]) = 1;
+  Result := Exec('DELETE FROM ' + FLocks + ' WHERE ' + FKey + ' = ? AND ' + FOwner + ' = ?', [FullKey(Name), Owner]) = 1;
 end;
 
 function TDatabaseStore.Refresh(const Name, Owner: string; Seconds: Int64): Boolean;
 begin
   Result := Exec('UPDATE ' + FLocks + ' SET ' + FExp + ' = ? WHERE ' + FKey + ' = ? AND ' + FOwner + ' = ? AND ' + FExp + ' > ?',
-    [ExpiryOf(Seconds), K(Name), Owner, NowSec]) = 1;
+    [ExpiryOf(Seconds), FullKey(Name), Owner, NowSec]) = 1;
 end;
 
 function TDatabaseStore.LockOwner(const Name: string): string;
 begin
   Result := FDb.Scalar('SELECT ' + FOwner + ' FROM ' + FLocks + ' WHERE ' + FKey + ' = ? AND ' + FExp + ' > ?',
-    DbParams([K(Name), NowSec])).AsText;
+    DbParams([FullKey(Name), NowSec])).AsText;
 end;
 
 procedure TDatabaseStore.ForceRelease(const Name: string);
 begin
-  Exec('DELETE FROM ' + FLocks + ' WHERE ' + FKey + ' = ?', [K(Name)]);
+  Exec('DELETE FROM ' + FLocks + ' WHERE ' + FKey + ' = ?', [FullKey(Name)]);
 end;
 
 procedure TDatabaseStore.FlushLocks;
@@ -377,13 +377,13 @@ end;
 { Clermont.Cache only frees the stores after the database driver is gone: closes the connections before that }
 procedure CloseAll;
 var
-  S: TDatabaseStore;
+  DatabaseStore: TDatabaseStore;
 begin
-  S := Live;
-  while S <> nil do
+  DatabaseStore := Live;
+  while DatabaseStore <> nil do
   begin
-    FreeAndNil(S.FDb);
-    S := S.FNextStore;
+    FreeAndNil(DatabaseStore.FDb);
+    DatabaseStore := DatabaseStore.FNextStore;
   end;
 end;
 

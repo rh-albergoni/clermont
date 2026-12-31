@@ -66,8 +66,8 @@ type
     function ByJob: TThrottlesExceptions;
     { only counts exceptions for which Test returns True; the others follow the normal path }
     function When(Test: TExceptionTest): TThrottlesExceptions;
-    function DeleteWhen(C: ExceptClass): TThrottlesExceptions;
-    function FailWhen(C: ExceptClass): TThrottlesExceptions;
+    function DeleteWhen(Value: ExceptClass): TThrottlesExceptions;
+    function FailWhen(Value: ExceptClass): TThrottlesExceptions;
     { logs the exceptions contained here }
     function Report: TThrottlesExceptions;
     procedure Handle(Job: TJob; Next: TJobNext); override;
@@ -113,12 +113,12 @@ implementation
 uses
   Clermont.Cache, Clermont.RateLimiter, Clermont.Exceptions;
 
-function Listed(E: Exception; const L: TExceptionClasses): Boolean;
+function Listed(E: Exception; const Classes: TExceptionClasses): Boolean;
 var
-  C: ExceptClass;
+  Value: ExceptClass;
 begin
-  for C in L do
-    if E is C then Exit(True);
+  for Value in Classes do
+    if E is Value then Exit(True);
   Result := False;
 end;
 
@@ -144,13 +144,13 @@ end;
 
 procedure TRateLimited.Handle(Job: TJob; Next: TJobNext);
 var
-  T: TThrottleResult;
+  Throttle: TThrottleResult;
 begin
-  T := RateLimiter.Throttle('job:' + FName, RateLimiter.Resolve(FName, Job));
-  if T.Allowed then Next(Job)
+  Throttle := RateLimiter.Throttle('job:' + FName, RateLimiter.Resolve(FName, Job));
+  if Throttle.Allowed then Next(Job)
   else if FDrop then Job.Delete
   else if FAfter >= 0 then Job.Release(FAfter)
-  else Job.Release(T.RetryAfter);
+  else Job.Release(Throttle.RetryAfter);
 end;
 
 { TWithoutOverlapping }
@@ -186,7 +186,7 @@ end;
 
 procedure TWithoutOverlapping.Handle(Job: TJob; Next: TJobNext);
 var
-  L: TCacheLock;
+  CacheLock: TCacheLock;
   Name: string;
   Seconds: Int64;
 begin
@@ -201,12 +201,12 @@ begin
     else if (Job.QueuedJob = nil) or (Job.QueuedJob.TimeLimit < 0) then Seconds := 600
     else Seconds := 86400;
   end;
-  L := Cache.Lock(Name + FKey, Seconds);
-  if L.Get then
+  CacheLock := Cache.Lock(Name + FKey, Seconds);
+  if CacheLock.Get then
     try
       Next(Job);
     finally
-      L.Release;
+      CacheLock.Release;
     end
   else if FDrop then Job.Delete
   else Job.Release(FAfter);
@@ -244,17 +244,17 @@ begin
   Result := Self;
 end;
 
-function TThrottlesExceptions.DeleteWhen(C: ExceptClass): TThrottlesExceptions;
+function TThrottlesExceptions.DeleteWhen(Value: ExceptClass): TThrottlesExceptions;
 begin
   SetLength(FDelete, Length(FDelete) + 1);
-  FDelete[High(FDelete)] := C;
+  FDelete[High(FDelete)] := Value;
   Result := Self;
 end;
 
-function TThrottlesExceptions.FailWhen(C: ExceptClass): TThrottlesExceptions;
+function TThrottlesExceptions.FailWhen(Value: ExceptClass): TThrottlesExceptions;
 begin
   SetLength(FFail, Length(FFail) + 1);
-  FFail[High(FFail)] := C;
+  FFail[High(FFail)] := Value;
   Result := Self;
 end;
 
@@ -357,10 +357,10 @@ end;
 
 procedure TSkipIfBatchCancelled.Handle(Job: TJob; Next: TJobNext);
 var
-  B: TBatch;
+  Batch: TBatch;
 begin
-  B := Job.Batch;
-  if (B <> nil) and B.Cancelled then Exit;
+  Batch := Job.Batch;
+  if (Batch <> nil) and Batch.Cancelled then Exit;
   Next(Job);
 end;
 

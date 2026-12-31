@@ -12,69 +12,69 @@ type
   { Str::slug() -> Str.Slug(). `is` and `repeat` are reserved: Str.Matches and Str.Times }
   Str = class
   public
-    class function After(const S, Search: string): string; static;
-    class function AfterLast(const S, Search: string): string; static;
-    class function Before(const S, Search: string): string; static;
-    class function BeforeLast(const S, Search: string): string; static;
-    class function Between(const S, FromS, ToS: string): string; static;
-    class function BetweenFirst(const S, FromS, ToS: string): string; static;
-    class function Contains(const S, Needle: string; IgnoreCase: Boolean = False): Boolean; static; overload;
-    class function Contains(const S: string; const Needles: array of string; IgnoreCase: Boolean = False): Boolean; static; overload;
-    class function ContainsAll(const S: string; const Needles: array of string; IgnoreCase: Boolean = False): Boolean; static;
-    class function StartsWith(const S, Needle: string): Boolean; static; overload;
-    class function StartsWith(const S: string; const Needles: array of string): Boolean; static; overload;
-    class function EndsWith(const S, Needle: string): Boolean; static; overload;
-    class function EndsWith(const S: string; const Needles: array of string): Boolean; static; overload;
+    class function After(const Date, Search: string): string; static;
+    class function AfterLast(const Text, Search: string): string; static;
+    class function Before(const Date, Search: string): string; static;
+    class function BeforeLast(const Text, Search: string): string; static;
+    class function Between(const Text, FromS, ToS: string): string; static;
+    class function BetweenFirst(const Text, FromS, ToS: string): string; static;
+    class function Contains(const Text, Needle: string; IgnoreCase: Boolean = False): Boolean; static; overload;
+    class function Contains(const Text: string; const Needles: array of string; IgnoreCase: Boolean = False): Boolean; static; overload;
+    class function ContainsAll(const Text: string; const Needles: array of string; IgnoreCase: Boolean = False): Boolean; static;
+    class function StartsWith(const Text, Needle: string): Boolean; static; overload;
+    class function StartsWith(const Text: string; const Needles: array of string): Boolean; static; overload;
+    class function EndsWith(const Text, Needle: string): Boolean; static; overload;
+    class function EndsWith(const Text: string; const Needles: array of string): Boolean; static; overload;
     { ensures exactly one Cap at the end / one Prefix at the start }
-    class function Finish(const S, Cap: string): string; static;
-    class function Start(const S, Prefix: string): string; static;
-    class function ChopStart(const S, Needle: string): string; static;
-    class function ChopEnd(const S, Needle: string): string; static;
+    class function Finish(const Text, Cap: string): string; static;
+    class function Start(const Text, Prefix: string): string; static;
+    class function ChopStart(const Text, Needle: string): string; static;
+    class function ChopEnd(const Text, Needle: string): string; static;
 
     { without accents; anything with no equivalent is dropped }
-    class function Ascii(const S: string): string; static;
-    class function Slug(const S: string; const Separator: string = '-'): string; static;
-    class function Snake(const S: string; const Delimiter: string = '_'): string; static;
-    class function Kebab(const S: string): string; static;
-    class function Studly(const S: string): string; static;
-    class function Camel(const S: string): string; static;
-    class function Title(const S: string): string; static;
-    class function Headline(const S: string): string; static;
-    class function Upper(const S: string): string; static;
-    class function Lower(const S: string): string; static;
-    class function Ucfirst(const S: string): string; static;
-    class function Lcfirst(const S: string): string; static;
+    class function Ascii(const Text: string): string; static;
+    class function Slug(const Text: string; const Separator: string = '-'): string; static;
+    class function Snake(const Text: string; const Delimiter: string = '_'): string; static;
+    class function Kebab(const Text: string): string; static;
+    class function Studly(const Text: string): string; static;
+    class function Camel(const Text: string): string; static;
+    class function Title(const Text: string): string; static;
+    class function Headline(const Text: string): string; static;
+    class function Upper(const Text: string): string; static;
+    class function Lower(const Text: string): string; static;
+    class function Ucfirst(const Text: string): string; static;
+    class function Lcfirst(const Text: string): string; static;
 
     { count characters, not bytes }
-    class function Length(const S: string): Integer; static;
+    class function Length(const Text: string): Integer; static;
     { From is 0-based; negative counts from the end }
-    class function Substr(const S: string; From: Integer; Len: Integer = MaxInt): string; static;
-    class function Limit(const S: string; Max: Integer = 100; const Ending: string = '...'): string; static;
-    class function Words(const S: string; Count: Integer = 100; const Ending: string = '...'): string; static;
-    class function WordCount(const S: string): Integer; static;
-    class function Mask(const S, MaskChar: string; Index: Integer; Len: Integer = MaxInt): string; static;
-    class function PadLeft(const S: string; Len: Integer; const Pad: string = ' '): string; static;
-    class function PadRight(const S: string; Len: Integer; const Pad: string = ' '): string; static;
-    class function PadBoth(const S: string; Len: Integer; const Pad: string = ' '): string; static;
-    class function Reverse(const S: string): string; static;
-    class function Squish(const S: string): string; static;
-    class function Deduplicate(const S: string; const Ch: string = ' '): string; static;
-    class function Times(const S: string; Count: Integer): string; static;
-    class function Replace(const Search, ReplaceBy, S: string): string; static;
-    class function ReplaceFirst(const Search, ReplaceBy, S: string): string; static;
-    class function ReplaceLast(const Search, ReplaceBy, S: string): string; static;
-    class function Remove(const Search, S: string): string; static;
+    class function Substr(const Text: string; From: Integer; Len: Integer = MaxInt): string; static;
+    class function Limit(const Text: string; Max: Integer = 100; const Ending: string = '...'): string; static;
+    class function Words(const Text: string; Count: Integer = 100; const Ending: string = '...'): string; static;
+    class function WordCount(const Text: string): Integer; static;
+    class function Mask(const Text, MaskChar: string; Index: Integer; Len: Integer = MaxInt): string; static;
+    class function PadLeft(const Text: string; Len: Integer; const Pad: string = ' '): string; static;
+    class function PadRight(const Text: string; Len: Integer; const Pad: string = ' '): string; static;
+    class function PadBoth(const Text: string; Len: Integer; const Pad: string = ' '): string; static;
+    class function Reverse(const Text: string): string; static;
+    class function Squish(const Text: string): string; static;
+    class function Deduplicate(const Text: string; const Ch: string = ' '): string; static;
+    class function Times(const Text: string; Count: Integer): string; static;
+    class function Replace(const Search, ReplaceBy, Text: string): string; static;
+    class function ReplaceFirst(const Search, ReplaceBy, Text: string): string; static;
+    class function ReplaceLast(const Search, ReplaceBy, Text: string): string; static;
+    class function Remove(const Search, Text: string): string; static;
     { text that goes inside HTML (emails) }
-    class function EscapeHtml(const S: string): string; static;
+    class function EscapeHtml(const Text: string): string; static;
 
     { Str::is: * matches anything }
-    class function Matches(const Pattern, S: string): Boolean; static; overload;
-    class function Matches(const Patterns: array of string; const S: string): Boolean; static; overload;
-    class function IsAscii(const S: string): Boolean; static;
-    class function IsJson(const S: string): Boolean; static;
-    class function IsUuid(const S: string): Boolean; static;
-    class function IsUlid(const S: string): Boolean; static;
-    class function IsUrl(const S: string): Boolean; static;
+    class function Matches(const Pattern, Text: string): Boolean; static; overload;
+    class function Matches(const Patterns: array of string; const Text: string): Boolean; static; overload;
+    class function IsAscii(const Text: string): Boolean; static;
+    class function IsJson(const Text: string): Boolean; static;
+    class function IsUuid(const Text: string): Boolean; static;
+    class function IsUlid(const Text: string): Boolean; static;
+    class function IsUrl(const Text: string): Boolean; static;
 
     { cryptographic generator: suitable for tokens and passwords }
     class function Random(Len: Integer = 16): string; static;
@@ -85,9 +85,9 @@ type
     class function OrderedUuid: string; static;
     class function Ulid: string; static;
 
-    class function ToBase64(const S: string): string; static;
+    class function ToBase64(const Text: string): string; static;
     { '' if invalid }
-    class function FromBase64(const S: string): string; static;
+    class function FromBase64(const Text: string): string; static;
 
     { language of Plural/Singular: 'en' (default) or 'pt'. Call at boot }
     class procedure UseLanguage(const Lang: string); static;
@@ -111,131 +111,131 @@ var
 
 { ---------- Str ---------- }
 
-class function Str.After(const S, Search: string): string;
+class function Str.After(const Date, Search: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := 0;
-  if Search <> '' then P := Pos(Search, S);
-  if P = 0 then Result := S else Result := Copy(S, P + System.Length(Search), MaxInt);
+  Position := 0;
+  if Search <> '' then Position := Pos(Search, Date);
+  if Position = 0 then Result := Date else Result := Copy(Date, Position + System.Length(Search), MaxInt);
 end;
 
-class function Str.AfterLast(const S, Search: string): string;
+class function Str.AfterLast(const Text, Search: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := 0;
-  if Search <> '' then P := LastPos(Search, S);
-  if P = 0 then Result := S else Result := Copy(S, P + System.Length(Search), MaxInt);
+  Position := 0;
+  if Search <> '' then Position := LastPos(Search, Text);
+  if Position = 0 then Result := Text else Result := Copy(Text, Position + System.Length(Search), MaxInt);
 end;
 
-class function Str.Before(const S, Search: string): string;
+class function Str.Before(const Date, Search: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := 0;
-  if Search <> '' then P := Pos(Search, S);
-  if P = 0 then Result := S else Result := Copy(S, 1, P - 1);
+  Position := 0;
+  if Search <> '' then Position := Pos(Search, Date);
+  if Position = 0 then Result := Date else Result := Copy(Date, 1, Position - 1);
 end;
 
-class function Str.BeforeLast(const S, Search: string): string;
+class function Str.BeforeLast(const Text, Search: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := 0;
-  if Search <> '' then P := LastPos(Search, S);
-  if P = 0 then Result := S else Result := Copy(S, 1, P - 1);
+  Position := 0;
+  if Search <> '' then Position := LastPos(Search, Text);
+  if Position = 0 then Result := Text else Result := Copy(Text, 1, Position - 1);
 end;
 
-class function Str.Between(const S, FromS, ToS: string): string;
+class function Str.Between(const Text, FromS, ToS: string): string;
 begin
-  if (FromS = '') or (ToS = '') then Exit(S);
-  Result := BeforeLast(After(S, FromS), ToS);
+  if (FromS = '') or (ToS = '') then Exit(Text);
+  Result := BeforeLast(After(Text, FromS), ToS);
 end;
 
-class function Str.BetweenFirst(const S, FromS, ToS: string): string;
+class function Str.BetweenFirst(const Text, FromS, ToS: string): string;
 begin
-  if (FromS = '') or (ToS = '') then Exit(S);
-  Result := Before(After(S, FromS), ToS);
+  if (FromS = '') or (ToS = '') then Exit(Text);
+  Result := Before(After(Text, FromS), ToS);
 end;
 
-class function Str.Contains(const S, Needle: string; IgnoreCase: Boolean): Boolean;
+class function Str.Contains(const Text, Needle: string; IgnoreCase: Boolean): Boolean;
 begin
   if Needle = '' then Exit(False);
-  if IgnoreCase then Result := Pos(Lower(Needle), Lower(S)) > 0
-  else Result := Pos(Needle, S) > 0;
+  if IgnoreCase then Result := Pos(Lower(Needle), Lower(Text)) > 0
+  else Result := Pos(Needle, Text) > 0;
 end;
 
-class function Str.Contains(const S: string; const Needles: array of string; IgnoreCase: Boolean): Boolean;
+class function Str.Contains(const Text: string; const Needles: array of string; IgnoreCase: Boolean): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(Needles) do
-    if Contains(S, Needles[I], IgnoreCase) then Exit(True);
+    if Contains(Text, Needles[I], IgnoreCase) then Exit(True);
   Result := False;
 end;
 
-class function Str.ContainsAll(const S: string; const Needles: array of string; IgnoreCase: Boolean): Boolean;
+class function Str.ContainsAll(const Text: string; const Needles: array of string; IgnoreCase: Boolean): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(Needles) do
-    if not Contains(S, Needles[I], IgnoreCase) then Exit(False);
+    if not Contains(Text, Needles[I], IgnoreCase) then Exit(False);
   Result := True;
 end;
 
-class function Str.StartsWith(const S, Needle: string): Boolean;
+class function Str.StartsWith(const Text, Needle: string): Boolean;
 begin
-  Result := (Needle <> '') and (System.Length(S) >= System.Length(Needle)) and
-    CompareMem(PChar(S), PChar(Needle), System.Length(Needle));
+  Result := (Needle <> '') and (System.Length(Text) >= System.Length(Needle)) and
+    CompareMem(PChar(Text), PChar(Needle), System.Length(Needle));
 end;
 
-class function Str.StartsWith(const S: string; const Needles: array of string): Boolean;
+class function Str.StartsWith(const Text: string; const Needles: array of string): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(Needles) do
-    if StartsWith(S, Needles[I]) then Exit(True);
+    if StartsWith(Text, Needles[I]) then Exit(True);
   Result := False;
 end;
 
-class function Str.EndsWith(const S, Needle: string): Boolean;
+class function Str.EndsWith(const Text, Needle: string): Boolean;
 begin
-  Result := (Needle <> '') and (System.Length(S) >= System.Length(Needle)) and
-    CompareMem(PChar(S) + System.Length(S) - System.Length(Needle), PChar(Needle), System.Length(Needle));
+  Result := (Needle <> '') and (System.Length(Text) >= System.Length(Needle)) and
+    CompareMem(PChar(Text) + System.Length(Text) - System.Length(Needle), PChar(Needle), System.Length(Needle));
 end;
 
-class function Str.EndsWith(const S: string; const Needles: array of string): Boolean;
+class function Str.EndsWith(const Text: string; const Needles: array of string): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(Needles) do
-    if EndsWith(S, Needles[I]) then Exit(True);
+    if EndsWith(Text, Needles[I]) then Exit(True);
   Result := False;
 end;
 
-class function Str.Finish(const S, Cap: string): string;
+class function Str.Finish(const Text, Cap: string): string;
 begin
-  Result := S;
+  Result := Text;
   while EndsWith(Result, Cap) do SetLength(Result, System.Length(Result) - System.Length(Cap));
   Result := Result + Cap;
 end;
 
-class function Str.Start(const S, Prefix: string): string;
+class function Str.Start(const Text, Prefix: string): string;
 begin
-  Result := S;
+  Result := Text;
   while StartsWith(Result, Prefix) do Delete(Result, 1, System.Length(Prefix));
   Result := Prefix + Result;
 end;
 
-class function Str.ChopStart(const S, Needle: string): string;
+class function Str.ChopStart(const Text, Needle: string): string;
 begin
-  if StartsWith(S, Needle) then Result := Copy(S, System.Length(Needle) + 1, MaxInt) else Result := S;
+  if StartsWith(Text, Needle) then Result := Copy(Text, System.Length(Needle) + 1, MaxInt) else Result := Text;
 end;
 
-class function Str.ChopEnd(const S, Needle: string): string;
+class function Str.ChopEnd(const Text, Needle: string): string;
 begin
-  if EndsWith(S, Needle) then Result := Copy(S, 1, System.Length(S) - System.Length(Needle)) else Result := S;
+  if EndsWith(Text, Needle) then Result := Copy(Text, 1, System.Length(Text) - System.Length(Needle)) else Result := Text;
 end;
 
 const
@@ -254,57 +254,57 @@ var
 procedure BuildLatin;
 var
   I: Integer;
-  P: PChar;
+  Cursor: PChar;
 begin
-  P := LatinMap;
+  Cursor := LatinMap;
   for I := Low(Latin) to High(Latin) do
   begin
     Latin[I] := '';
-    while P^ <> ' ' do
+    while Cursor^ <> ' ' do
     begin
-      Latin[I] := Latin[I] + P^;
-      Inc(P);
+      Latin[I] := Latin[I] + Cursor^;
+      Inc(Cursor);
     end;
-    Inc(P);
+    Inc(Cursor);
   end;
 end;
 
-class function Str.Ascii(const S: string): string;
+class function Str.Ascii(const Text: string): string;
 var
-  P, Stop: PChar;
-  W: TJsonWriter;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Writer: TJsonWriter;
+  Code: Cardinal;
 begin
-  if IsAscii(S) then Exit(S);
-  P := PChar(S);
-  Stop := P + System.Length(S);
-  InitWriter(W, System.Length(S));
-  while P < Stop do
+  if IsAscii(Text) then Exit(Text);
+  Cursor := PChar(Text);
+  Stop := Cursor + System.Length(Text);
+  InitWriter(Writer, System.Length(Text));
+  while Cursor < Stop do
   begin
-    C := NextCp(P, Stop);
-    case C of
-      0..127: W.Ch(Chr(C));
-      $C0..$17F: W.Add(Latin[C]);
-      $A0, $2002..$200A, $202F, $3000: W.Ch(' ');
-      $AA: W.Ch('a');
-      $BA: W.Ch('o');
-      $B9: W.Ch('1');
-      $B2: W.Ch('2');
-      $B3: W.Ch('3');
-      $AB, $BB, $201C..$201F: W.Ch('"');
-      $2018..$201B: W.Ch('''');
-      $2010..$2015, $2212: W.Ch('-');
-      $2026: W.Add('...');
-      $20AC: W.Add('EUR');
-      $A3: W.Add('GBP');
+    Code := NextCp(Cursor, Stop);
+    case Code of
+      0..127: Writer.Ch(Chr(Code));
+      $C0..$17F: Writer.Add(Latin[Code]);
+      $A0, $2002..$200A, $202F, $3000: Writer.Ch(' ');
+      $AA: Writer.Ch('a');
+      $BA: Writer.Ch('o');
+      $B9: Writer.Ch('1');
+      $B2: Writer.Ch('2');
+      $B3: Writer.Ch('3');
+      $AB, $BB, $201C..$201F: Writer.Ch('"');
+      $2018..$201B: Writer.Ch('''');
+      $2010..$2015, $2212: Writer.Ch('-');
+      $2026: Writer.Add('...');
+      $20AC: Writer.Add('EUR');
+      $A3: Writer.Add('GBP');
     end;
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
-class function Str.Slug(const S, Separator: string): string;
+class function Str.Slug(const Text, Separator: string): string;
 var
-  T, Flip: string;
+  Part, Flip: string;
   I: Integer;
   Gap: Boolean;
   Sep: Char;
@@ -312,215 +312,215 @@ begin
   Sep := #0;
   if Separator <> '' then Sep := Separator[1];
   if Separator = '_' then Flip := '-' else Flip := '_';
-  T := StringReplace(Ascii(S), Flip, Separator, [rfReplaceAll]);
-  T := LowerCase(StringReplace(T, '@', Separator + 'at' + Separator, [rfReplaceAll]));
+  Part := StringReplace(Ascii(Text), Flip, Separator, [rfReplaceAll]);
+  Part := LowerCase(StringReplace(Part, '@', Separator + 'at' + Separator, [rfReplaceAll]));
   Result := '';
   Gap := False;
-  for I := 1 to System.Length(T) do
-    if T[I] in ['a'..'z', '0'..'9'] then
+  for I := 1 to System.Length(Part) do
+    if Part[I] in ['a'..'z', '0'..'9'] then
     begin
       if Gap and (Result <> '') then Result := Result + Separator;
       Gap := False;
-      Result := Result + T[I];
+      Result := Result + Part[I];
     end
-    else if (T[I] <= ' ') or (T[I] = Sep) then
+    else if (Part[I] <= ' ') or (Part[I] = Sep) then
       Gap := True;
 end;
 
-class function Str.Snake(const S, Delimiter: string): string;
+class function Str.Snake(const Text, Delimiter: string): string;
 var
-  P, Stop, Q: PChar;
-  W: TJsonWriter;
-  C: Cardinal;
+  Cursor, Stop, Scan: PChar;
+  Writer: TJsonWriter;
+  Code: Cardinal;
   AllLower, WordStart, First: Boolean;
   I: Integer;
 begin
-  AllLower := S <> '';
-  for I := 1 to System.Length(S) do
-    if not (S[I] in ['a'..'z']) then AllLower := False;
-  if AllLower or (S = '') then Exit(S);
+  AllLower := Text <> '';
+  for I := 1 to System.Length(Text) do
+    if not (Text[I] in ['a'..'z']) then AllLower := False;
+  if AllLower or (Text = '') then Exit(Text);
   { ucwords without spaces and a separator before each uppercase letter }
-  P := PChar(S);
-  Stop := P + System.Length(S);
-  InitWriter(W, System.Length(S) * 2);
+  Cursor := PChar(Text);
+  Stop := Cursor + System.Length(Text);
+  InitWriter(Writer, System.Length(Text) * 2);
   WordStart := True;
   First := True;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    Q := P;
-    C := NextCp(P, Stop);
-    if IsSpaceCp(C) then
+    Scan := Cursor;
+    Code := NextCp(Cursor, Stop);
+    if IsSpaceCp(Code) then
     begin
       WordStart := True;
       Continue;
     end;
-    if WordStart then C := UpCp(C);
+    if WordStart then Code := UpCp(Code);
     WordStart := False;
-    if (C <> $FFFD) and (LowCp(C) <> C) then
+    if (Code <> $FFFD) and (LowCp(Code) <> Code) then
     begin
-      if not First then W.Add(Delimiter);
-      PutCp(W, LowCp(C));
+      if not First then Writer.Add(Delimiter);
+      PutCp(Writer, LowCp(Code));
     end
-    else if C = $FFFD then W.Raw(Q, P - Q)
-    else PutCp(W, C);
+    else if Code = $FFFD then Writer.Raw(Scan, Cursor - Scan)
+    else PutCp(Writer, Code);
     First := False;
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
-class function Str.Kebab(const S: string): string;
+class function Str.Kebab(const Text: string): string;
 begin
-  Result := Snake(S, '-');
+  Result := Snake(Text, '-');
 end;
 
-class function Str.Studly(const S: string): string;
+class function Str.Studly(const Text: string): string;
 var
-  P, Stop: PChar;
-  W: TJsonWriter;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Writer: TJsonWriter;
+  Code: Cardinal;
   Up: Boolean;
 begin
-  P := PChar(S);
-  Stop := P + System.Length(S);
-  InitWriter(W, System.Length(S));
+  Cursor := PChar(Text);
+  Stop := Cursor + System.Length(Text);
+  InitWriter(Writer, System.Length(Text));
   Up := True;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    C := NextCp(P, Stop);
-    if IsSpaceCp(C) or (C = Ord('-')) or (C = Ord('_')) then
+    Code := NextCp(Cursor, Stop);
+    if IsSpaceCp(Code) or (Code = Ord('-')) or (Code = Ord('_')) then
     begin
       Up := True;
       Continue;
     end;
-    if Up then C := UpCp(C);
+    if Up then Code := UpCp(Code);
     Up := False;
-    PutCp(W, C);
+    PutCp(Writer, Code);
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
-class function Str.Camel(const S: string): string;
+class function Str.Camel(const Text: string): string;
 begin
-  Result := Lcfirst(Studly(S));
+  Result := Lcfirst(Studly(Text));
 end;
 
-class function Str.Title(const S: string): string;
+class function Str.Title(const Text: string): string;
 var
-  P, Stop: PChar;
-  W: TJsonWriter;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Writer: TJsonWriter;
+  Code: Cardinal;
   Inside: Boolean;
 begin
-  P := PChar(S);
-  Stop := P + System.Length(S);
-  InitWriter(W, System.Length(S));
+  Cursor := PChar(Text);
+  Stop := Cursor + System.Length(Text);
+  InitWriter(Writer, System.Length(Text));
   Inside := False;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    C := NextCp(P, Stop);
-    if Inside then PutCp(W, LowCp(C)) else PutCp(W, UpCp(C));
-    Inside := IsLetterCp(C) or (Inside and ((C in [Ord(''''), Ord('.'), Ord(':'), $B7]) or (C = $2019)));
+    Code := NextCp(Cursor, Stop);
+    if Inside then PutCp(Writer, LowCp(Code)) else PutCp(Writer, UpCp(Code));
+    Inside := IsLetterCp(Code) or (Inside and ((Code in [Ord(''''), Ord('.'), Ord(':'), $B7]) or (Code = $2019)));
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
-class function Str.Headline(const S: string): string;
+class function Str.Headline(const Text: string): string;
 var
-  T: string;
+  Part: string;
 begin
-  if Pos(' ', S) > 0 then T := S else T := Snake(Studly(S), ' ');
-  T := StringReplace(StringReplace(T, '_', ' ', [rfReplaceAll]), '-', ' ', [rfReplaceAll]);
-  Result := Title(Squish(T));
+  if Pos(' ', Text) > 0 then Part := Text else Part := Snake(Studly(Text), ' ');
+  Part := StringReplace(StringReplace(Part, '_', ' ', [rfReplaceAll]), '-', ' ', [rfReplaceAll]);
+  Result := Title(Squish(Part));
 end;
 
-class function Str.Upper(const S: string): string;
+class function Str.Upper(const Text: string): string;
 begin
-  Result := MapCase(S, True);
+  Result := MapCase(Text, True);
 end;
 
-class function Str.Lower(const S: string): string;
+class function Str.Lower(const Text: string): string;
 begin
-  Result := MapCase(S, False);
+  Result := MapCase(Text, False);
 end;
 
-class function Str.Ucfirst(const S: string): string;
+class function Str.Ucfirst(const Text: string): string;
 begin
-  Result := Upper(Substr(S, 0, 1)) + Substr(S, 1);
+  Result := Upper(Substr(Text, 0, 1)) + Substr(Text, 1);
 end;
 
-class function Str.Lcfirst(const S: string): string;
+class function Str.Lcfirst(const Text: string): string;
 begin
-  Result := Lower(Substr(S, 0, 1)) + Substr(S, 1);
+  Result := Lower(Substr(Text, 0, 1)) + Substr(Text, 1);
 end;
 
-class function Str.Length(const S: string): Integer;
+class function Str.Length(const Text: string): Integer;
 var
   I: Integer;
 begin
   Result := 0;
-  for I := 1 to System.Length(S) do
-    if Ord(S[I]) and $C0 <> $80 then Inc(Result);
+  for I := 1 to System.Length(Text) do
+    if Ord(Text[I]) and $C0 <> $80 then Inc(Result);
 end;
 
 { byte position (1..) of character Index (0..); System.Length + 1 if past the end }
-function ByteIndex(const S: string; Index: Integer; From: Integer = 1): Integer;
+function ByteIndex(const Text: string; Index: Integer; From: Integer = 1): Integer;
 begin
   Result := From;
-  while (Index > 0) and (Result <= System.Length(S)) do
+  while (Index > 0) and (Result <= System.Length(Text)) do
   begin
     Inc(Result);
-    while (Result <= System.Length(S)) and (Ord(S[Result]) and $C0 = $80) do Inc(Result);
+    while (Result <= System.Length(Text)) and (Ord(Text[Result]) and $C0 = $80) do Inc(Result);
     Dec(Index);
   end;
 end;
 
-class function Str.Substr(const S: string; From, Len: Integer): string;
+class function Str.Substr(const Text: string; From, Len: Integer): string;
 var
-  Total, A, B: Integer;
+  Total, Left, Right: Integer;
 begin
   if (From < 0) or (Len < 0) then
   begin
-    Total := Length(S);
+    Total := Length(Text);
     if From < 0 then From := Max(0, Total + From);
     if Len < 0 then Len := Total - From + Len;
   end;
   if Len <= 0 then Exit('');
-  A := ByteIndex(S, From);
-  B := ByteIndex(S, Len, A);
-  Result := Copy(S, A, B - A);
+  Left := ByteIndex(Text, From);
+  Right := ByteIndex(Text, Len, Left);
+  Result := Copy(Text, Left, Right - Left);
 end;
 
-class function Str.Limit(const S: string; Max: Integer; const Ending: string): string;
+class function Str.Limit(const Text: string; Max: Integer; const Ending: string): string;
 begin
-  if (System.Length(S) <= Max) or (Length(S) <= Max) then Exit(S);
-  Result := TrimRight(Substr(S, 0, Max)) + Ending;
+  if (System.Length(Text) <= Max) or (Length(Text) <= Max) then Exit(Text);
+  Result := TrimRight(Substr(Text, 0, Max)) + Ending;
 end;
 
-class function Str.Words(const S: string; Count: Integer; const Ending: string): string;
+class function Str.Words(const Text: string; Count: Integer; const Ending: string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := 1;
-  while I <= System.Length(S) do
+  Index := 1;
+  while Index <= System.Length(Text) do
   begin
-    while (I <= System.Length(S)) and (S[I] <= ' ') do Inc(I);
-    if I > System.Length(S) then Break;
-    if Count = 0 then Exit(TrimRight(Copy(S, 1, I - 1)) + Ending);
-    while (I <= System.Length(S)) and (S[I] > ' ') do Inc(I);
+    while (Index <= System.Length(Text)) and (Text[Index] <= ' ') do Inc(Index);
+    if Index > System.Length(Text) then Break;
+    if Count = 0 then Exit(TrimRight(Copy(Text, 1, Index - 1)) + Ending);
+    while (Index <= System.Length(Text)) and (Text[Index] > ' ') do Inc(Index);
     Dec(Count);
   end;
-  Result := S;
+  Result := Text;
 end;
 
-class function Str.WordCount(const S: string): Integer;
+class function Str.WordCount(const Text: string): Integer;
 var
   I: Integer;
   Inside: Boolean;
 begin
   Result := 0;
   Inside := False;
-  for I := 1 to System.Length(S) do
-    if S[I] <= ' ' then Inside := False
+  for I := 1 to System.Length(Text) do
+    if Text[I] <= ' ' then Inside := False
     else if not Inside then
     begin
       Inside := True;
@@ -528,213 +528,213 @@ begin
     end;
 end;
 
-class function Str.Mask(const S, MaskChar: string; Index, Len: Integer): string;
+class function Str.Mask(const Text, MaskChar: string; Index, Len: Integer): string;
 var
-  Total, N: Integer;
+  Total, Count: Integer;
 begin
-  if MaskChar = '' then Exit(S);
-  Total := Length(S);
+  if MaskChar = '' then Exit(Text);
+  Total := Length(Text);
   if Index < 0 then Index := Max(0, Total + Index);
-  if Index >= Total then Exit(S);
-  if Len < 0 then N := Total - Index + Len
-  else N := Min(Len, Total - Index);
-  if N <= 0 then Exit(S);
-  Result := Substr(S, 0, Index) + Times(Substr(MaskChar, 0, 1), N) + Substr(S, Index + N);
+  if Index >= Total then Exit(Text);
+  if Len < 0 then Count := Total - Index + Len
+  else Count := Min(Len, Total - Index);
+  if Count <= 0 then Exit(Text);
+  Result := Substr(Text, 0, Index) + Times(Substr(MaskChar, 0, 1), Count) + Substr(Text, Index + Count);
 end;
 
-class function Str.PadLeft(const S: string; Len: Integer; const Pad: string): string;
+class function Str.PadLeft(const Text: string; Len: Integer; const Pad: string): string;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Len - Length(S);
-  if (N <= 0) or (Pad = '') then Exit(S);
-  Result := Substr(Times(Pad, N div Length(Pad) + 1), 0, N) + S;
+  Count := Len - Length(Text);
+  if (Count <= 0) or (Pad = '') then Exit(Text);
+  Result := Substr(Times(Pad, Count div Length(Pad) + 1), 0, Count) + Text;
 end;
 
-class function Str.PadRight(const S: string; Len: Integer; const Pad: string): string;
+class function Str.PadRight(const Text: string; Len: Integer; const Pad: string): string;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Len - Length(S);
-  if (N <= 0) or (Pad = '') then Exit(S);
-  Result := S + Substr(Times(Pad, N div Length(Pad) + 1), 0, N);
+  Count := Len - Length(Text);
+  if (Count <= 0) or (Pad = '') then Exit(Text);
+  Result := Text + Substr(Times(Pad, Count div Length(Pad) + 1), 0, Count);
 end;
 
-class function Str.PadBoth(const S: string; Len: Integer; const Pad: string): string;
+class function Str.PadBoth(const Text: string; Len: Integer; const Pad: string): string;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Len - Length(S);
-  if N <= 0 then Exit(S);
-  Result := PadRight(PadLeft(S, Length(S) + N div 2, Pad), Len, Pad);
+  Count := Len - Length(Text);
+  if Count <= 0 then Exit(Text);
+  Result := PadRight(PadLeft(Text, Length(Text) + Count div 2, Pad), Len, Pad);
 end;
 
-class function Str.Reverse(const S: string): string;
+class function Str.Reverse(const Text: string): string;
 var
-  I, E, D: Integer;
+  Index, Size, Days: Integer;
 begin
   Result := '';
-  SetLength(Result, System.Length(S));
-  E := System.Length(S);
-  D := 1;
-  while E > 0 do
+  SetLength(Result, System.Length(Text));
+  Size := System.Length(Text);
+  Days := 1;
+  while Size > 0 do
   begin
-    I := E;
-    while (I > 1) and (Ord(S[I]) and $C0 = $80) do Dec(I);
-    Move(S[I], Result[D], E - I + 1);
-    Inc(D, E - I + 1);
-    E := I - 1;
+    Index := Size;
+    while (Index > 1) and (Ord(Text[Index]) and $C0 = $80) do Dec(Index);
+    Move(Text[Index], Result[Days], Size - Index + 1);
+    Inc(Days, Size - Index + 1);
+    Size := Index - 1;
   end;
 end;
 
-class function Str.Squish(const S: string): string;
+class function Str.Squish(const Text: string): string;
 var
-  P, Stop, Q: PChar;
-  W: TJsonWriter;
+  Cursor, Stop, Scan: PChar;
+  Writer: TJsonWriter;
   Gap: Boolean;
-  C: Cardinal;
+  Code: Cardinal;
 begin
-  P := PChar(S);
-  Stop := P + System.Length(S);
-  InitWriter(W, System.Length(S));
+  Cursor := PChar(Text);
+  Stop := Cursor + System.Length(Text);
+  InitWriter(Writer, System.Length(Text));
   Gap := False;
-  while P < Stop do
+  while Cursor < Stop do
   begin
-    Q := P;
-    C := NextCp(P, Stop);
-    if IsSpaceCp(C) then
+    Scan := Cursor;
+    Code := NextCp(Cursor, Stop);
+    if IsSpaceCp(Code) then
     begin
       Gap := True;
       Continue;
     end;
-    if Gap and (W.Len > 0) then W.Ch(' ');
+    if Gap and (Writer.Len > 0) then Writer.Ch(' ');
     Gap := False;
-    W.Raw(Q, P - Q);
+    Writer.Raw(Scan, Cursor - Scan);
   end;
-  Result := W.Done;
+  Result := Writer.Done;
 end;
 
-class function Str.Deduplicate(const S, Ch: string): string;
+class function Str.Deduplicate(const Text, Ch: string): string;
 begin
-  Result := S;
+  Result := Text;
   if Ch = '' then Exit;
   while Pos(Ch + Ch, Result) > 0 do
     Result := StringReplace(Result, Ch + Ch, Ch, [rfReplaceAll]);
 end;
 
-class function Str.Times(const S: string; Count: Integer): string;
+class function Str.Times(const Text: string; Count: Integer): string;
 var
   I: Integer;
 begin
   Result := '';
-  if (Count <= 0) or (S = '') then Exit;
-  SetLength(Result, System.Length(S) * Count);
-  for I := 0 to Count - 1 do Move(S[1], Result[I * System.Length(S) + 1], System.Length(S));
+  if (Count <= 0) or (Text = '') then Exit;
+  SetLength(Result, System.Length(Text) * Count);
+  for I := 0 to Count - 1 do Move(Text[1], Result[I * System.Length(Text) + 1], System.Length(Text));
 end;
 
-class function Str.Replace(const Search, ReplaceBy, S: string): string;
+class function Str.Replace(const Search, ReplaceBy, Text: string): string;
 begin
-  if Search = '' then Exit(S);
-  Result := StringReplace(S, Search, ReplaceBy, [rfReplaceAll]);
+  if Search = '' then Exit(Text);
+  Result := StringReplace(Text, Search, ReplaceBy, [rfReplaceAll]);
 end;
 
-class function Str.ReplaceFirst(const Search, ReplaceBy, S: string): string;
+class function Str.ReplaceFirst(const Search, ReplaceBy, Text: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := 0;
-  if Search <> '' then P := Pos(Search, S);
-  if P = 0 then Exit(S);
-  Result := Copy(S, 1, P - 1) + ReplaceBy + Copy(S, P + System.Length(Search), MaxInt);
+  Position := 0;
+  if Search <> '' then Position := Pos(Search, Text);
+  if Position = 0 then Exit(Text);
+  Result := Copy(Text, 1, Position - 1) + ReplaceBy + Copy(Text, Position + System.Length(Search), MaxInt);
 end;
 
-class function Str.ReplaceLast(const Search, ReplaceBy, S: string): string;
+class function Str.ReplaceLast(const Search, ReplaceBy, Text: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := 0;
-  if Search <> '' then P := LastPos(Search, S);
-  if P = 0 then Exit(S);
-  Result := Copy(S, 1, P - 1) + ReplaceBy + Copy(S, P + System.Length(Search), MaxInt);
+  Position := 0;
+  if Search <> '' then Position := LastPos(Search, Text);
+  if Position = 0 then Exit(Text);
+  Result := Copy(Text, 1, Position - 1) + ReplaceBy + Copy(Text, Position + System.Length(Search), MaxInt);
 end;
 
-class function Str.Remove(const Search, S: string): string;
+class function Str.Remove(const Search, Text: string): string;
 begin
-  Result := Replace(Search, '', S);
+  Result := Replace(Search, '', Text);
 end;
 
-class function Str.EscapeHtml(const S: string): string;
+class function Str.EscapeHtml(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
-    case C of
+  for Character in Text do
+    case Character of
       '&': Result := Result + '&amp;';
       '<': Result := Result + '&lt;';
       '>': Result := Result + '&gt;';
       '"': Result := Result + '&quot;';
       '''': Result := Result + '&#39;';
     else
-      Result := Result + C;
+      Result := Result + Character;
     end;
 end;
 
-class function Str.Matches(const Pattern, S: string): Boolean;
+class function Str.Matches(const Pattern, Text: string): Boolean;
 var
-  P, T, Star, Mark: Integer;
+  Position, Ticks, Star, Mark: Integer;
 begin
   { greedy matching without recursion: does not blow up with many asterisks }
-  P := 1; T := 1; Star := 0; Mark := 0;
-  while T <= System.Length(S) do
-    if (P <= System.Length(Pattern)) and (Pattern[P] = '*') then
+  Position := 1; Ticks := 1; Star := 0; Mark := 0;
+  while Ticks <= System.Length(Text) do
+    if (Position <= System.Length(Pattern)) and (Pattern[Position] = '*') then
     begin
-      Star := P;
-      Mark := T;
-      Inc(P);
+      Star := Position;
+      Mark := Ticks;
+      Inc(Position);
     end
-    else if (P <= System.Length(Pattern)) and (Pattern[P] = S[T]) then
+    else if (Position <= System.Length(Pattern)) and (Pattern[Position] = Text[Ticks]) then
     begin
-      Inc(P);
-      Inc(T);
+      Inc(Position);
+      Inc(Ticks);
     end
     else if Star > 0 then
     begin
-      P := Star + 1;
+      Position := Star + 1;
       Inc(Mark);
-      T := Mark;
+      Ticks := Mark;
     end
     else
       Exit(False);
-  while (P <= System.Length(Pattern)) and (Pattern[P] = '*') do Inc(P);
-  Result := P > System.Length(Pattern);
+  while (Position <= System.Length(Pattern)) and (Pattern[Position] = '*') do Inc(Position);
+  Result := Position > System.Length(Pattern);
 end;
 
-class function Str.Matches(const Patterns: array of string; const S: string): Boolean;
+class function Str.Matches(const Patterns: array of string; const Text: string): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to High(Patterns) do
-    if Matches(Patterns[I], S) then Exit(True);
+    if Matches(Patterns[I], Text) then Exit(True);
   Result := False;
 end;
 
-class function Str.IsAscii(const S: string): Boolean;
+class function Str.IsAscii(const Text: string): Boolean;
 var
   I: Integer;
 begin
-  for I := 1 to System.Length(S) do
-    if S[I] > #127 then Exit(False);
+  for I := 1 to System.Length(Text) do
+    if Text[I] > #127 then Exit(False);
   Result := True;
 end;
 
-class function Str.IsJson(const S: string): Boolean;
+class function Str.IsJson(const Text: string): Boolean;
 begin
-  if S = '' then Exit(False);
+  if Text = '' then Exit(False);
   BeginScope;
   try
     try
-      ParseJson(S);
+      ParseJson(Text);
       Result := True;
     except
       on EJson do Result := False;
@@ -744,41 +744,41 @@ begin
   end;
 end;
 
-class function Str.IsUuid(const S: string): Boolean;
+class function Str.IsUuid(const Text: string): Boolean;
 var
   I: Integer;
 begin
-  if System.Length(S) <> 36 then Exit(False);
+  if System.Length(Text) <> 36 then Exit(False);
   for I := 1 to 36 do
     if I in [9, 14, 19, 24] then
     begin
-      if S[I] <> '-' then Exit(False);
+      if Text[I] <> '-' then Exit(False);
     end
-    else if not (S[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then Exit(False);
+    else if not (Text[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then Exit(False);
   Result := True;
 end;
 
-class function Str.IsUlid(const S: string): Boolean;
+class function Str.IsUlid(const Text: string): Boolean;
 var
   I: Integer;
 begin
-  if (System.Length(S) <> 26) or not (S[1] in ['0'..'7']) then Exit(False);
+  if (System.Length(Text) <> 26) or not (Text[1] in ['0'..'7']) then Exit(False);
   for I := 1 to 26 do
-    if not (UpCase(S[I]) in ['0'..'9', 'A'..'H', 'J', 'K', 'M', 'N', 'P'..'T', 'V'..'Z']) then Exit(False);
+    if not (UpCase(Text[I]) in ['0'..'9', 'A'..'H', 'J', 'K', 'M', 'N', 'P'..'T', 'V'..'Z']) then Exit(False);
   Result := True;
 end;
 
-class function Str.IsUrl(const S: string): Boolean;
+class function Str.IsUrl(const Text: string): Boolean;
 var
   Host: string;
   I: Integer;
 begin
   Result := False;
-  if StartsWith(LowerCase(Copy(S, 1, 8)), 'https://') then Host := Copy(S, 9, MaxInt)
-  else if StartsWith(LowerCase(Copy(S, 1, 7)), 'http://') then Host := Copy(S, 8, MaxInt)
+  if StartsWith(LowerCase(Copy(Text, 1, 8)), 'https://') then Host := Copy(Text, 9, MaxInt)
+  else if StartsWith(LowerCase(Copy(Text, 1, 7)), 'http://') then Host := Copy(Text, 8, MaxInt)
   else Exit;
-  for I := 1 to System.Length(S) do
-    if S[I] in [#0..' ', '"', '<', '>', '\', '`', #127] then Exit;
+  for I := 1 to System.Length(Text) do
+    if Text[I] in [#0..' ', '"', '<', '>', '\', '`', #127] then Exit;
   I := 1;
   while (I <= System.Length(Host)) and not (Host[I] in ['/', '?', '#']) do Inc(I);
   Host := AfterLast(Copy(Host, 1, I - 1), '@');
@@ -790,25 +790,25 @@ class function Str.Random(Len: Integer): string;
 const
   Chars: array[0..61] of Char = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 var
-  B: array[0..63] of Byte;
-  I, N: Integer;
+  Buffer: array[0..63] of Byte;
+  I, Count: Integer;
 begin
   Result := '';
   if Len <= 0 then Exit;
   SetLength(Result, Len);
-  N := 0;
-  while N < Len do
+  Count := 0;
+  while Count < Len do
   begin
-    TAesPrng.Main.FillRandom(@B, SizeOf(B));
-    for I := 0 to High(B) do
+    TAesPrng.Main.FillRandom(@Buffer, SizeOf(Buffer));
+    for I := 0 to High(Buffer) do
       { discards 248..255 to avoid favoring some letters }
-      if (B[I] < 248) and (N < Len) then
+      if (Buffer[I] < 248) and (Count < Len) then
       begin
-        Inc(N);
-        Result[N] := Chars[B[I] mod 62];
+        Inc(Count);
+        Result[Count] := Chars[Buffer[I] mod 62];
       end;
   end;
-  mormot.core.base.FillZero(B, SizeOf(B));
+  mormot.core.base.FillZero(Buffer, SizeOf(Buffer));
 end;
 
 class function Str.Password(Len: Integer; Symbols: Boolean): string;
@@ -816,7 +816,7 @@ const
   Sym: array[0..23] of Char = '~!#$%^&*()-_.,<>?/\{}[]|';
 var
   I, Up, Low, Dig, Sy: Integer;
-  B: Byte;
+  Code: Byte;
 begin
   if Len < 4 then Len := 4;
   { draws again until every kind is present }
@@ -825,8 +825,8 @@ begin
     if Symbols then
       for I := 1 to Len do
       begin
-        TAesPrng.Main.FillRandom(@B, 1);
-        if B < 72 then Result[I] := Sym[B mod 24];
+        TAesPrng.Main.FillRandom(@Code, 1);
+        if Code < 72 then Result[I] := Sym[Code mod 24];
       end;
     Up := 0; Low := 0; Dig := 0; Sy := 0;
     for I := 1 to Len do
@@ -840,52 +840,52 @@ begin
   until (Up > 0) and (Low > 0) and (Dig > 0) and (not Symbols or (Sy > 0));
 end;
 
-function UuidText(const B: array of Byte): string;
+function UuidText(const Bytes: array of Byte): string;
 const
   Hex: array[0..15] of Char = '0123456789abcdef';
 var
-  I, D: Integer;
+  I, Days: Integer;
 begin
   Result := '';
   SetLength(Result, 36);
-  D := 1;
+  Days := 1;
   for I := 0 to 15 do
   begin
     if I in [4, 6, 8, 10] then
     begin
-      Result[D] := '-';
-      Inc(D);
+      Result[Days] := '-';
+      Inc(Days);
     end;
-    Result[D] := Hex[B[I] shr 4];
-    Result[D + 1] := Hex[B[I] and 15];
-    Inc(D, 2);
+    Result[Days] := Hex[Bytes[I] shr 4];
+    Result[Days + 1] := Hex[Bytes[I] and 15];
+    Inc(Days, 2);
   end;
 end;
 
 class function Str.Uuid: string;
 var
-  B: array[0..15] of Byte;
+  Buffer: array[0..15] of Byte;
 begin
-  TAesPrng.Main.FillRandom(@B, SizeOf(B));
-  B[6] := B[6] and $0F or $40;
-  B[8] := B[8] and $3F or $80;
-  Result := UuidText(B);
+  TAesPrng.Main.FillRandom(@Buffer, SizeOf(Buffer));
+  Buffer[6] := Buffer[6] and $0F or $40;
+  Buffer[8] := Buffer[8] and $3F or $80;
+  Result := UuidText(Buffer);
 end;
 
 class function Str.Uuid7: string;
 var
-  B: array[0..15] of Byte;
+  Buffer: array[0..15] of Byte;
   Ms: Int64;
   Seq: Integer;
 begin
-  TAesPrng.Main.FillRandom(@B, SizeOf(B));
+  TAesPrng.Main.FillRandom(@Buffer, SizeOf(Buffer));
   Ms := ClockMs;
   EnterCriticalSection(IdLock);
   { same ms (or the clock went back): keeps counting from the last one }
   if (Ms > LastUuidMs) or (LastUuidMs - Ms > 10000) then
   begin
     LastUuidMs := Ms;
-    LastUuidSeq := (B[6] and 7) shl 8 or B[7];
+    LastUuidSeq := (Buffer[6] and 7) shl 8 or Buffer[7];
   end
   else
   begin
@@ -899,12 +899,12 @@ begin
   Ms := LastUuidMs;
   Seq := LastUuidSeq;
   LeaveCriticalSection(IdLock);
-  B[0] := Byte(Ms shr 40); B[1] := Byte(Ms shr 32); B[2] := Byte(Ms shr 24);
-  B[3] := Byte(Ms shr 16); B[4] := Byte(Ms shr 8); B[5] := Byte(Ms);
-  B[6] := $70 or (Seq shr 8);
-  B[7] := Byte(Seq);
-  B[8] := B[8] and $3F or $80;
-  Result := UuidText(B);
+  Buffer[0] := Byte(Ms shr 40); Buffer[1] := Byte(Ms shr 32); Buffer[2] := Byte(Ms shr 24);
+  Buffer[3] := Byte(Ms shr 16); Buffer[4] := Byte(Ms shr 8); Buffer[5] := Byte(Ms);
+  Buffer[6] := $70 or (Seq shr 8);
+  Buffer[7] := Byte(Seq);
+  Buffer[8] := Buffer[8] and $3F or $80;
+  Result := UuidText(Buffer);
 end;
 
 class function Str.OrderedUuid: string;
@@ -916,18 +916,18 @@ class function Str.Ulid: string;
 const
   Base32: array[0..31] of Char = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 var
-  R: array[0..9] of Byte;
+  Buffer: array[0..9] of Byte;
   Ms: Int64;
-  I, Bits, Acc, D: Integer;
+  I, Bits, Acc, Days: Integer;
 begin
-  TAesPrng.Main.FillRandom(@R, SizeOf(R));
+  TAesPrng.Main.FillRandom(@Buffer, SizeOf(Buffer));
   Ms := ClockMs;
   EnterCriticalSection(IdLock);
   if (Ms > LastUlidMs) or (LastUlidMs - Ms > 10000) then
   begin
     LastUlidMs := Ms;
-    R[0] := R[0] and $7F; { leaves room for the increments }
-    Move(R, LastUlid, SizeOf(R));
+    Buffer[0] := Buffer[0] and $7F; { leaves room for the increments }
+    Move(Buffer, LastUlid, SizeOf(Buffer));
   end
   else
   begin
@@ -939,7 +939,7 @@ begin
       if LastUlid[I] <> 0 then Break;
       Dec(I);
     end;
-    Move(LastUlid, R, SizeOf(R));
+    Move(LastUlid, Buffer, SizeOf(Buffer));
   end;
   LeaveCriticalSection(IdLock);
   Result := '';
@@ -949,28 +949,28 @@ begin
     Result[I] := Base32[Ms and 31];
     Ms := Ms shr 5;
   end;
-  Bits := 0; Acc := 0; D := 11;
+  Bits := 0; Acc := 0; Days := 11;
   for I := 0 to 9 do
   begin
-    Acc := (Acc shl 8 or R[I]) and $FFFF;
+    Acc := (Acc shl 8 or Buffer[I]) and $FFFF;
     Inc(Bits, 8);
     while Bits >= 5 do
     begin
       Dec(Bits, 5);
-      Result[D] := Base32[(Acc shr Bits) and 31];
-      Inc(D);
+      Result[Days] := Base32[(Acc shr Bits) and 31];
+      Inc(Days);
     end;
   end;
 end;
 
-class function Str.ToBase64(const S: string): string;
+class function Str.ToBase64(const Text: string): string;
 begin
-  Result := BinToBase64(S);
+  Result := BinToBase64(Text);
 end;
 
-class function Str.FromBase64(const S: string): string;
+class function Str.FromBase64(const Text: string): string;
 begin
-  Result := Base64ToBin(S);
+  Result := Base64ToBin(Text);
 end;
 
 { ---------- plural and singular ---------- }
@@ -1006,114 +1006,114 @@ const
   PtInvariant: array[0..15] of string = ('lápis', 'ônibus', 'pires', 'tênis', 'vírus', 'atlas', 'tórax', 'látex',
     'status', 'bônus', 'campus', 'lapis', 'onibus', 'tenis', 'virus', 'bonus');
 
-function SameCase(const Model, S: string): string;
+function SameCase(const Model, Text: string): string;
 begin
-  if (System.Length(Model) > 1) and (Model = Str.Upper(Model)) then Result := Str.Upper(S)
+  if (System.Length(Model) > 1) and (Model = Str.Upper(Model)) then Result := Str.Upper(Text)
   else if Model <> '' then
-    if Str.Substr(Model, 0, 1) <> Str.Lower(Str.Substr(Model, 0, 1)) then Result := Str.Ucfirst(S) else Result := S
-  else Result := S;
+    if Str.Substr(Model, 0, 1) <> Str.Lower(Str.Substr(Model, 0, 1)) then Result := Str.Ucfirst(Text) else Result := Text
+  else Result := Text;
 end;
 
-function InPairs(const L: array of TPair; const S: string; From: Integer; out R: string): Boolean;
+function InPairs(const Pairs: array of TPair; const Text: string; From: Integer; out Raw: string): Boolean;
 var
   I: Integer;
 begin
-  for I := 0 to High(L) do
-    if L[I][From] = S then
+  for I := 0 to High(Pairs) do
+    if Pairs[I][From] = Text then
     begin
-      R := L[I][1 - From];
+      Raw := Pairs[I][1 - From];
       Exit(True);
     end;
   Result := False;
 end;
 
-function Cut(const S: string; N: Integer; const Add: string): string;
+function Cut(const Text: string; Count: Integer; const Add: string): string;
 begin
-  Result := Copy(S, 1, System.Length(S) - N) + Add;
+  Result := Copy(Text, 1, System.Length(Text) - Count) + Add;
 end;
 
-function HasAccent(const S: string): Boolean;
+function HasAccent(const Text: string): Boolean;
 begin
-  Result := Str.Contains(S, ['á', 'é', 'í', 'ó', 'ú', 'â', 'ê', 'ô']);
+  Result := Str.Contains(Text, ['á', 'é', 'í', 'ó', 'ú', 'â', 'ê', 'ô']);
 end;
 
-function PluralEn(const W: string): string;
+function PluralEn(const Term: string): string;
 var
-  N: Integer;
+  Size: Integer;
 begin
-  if InList(EnUncountable, W) then Exit(W);
-  if InPairs(EnIrregular, W, 0, Result) then Exit;
-  if InPairs(EnIrregular, W, 1, Result) then Exit(W);
-  N := System.Length(W);
-  if Str.EndsWith(W, 'man') and not Str.EndsWith(W, ['human', 'german', 'roman']) then Exit(Cut(W, 2, 'en'));
-  if Str.EndsWith(W, ['ss', 'sh', 'ch', 'x', 'z', 'us', 'is', 'as']) then Exit(W + 'es');
-  if Str.EndsWith(W, 's') then Exit(W);
-  if (N > 1) and (W[N] = 'y') and not (W[N - 1] in ['a', 'e', 'i', 'o', 'u']) then Exit(Cut(W, 1, 'ies'));
-  if Str.EndsWith(W, ['hero', 'potato', 'tomato', 'echo']) then Exit(W + 'es');
-  Result := W + 's';
+  if InList(EnUncountable, Term) then Exit(Term);
+  if InPairs(EnIrregular, Term, 0, Result) then Exit;
+  if InPairs(EnIrregular, Term, 1, Result) then Exit(Term);
+  Size := System.Length(Term);
+  if Str.EndsWith(Term, 'man') and not Str.EndsWith(Term, ['human', 'german', 'roman']) then Exit(Cut(Term, 2, 'en'));
+  if Str.EndsWith(Term, ['ss', 'sh', 'ch', 'x', 'z', 'us', 'is', 'as']) then Exit(Term + 'es');
+  if Str.EndsWith(Term, 's') then Exit(Term);
+  if (Size > 1) and (Term[Size] = 'y') and not (Term[Size - 1] in ['a', 'e', 'i', 'o', 'u']) then Exit(Cut(Term, 1, 'ies'));
+  if Str.EndsWith(Term, ['hero', 'potato', 'tomato', 'echo']) then Exit(Term + 'es');
+  Result := Term + 's';
 end;
 
-function SingularEn(const W: string): string;
+function SingularEn(const Term: string): string;
 var
-  N: Integer;
+  Size: Integer;
 begin
-  if InList(EnUncountable, W) then Exit(W);
-  if InPairs(EnIrregular, W, 1, Result) then Exit;
-  if InPairs(EnIrregular, W, 0, Result) then Exit(W);
-  N := System.Length(W);
-  if Str.EndsWith(W, 'men') then Exit(Cut(W, 2, 'an'));
-  if Str.EndsWith(W, 'ies') and (N > 4) then Exit(Cut(W, 3, 'y'));
-  if Str.EndsWith(W, ['ouses', 'auses']) then Exit(Cut(W, 1, ''));
-  if Str.EndsWith(W, ['sses', 'shes', 'ches', 'xes', 'zzes', 'uses', 'oes']) then Exit(Cut(W, 2, ''));
-  if Str.EndsWith(W, ['ss', 'us', 'is']) then Exit(W);
-  if Str.EndsWith(W, 's') then Exit(Cut(W, 1, ''));
-  Result := W;
+  if InList(EnUncountable, Term) then Exit(Term);
+  if InPairs(EnIrregular, Term, 1, Result) then Exit;
+  if InPairs(EnIrregular, Term, 0, Result) then Exit(Term);
+  Size := System.Length(Term);
+  if Str.EndsWith(Term, 'men') then Exit(Cut(Term, 2, 'an'));
+  if Str.EndsWith(Term, 'ies') and (Size > 4) then Exit(Cut(Term, 3, 'y'));
+  if Str.EndsWith(Term, ['ouses', 'auses']) then Exit(Cut(Term, 1, ''));
+  if Str.EndsWith(Term, ['sses', 'shes', 'ches', 'xes', 'zzes', 'uses', 'oes']) then Exit(Cut(Term, 2, ''));
+  if Str.EndsWith(Term, ['ss', 'us', 'is']) then Exit(Term);
+  if Str.EndsWith(Term, 's') then Exit(Cut(Term, 1, ''));
+  Result := Term;
 end;
 
-function PluralPt(const W: string): string;
+function PluralPt(const Term: string): string;
 begin
-  if InList(PtInvariant, W) then Exit(W);
-  if InPairs(PtAo, W, 0, Result) or InPairs(PtIrregular, W, 0, Result) then Exit;
-  if InPairs(PtAo, W, 1, Result) or InPairs(PtIrregular, W, 1, Result) then Exit(W);
-  if Str.EndsWith(W, 'ão') then Exit(Cut(W, 3, 'ões'));
-  if Str.EndsWith(W, 'ao') then Exit(Cut(W, 2, 'oes'));
-  if Str.EndsWith(W, 'ês') then Exit(Cut(W, 3, 'eses'));
-  if Str.EndsWith(W, ['al', 'ul']) then Exit(Cut(W, 1, 'is'));
-  if Str.EndsWith(W, 'el') then
-    if HasAccent(W) then Exit(Cut(W, 1, 'is')) else Exit(Cut(W, 2, 'éis'));
-  if Str.EndsWith(W, 'ol') then
-    if HasAccent(W) then Exit(Cut(W, 1, 'is')) else Exit(Cut(W, 2, 'óis'));
-  if Str.EndsWith(W, 'il') then
-    if HasAccent(W) then Exit(Cut(W, 2, 'eis')) else Exit(Cut(W, 1, 's'));
-  if Str.EndsWith(W, 'm') then Exit(Cut(W, 1, 'ns'));
-  if Str.EndsWith(W, ['r', 'z']) then Exit(W + 'es');
-  if Str.EndsWith(W, ['s', 'x']) then Exit(W);
-  Result := W + 's';
+  if InList(PtInvariant, Term) then Exit(Term);
+  if InPairs(PtAo, Term, 0, Result) or InPairs(PtIrregular, Term, 0, Result) then Exit;
+  if InPairs(PtAo, Term, 1, Result) or InPairs(PtIrregular, Term, 1, Result) then Exit(Term);
+  if Str.EndsWith(Term, 'ão') then Exit(Cut(Term, 3, 'ões'));
+  if Str.EndsWith(Term, 'ao') then Exit(Cut(Term, 2, 'oes'));
+  if Str.EndsWith(Term, 'ês') then Exit(Cut(Term, 3, 'eses'));
+  if Str.EndsWith(Term, ['al', 'ul']) then Exit(Cut(Term, 1, 'is'));
+  if Str.EndsWith(Term, 'el') then
+    if HasAccent(Term) then Exit(Cut(Term, 1, 'is')) else Exit(Cut(Term, 2, 'éis'));
+  if Str.EndsWith(Term, 'ol') then
+    if HasAccent(Term) then Exit(Cut(Term, 1, 'is')) else Exit(Cut(Term, 2, 'óis'));
+  if Str.EndsWith(Term, 'il') then
+    if HasAccent(Term) then Exit(Cut(Term, 2, 'eis')) else Exit(Cut(Term, 1, 's'));
+  if Str.EndsWith(Term, 'm') then Exit(Cut(Term, 1, 'ns'));
+  if Str.EndsWith(Term, ['r', 'z']) then Exit(Term + 'es');
+  if Str.EndsWith(Term, ['s', 'x']) then Exit(Term);
+  Result := Term + 's';
 end;
 
-function SingularPt(const W: string): string;
+function SingularPt(const Term: string): string;
 var
-  N: Integer;
+  Size: Integer;
 begin
-  if InList(PtInvariant, W) then Exit(W);
-  if InPairs(PtAo, W, 1, Result) or InPairs(PtIrregular, W, 1, Result) then Exit;
-  if InPairs(PtAo, W, 0, Result) or InPairs(PtIrregular, W, 0, Result) then Exit(W);
-  N := System.Length(W);
-  if Str.EndsWith(W, ['ões', 'ães', 'ãos']) then Exit(Cut(W, 4, 'ão'));
-  if Str.EndsWith(W, 'oes') then Exit(Cut(W, 3, 'ao'));
-  if Str.EndsWith(W, 'ais') then Exit(Cut(W, 2, 'l'));
-  if Str.EndsWith(W, 'uis') then Exit(Cut(W, 2, 'l'));
-  if Str.EndsWith(W, 'éis') then Exit(Cut(W, 4, 'el'));
-  if Str.EndsWith(W, 'óis') then Exit(Cut(W, 4, 'ol'));
-  if Str.EndsWith(W, 'eis') then Exit(Cut(W, 2, 'l'));
-  if Str.EndsWith(W, 'is') then Exit(Cut(W, 1, 'l'));
-  if Str.EndsWith(W, 'ns') then Exit(Cut(W, 2, 'm'));
-  if Str.EndsWith(W, 'eses') then Exit(Cut(W, 4, 'ês'));
-  if Str.EndsWith(W, 'zes') and (N > 4) then Exit(Cut(W, 2, ''));
-  if Str.EndsWith(W, 'res') and (N > 4) and (W[N - 3] in ['a', 'e', 'i', 'o', 'u']) then Exit(Cut(W, 2, ''));
-  if Str.EndsWith(W, 'ês') then Exit(W);
-  if Str.EndsWith(W, 's') then Exit(Cut(W, 1, ''));
-  Result := W;
+  if InList(PtInvariant, Term) then Exit(Term);
+  if InPairs(PtAo, Term, 1, Result) or InPairs(PtIrregular, Term, 1, Result) then Exit;
+  if InPairs(PtAo, Term, 0, Result) or InPairs(PtIrregular, Term, 0, Result) then Exit(Term);
+  Size := System.Length(Term);
+  if Str.EndsWith(Term, ['ões', 'ães', 'ãos']) then Exit(Cut(Term, 4, 'ão'));
+  if Str.EndsWith(Term, 'oes') then Exit(Cut(Term, 3, 'ao'));
+  if Str.EndsWith(Term, 'ais') then Exit(Cut(Term, 2, 'l'));
+  if Str.EndsWith(Term, 'uis') then Exit(Cut(Term, 2, 'l'));
+  if Str.EndsWith(Term, 'éis') then Exit(Cut(Term, 4, 'el'));
+  if Str.EndsWith(Term, 'óis') then Exit(Cut(Term, 4, 'ol'));
+  if Str.EndsWith(Term, 'eis') then Exit(Cut(Term, 2, 'l'));
+  if Str.EndsWith(Term, 'is') then Exit(Cut(Term, 1, 'l'));
+  if Str.EndsWith(Term, 'ns') then Exit(Cut(Term, 2, 'm'));
+  if Str.EndsWith(Term, 'eses') then Exit(Cut(Term, 4, 'ês'));
+  if Str.EndsWith(Term, 'zes') and (Size > 4) then Exit(Cut(Term, 2, ''));
+  if Str.EndsWith(Term, 'res') and (Size > 4) and (Term[Size - 3] in ['a', 'e', 'i', 'o', 'u']) then Exit(Cut(Term, 2, ''));
+  if Str.EndsWith(Term, 'ês') then Exit(Term);
+  if Str.EndsWith(Term, 's') then Exit(Cut(Term, 1, ''));
+  Result := Term;
 end;
 
 class procedure Str.UseLanguage(const Lang: string);

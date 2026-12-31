@@ -16,16 +16,16 @@ type
   public
     procedure Handle; override;
   published
-    property N: Integer read FN write FN;
+    property Number: Integer read FN write FN;
   end;
 
 var
   Journal, Screen, Dir: string;
   Respond: Boolean = True;
 
-procedure Note(const S: string);
+procedure Note(const Text: string);
 begin
-  Journal := Journal + S + ' ';
+  Journal := Journal + Text + ' ';
 end;
 
 function Le: string;
@@ -36,20 +36,20 @@ end;
 
 procedure TClean.Handle;
 begin
-  Note('job' + IntToStr(N));
+  Note('job' + IntToStr(Number));
 end;
 
-procedure Show(const S: string);
+procedure Show(const Text: string);
 begin
-  Screen := Screen + S + #10;
+  Screen := Screen + Text + #10;
 end;
 
-procedure A;
+procedure NoteA;
 begin
   Note('a');
 end;
 
-procedure B;
+procedure NoteB;
 begin
   Note('b');
 end;
@@ -79,9 +79,9 @@ begin
   Note('wrong');
 end;
 
-procedure WithOutput(const S: string);
+procedure WithOutput(const Text: string);
 begin
-  Note('[' + Trim(S) + ']');
+  Note('[' + Trim(Text) + ']');
 end;
 
 function Can: Boolean;
@@ -89,41 +89,41 @@ begin
   Result := Respond;
 end;
 
-procedure Hello(C: TCommand);
+procedure Hello(Command: TCommand);
 begin
-  C.Line('hello ' + C.Argument('name'));
-  if C.Argument('name') = 'error' then C.Fail('bad');
+  Command.Line('hello ' + Command.Argument('name'));
+  if Command.Argument('name') = 'error' then Command.Fail('bad');
 end;
 
-procedure OnEvent(E: TEvent);
+procedure OnEvent(Event: TEvent);
 begin
-  Note(E.ClassName);
+  Note(Event.ClassName);
 end;
 
 procedure Save(const Name, Text: string);
 var
-  F: TextFile;
+  Func: TextFile;
 begin
-  AssignFile(F, Dir + '/' + Name);
-  if FileExists(Dir + '/' + Name) then Append(F) else Rewrite(F);
-  WriteLn(F, Text);
-  CloseFile(F);
+  AssignFile(Func, Dir + '/' + Name);
+  if FileExists(Dir + '/' + Name) then Append(Func) else Rewrite(Func);
+  WriteLn(Func, Text);
+  CloseFile(Func);
 end;
 
 function Content(const Name: string): string;
 var
-  L: TStringList;
+  Lines: TStringList;
 begin
   if not FileExists(Dir + '/' + Name) then Exit('');
-  L := TStringList.Create;
-  L.LoadFromFile(Dir + '/' + Name);
-  Result := Trim(StringReplace(L.Text, #10, ' ', [rfReplaceAll]));
-  L.Free;
+  Lines := TStringList.Create;
+  Lines.LoadFromFile(Dir + '/' + Name);
+  Result := Trim(StringReplace(Lines.Text, #10, ' ', [rfReplaceAll]));
+  Lines.Free;
 end;
 
-procedure SetNow(const S: string; const TimeZone: string = '');
+procedure SetNow(const Text: string; const TimeZone: string = '');
 begin
-  Carbon.SetTestNow(Carbon.Parse(S, TimeZone));
+  Carbon.SetTestNow(Carbon.Parse(Text, TimeZone));
 end;
 
 { matches Date? }
@@ -134,9 +134,9 @@ end;
 
 function Next(const Expr, Data: string; const TimeZone: string = ''): string;
 var
-  T: Carbon;
+  Moment: Carbon;
 begin
-  if TCron.Parse(Expr).Next(Carbon.Parse(Data, TimeZone), T) then Result := T.Format('Y-m-d H:i') else Result := 'never';
+  if TCron.Parse(Expr).Next(Carbon.Parse(Data, TimeZone), Moment) then Result := Moment.Format('Y-m-d H:i') else Result := 'never';
 end;
 
 procedure Bad(const Expr: string);
@@ -178,19 +178,19 @@ begin
   Bad('1,,2 * * * *');
 end;
 
-procedure Expr(E: TScheduledEvent; const Expected: string);
+procedure Expr(Task: TScheduledEvent; const Expected: string);
 begin
-  Same(E.Expression, Expected, 'frequency ' + Expected);
+  Same(Task.Expression, Expected, 'frequency ' + Expected);
 end;
 
 procedure PHour;
 begin
-  Schedule.Call(A).DailyAt('25:00');
+  Schedule.Call(NoteA).DailyAt('25:00');
 end;
 
 procedure PBackground;
 begin
-  Schedule.Call(A).RunInBackground;
+  Schedule.Call(NoteA).RunInBackground;
 end;
 
 procedure PWithoutName;
@@ -200,31 +200,31 @@ end;
 
 procedure TestFrequencies;
 var
-  S: TSchedule;
+  CurrentSchedule: TSchedule;
 begin
-  S := Schedule;
-  Expr(S.Call(A).Cron('1 2 3 4 5'), '1 2 3 4 5');
-  Expr(S.Call(A).Cron('@weekly'), '0 0 * * 0');
-  Expr(S.Call(A).EveryFiveMinutes, '*/5 * * * *');
-  Expr(S.Call(A).HourlyAt(17), '17 * * * *');
-  Expr(S.Call(A).HourlyAt([5, 35]), '5,35 * * * *');
-  Expr(S.Call(A).EveryOddHour, '0 1-23/2 * * *');
-  Expr(S.Call(A).EveryThreeHours(10), '10 */3 * * *');
-  Expr(S.Call(A).DailyAt('13:05'), '5 13 * * *');
-  Expr(S.Call(A).TwiceDailyAt(1, 13, 15), '15 1,13 * * *');
-  Expr(S.Call(A).DaysOfMonth([1, 10, 20]), '0 0 1,10,20 * *');
-  Expr(S.Call(A).Weekly, '0 0 * * 0');
-  Expr(S.Call(A).WeeklyOn(1, '8:00'), '0 8 * * 1');
-  Expr(S.Call(A).Weekly.Mondays.At('13:00'), '0 13 * * 1');
-  Expr(S.Call(A).MonthlyOn(4, '15:00'), '0 15 4 * *');
-  Expr(S.Call(A).TwiceMonthly(1, 16, '13:00'), '0 13 1,16 * *');
-  Expr(S.Call(A).LastDayOfMonth('15:00'), '0 15 L * *');
-  Expr(S.Call(A).Quarterly, '0 0 1 1-12/3 *');
-  Expr(S.Call(A).QuarterlyOn(4, '14:00'), '0 14 4 1-12/3 *');
-  Expr(S.Call(A).Yearly, '0 0 1 1 *');
-  Expr(S.Call(A).YearlyOn(6, 1, '17:00'), '0 17 1 6 *');
-  Expr(S.Call(A).Weekdays.Hourly, '0 * * * 1-5');
-  Expr(S.Call(A).Weekends.Daily, '0 0 * * 6,0');
+  CurrentSchedule := Schedule;
+  Expr(CurrentSchedule.Call(NoteA).Cron('1 2 3 4 5'), '1 2 3 4 5');
+  Expr(CurrentSchedule.Call(NoteA).Cron('@weekly'), '0 0 * * 0');
+  Expr(CurrentSchedule.Call(NoteA).EveryFiveMinutes, '*/5 * * * *');
+  Expr(CurrentSchedule.Call(NoteA).HourlyAt(17), '17 * * * *');
+  Expr(CurrentSchedule.Call(NoteA).HourlyAt([5, 35]), '5,35 * * * *');
+  Expr(CurrentSchedule.Call(NoteA).EveryOddHour, '0 1-23/2 * * *');
+  Expr(CurrentSchedule.Call(NoteA).EveryThreeHours(10), '10 */3 * * *');
+  Expr(CurrentSchedule.Call(NoteA).DailyAt('13:05'), '5 13 * * *');
+  Expr(CurrentSchedule.Call(NoteA).TwiceDailyAt(1, 13, 15), '15 1,13 * * *');
+  Expr(CurrentSchedule.Call(NoteA).DaysOfMonth([1, 10, 20]), '0 0 1,10,20 * *');
+  Expr(CurrentSchedule.Call(NoteA).Weekly, '0 0 * * 0');
+  Expr(CurrentSchedule.Call(NoteA).WeeklyOn(1, '8:00'), '0 8 * * 1');
+  Expr(CurrentSchedule.Call(NoteA).Weekly.Mondays.At('13:00'), '0 13 * * 1');
+  Expr(CurrentSchedule.Call(NoteA).MonthlyOn(4, '15:00'), '0 15 4 * *');
+  Expr(CurrentSchedule.Call(NoteA).TwiceMonthly(1, 16, '13:00'), '0 13 1,16 * *');
+  Expr(CurrentSchedule.Call(NoteA).LastDayOfMonth('15:00'), '0 15 L * *');
+  Expr(CurrentSchedule.Call(NoteA).Quarterly, '0 0 1 1-12/3 *');
+  Expr(CurrentSchedule.Call(NoteA).QuarterlyOn(4, '14:00'), '0 14 4 1-12/3 *');
+  Expr(CurrentSchedule.Call(NoteA).Yearly, '0 0 1 1 *');
+  Expr(CurrentSchedule.Call(NoteA).YearlyOn(6, 1, '17:00'), '0 17 1 6 *');
+  Expr(CurrentSchedule.Call(NoteA).Weekdays.Hourly, '0 * * * 1-5');
+  Expr(CurrentSchedule.Call(NoteA).Weekends.Daily, '0 0 * * 6,0');
   Raises(PHour, ESchedule, 'invalid time');
   Raises(PBackground, ESchedule, 'RunInBackground is for commands only');
   Schedule.Clear;
@@ -238,8 +238,8 @@ end;
 
 procedure Group;
 begin
-  Schedule.Call(A);
-  Schedule.Call(B).Hourly;
+  Schedule.Call(NoteA);
+  Schedule.Call(NoteB).Hourly;
 end;
 
 procedure Advance(Ms: Integer);
@@ -249,13 +249,13 @@ end;
 
 procedure TestExecution;
 var
-  R: TRedisConfig;
-  I: Integer;
-  J: TClean;
+  Settings: TRedisConfig;
+  Position: Integer;
+  Holder: TClean;
 begin
   SetNow('2026-12-31 13:00:05');
-  Schedule.Call(A).DailyAt('13:00');
-  Schedule.Call(B).DailyAt('14:00');
+  Schedule.Call(NoteA).DailyAt('13:00');
+  Schedule.Call(NoteB).DailyAt('14:00');
   Go;
   Same(Le, 'a', 'runs only what is due');
   SetNow('2026-12-31 14:00:59');
@@ -267,14 +267,14 @@ begin
 
   Schedule.Clear;
   SetNow('2026-12-31 16:00', 'UTC');
-  Schedule.Call(A).DailyAt('13:00').Timezone('America/Sao_Paulo');
-  Schedule.Call(B).DailyAt('13:00');
+  Schedule.Call(NoteA).DailyAt('13:00').Timezone('America/Sao_Paulo');
+  Schedule.Call(NoteB).DailyAt('13:00');
   Go;
   Same(Le, 'a', 'Timezone: 13:00 in Sao Paulo is 16:00 UTC');
 
   Schedule.Clear;
-  Schedule.Call(A).Between('8:00', '16:00');
-  Schedule.Call(B).Between('17:00', '15:00');
+  Schedule.Call(NoteA).Between('8:00', '16:00');
+  Schedule.Call(NoteB).Between('17:00', '15:00');
   Schedule.Call(RunBefore).Between('23:00', '4:00');
   Schedule.Call(RunAfter).UnlessBetween('15:00', '17:00');
   Schedule.Call(Right).UnlessBetween('23:00', '4:00');
@@ -282,8 +282,8 @@ begin
   Same(Le, 'a right', 'Between and UnlessBetween, across midnight too');
 
   Schedule.Clear;
-  Schedule.Call(A).When(Can);
-  Schedule.Call(B).Skip(Can);
+  Schedule.Call(NoteA).When(Can);
+  Schedule.Call(NoteB).Skip(Can);
   Schedule.Call(Right);
   Schedule.Call(Wrong).Environments(['production']);
   Go;
@@ -300,9 +300,9 @@ begin
   Same(Le, 'a b', 'group tasks');
 
   Schedule.Clear;
-  Schedule.Call(A).Before(RunBefore).After(RunAfter).OnSuccess(Right).OnFailure(Wrong);
+  Schedule.Call(NoteA).Before(RunBefore).After(RunAfter).OnSuccess(Right).OnFailure(Wrong);
   Schedule.Call(Breaks).Name('bad').After(RunAfter).OnSuccess(Right).OnFailure(Wrong);
-  Schedule.Call(B);
+  Schedule.Call(NoteB);
   Go;
   Same(Le, 'runBefore a runAfter right runAfter wrong b', 'hooks; a failure does not stop the next ones');
   Ok((Pos('bad ', Screen) > 0) and (Pos('ms FAILURE', Screen) > 0), 'output shows the failure');
@@ -317,17 +317,17 @@ begin
   Same(Content('output/hello.txt') + '|' + Content('output/error.txt'), 'hello anna|hello error bad hello error bad', 'SendOutputTo replaces, AppendOutputTo appends');
 
   Schedule.Clear;
-  J := TClean.Create;
-  J.N := 7;
-  Schedule.Job(J).EveryMinute;
-  J.N := 8;
+  Holder := TClean.Create;
+  Holder.Number := 7;
+  Schedule.Job(Holder).EveryMinute;
+  Holder.Number := 8;
   Schedule.Job(TClean, 'cleanup', 'sync');
   Go;
   Same(Le, 'job7 job0', 'Job with data and by class');
 
   Schedule.Clear;
   Http.Fake;
-  Schedule.Call(A).PingBefore('http://x.test/runBefore').ThenPing('http://x.test/runAfter').PingOnFailure('http://x.test/error').PingOnSuccessIf(True, 'http://x.test/right');
+  Schedule.Call(NoteA).PingBefore('http://x.test/runBefore').ThenPing('http://x.test/runAfter').PingOnFailure('http://x.test/error').PingOnSuccessIf(True, 'http://x.test/right');
   Go;
   Http.AssertSentCount(3);
   Http.AssertSent('http://x.test/right');
@@ -336,7 +336,7 @@ begin
 
   { locks }
   Schedule.Clear;
-  Schedule.Call(A).Name('unique').WithoutOverlapping(5);
+  Schedule.Call(NoteA).Name('unique').WithoutOverlapping(5);
   Cache.Driver.Acquire(Schedule.Item(0).MutexName, 'other', 300);
   Go;
   Ok((Le = '') and (Pos('still in progress', Screen) > 0), 'WithoutOverlapping skips');
@@ -345,11 +345,11 @@ begin
   Go;
   Same(Le, 'a a', 'schedule:clear-cache releases it; and the lock is gone after each run');
   Schedule.Clear;
-  Schedule.Call(A).WithoutOverlapping;
+  Schedule.Call(NoteA).WithoutOverlapping;
   Raises(PWithoutName, ESchedule, 'a lock on a function requires Name');
 
   Schedule.Clear;
-  Schedule.Call(A).Name('elected').OnOneServer;
+  Schedule.Call(NoteA).Name('elected').OnOneServer;
   Go;
   Go;
   Same(Le, 'a', 'OnOneServer: the second server does not repeat it');
@@ -358,14 +358,14 @@ begin
   Same(Le, 'a', 'and runs again the next minute');
 
   Schedule.Clear;
-  R := DefaultRedisConfig;
-  R.Port := 19099;
-  Redis.AddConnection('down', R);
+  Settings := DefaultRedisConfig;
+  Settings.Port := 19099;
+  Redis.AddConnection('down', Settings);
   Cache.AddStore('down', TRedisStore.Create(Redis.Connection('down'), ''));
   Schedule.UseCache('down');
-  Schedule.Call(A).Name('x').OnOneServer;
-  Schedule.Call(A).Name('y').WithoutOverlapping;
-  Schedule.Call(B);
+  Schedule.Call(NoteA).Name('x').OnOneServer;
+  Schedule.Call(NoteA).Name('y').WithoutOverlapping;
+  Schedule.Call(NoteB);
   Go;
   Same(Le, 'b', 'lock cache down: tasks that depend on it do not run, the rest do');
 
@@ -373,8 +373,8 @@ begin
   Schedule.Clear;
   SetNow('2026-12-31 16:02:03', 'UTC');
   ScheduleSleepHook := Advance;
-  Schedule.Call(A).EveryTenSeconds;
-  Schedule.Call(B).EveryThirtySeconds.OnOneServer.Name('b');
+  Schedule.Call(NoteA).EveryTenSeconds;
+  Schedule.Call(NoteB).EveryThirtySeconds.OnOneServer.Name('b');
   Schedule.Call(Right).EveryMinute;
   Go;
   Same(Le, 'a b right a a a b a a', 'sub-minute tasks until the end of the minute');
@@ -383,8 +383,8 @@ begin
 
   { maintenance and pause }
   Schedule.Clear;
-  Schedule.Call(A);
-  Schedule.Call(B).EvenInMaintenanceMode.EvenWhenPaused;
+  Schedule.Call(NoteA);
+  Schedule.Call(NoteB).EvenInMaintenanceMode.EvenWhenPaused;
   ForceDirectories(ExtractFileDir(MaintenanceFile));
   FileClose(FileCreate(MaintenanceFile));
   Go;
@@ -401,19 +401,19 @@ begin
   Event.Listen(TScheduledTaskFinished, OnEvent);
   Event.Listen(TScheduledTaskFailed, OnEvent);
   Event.Listen(TScheduledTaskSkipped, OnEvent);
-  Schedule.Call(A);
+  Schedule.Call(NoteA);
   Schedule.Call(Breaks);
-  Schedule.Call(A).Skip(Can);
+  Schedule.Call(NoteA).Skip(Can);
   Go;
   Same(Le, 'a TScheduledTaskFinished TScheduledTaskFailed TScheduledTaskSkipped', 'events');
   Event.Forget(TScheduledTaskFinished);
 
   Schedule.Clear;
   Schedule.Command('hello anna').DailyAt('9:00');
-  Schedule.Call(A).Name('by seconds').EveryTenSeconds;
+  Schedule.Call(NoteA).Name('by seconds').EveryTenSeconds;
   Cli.Call('schedule:list', ['--next'], Screen);
-  I := Pos('by seconds', Screen);
-  Ok((I > 0) and (Pos('hello anna', Screen) > I) and (Pos('2027-01-01 09:00:00 UTC', Screen) > 0), 'schedule:list');
+  Position := Pos('by seconds', Screen);
+  Ok((Position > 0) and (Pos('hello anna', Screen) > Position) and (Pos('2027-01-01 09:00:00 UTC', Screen) > 0), 'schedule:list');
   Cli.Call('schedule:test', ['--name=by seconds'], Screen);
   Same(Le, 'a', 'schedule:test');
   Cli.Call('schedule:test', ['--name=seconds'], Screen);
@@ -452,11 +452,11 @@ end;
 function Child(const Args, Tasks: string): TProcess;
 var
   I: Integer;
-  S: string;
+  Item: string;
 begin
   Result := TProcess.Create(nil);
   Result.Executable := SelfPath;
-  for S in SplitCommandLine(Args) do Result.Parameters.Add(S);
+  for Item in SplitCommandLine(Args) do Result.Parameters.Add(Item);
   for I := 1 to GetEnvironmentVariableCount do
     if Copy(GetEnvironmentString(I), 1, 7) <> 'HEAPTRC' then Result.Environment.Add(GetEnvironmentString(I));
   Result.Environment.Add('HEAPTRC=disabled');
@@ -467,17 +467,17 @@ end;
 
 procedure TestProcesses;
 var
-  P: TProcess;
+  Process: TProcess;
   Several: array[0..3] of TProcess;
-  T: QWord;
-  M: Int64;
-  I, N: Integer;
+  Started: QWord;
+  Total: Int64;
+  I, Count: Integer;
 begin
-  T := GetTickCount64;
-  P := Child('schedule:run --quiet', 'deep');
-  P.WaitOnExit;
-  P.Free;
-  Ok(GetTickCount64 - T < 950, 'RunInBackground does not wait (' + IntToStr(GetTickCount64 - T) + ' ms)');
+  Started := GetTickCount64;
+  Process := Child('schedule:run --quiet', 'deep');
+  Process.WaitOnExit;
+  Process.Free;
+  Ok(GetTickCount64 - Started < 950, 'RunInBackground does not wait (' + IntToStr(GetTickCount64 - Started) + ' ms)');
   for I := 1 to 60 do
     if Pos('two', Content('hooks.txt')) = 0 then Sleep(50);
   Same(Content('deep.txt') + '|' + Content('two.txt'), 'hello deep|two', 'background output');
@@ -488,16 +488,16 @@ begin
 
   { does not start at the end of a minute, to leave time to measure }
   while Carbon.Now.Second > 50 do Sleep(200);
-  P := Child('schedule:run --quiet', 'seconds');
+  Process := Child('schedule:run --quiet', 'seconds');
   Sleep(3300);
   Cli.Call('schedule:interrupt --quiet');
-  T := GetTickCount64;
-  P.WaitOnExit(5000);
-  Ok(not P.Running and (GetTickCount64 - T < 1500), 'schedule:interrupt');
-  P.Terminate(9);
-  P.Free;
-  N := (Length(Content('fast.txt')) + 1) div 2;
-  Ok((N >= 3) and (N <= 5), 'real EverySecond: ' + IntToStr(N) + ' in 3 s');
+  Started := GetTickCount64;
+  Process.WaitOnExit(5000);
+  Ok(not Process.Running and (GetTickCount64 - Started < 1500), 'schedule:interrupt');
+  Process.Terminate(9);
+  Process.Free;
+  Count := (Length(Content('fast.txt')) + 1) div 2;
+  Ok((Count >= 3) and (Count <= 5), 'real EverySecond: ' + IntToStr(Count) + ' in 3 s');
 
   { four servers in the same minute }
   DeleteFile(Dir + '/fast.txt');
@@ -511,21 +511,21 @@ begin
     Several[I].Terminate(9);
     Several[I].Free;
   end;
-  N := (Length(Content('fast.txt')) + 1) div 2;
-  Ok((N >= 3) and (N <= 5), 'OnOneServer with 4 processes at once: ' + IntToStr(N) + ' in 3 s');
+  Count := (Length(Content('fast.txt')) + 1) div 2;
+  Ok((Count >= 3) and (Count <= 5), 'OnOneServer with 4 processes at once: ' + IntToStr(Count) + ' in 3 s');
 
   { minute change with the clock adjusted }
-  M := 100;
-  Ok(not NewMinute(M, 100) and NewMinute(M, 101) and not NewMinute(M, 101) and NewMinute(M, 105), 'schedule:work: each minute once');
-  Ok(not NewMinute(M, 104) and not NewMinute(M, 105) and NewMinute(M, 106), 'a small clock adjustment does not repeat the minute');
-  Ok(not NewMinute(M, 46) and NewMinute(M, 47), 'clock set back one hour: moves on at the next minute, without waiting out the hour');
+  Total := 100;
+  Ok(not NewMinute(Total, 100) and NewMinute(Total, 101) and not NewMinute(Total, 101) and NewMinute(Total, 105), 'schedule:work: each minute once');
+  Ok(not NewMinute(Total, 104) and not NewMinute(Total, 105) and NewMinute(Total, 106), 'a small clock adjustment does not repeat the minute');
+  Ok(not NewMinute(Total, 46) and NewMinute(Total, 47), 'clock set back one hour: moves on at the next minute, without waiting out the hour');
 
-  P := Child('schedule:work --quiet', 'seconds');
+  Process := Child('schedule:work --quiet', 'seconds');
   Sleep(400);
-  fpKill(P.ProcessID, SIGTERM);
-  P.WaitOnExit(3000);
-  Ok(not P.Running and (P.ExitCode = 0), 'schedule:work stops on SIGTERM');
-  P.Free;
+  fpKill(Process.ProcessID, SIGTERM);
+  Process.WaitOnExit(3000);
+  Ok(not Process.Running and (Process.ExitCode = 0), 'schedule:work stops on SIGTERM');
+  Process.Free;
 end;
 
 procedure Prepare;

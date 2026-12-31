@@ -2,41 +2,41 @@
 
 { ---------- TRouteMethods ---------- }
 
-function MethodAction(const M: TMethod; const Args: array of TClass): TRouteAction;
+function MethodAction(const Method: TMethod; const Args: array of TClass): TRouteAction;
 var
   I: Integer;
 begin
   Result := Default(TRouteAction);
   Result.Kind := akMethod;
-  Result.Code := M.Code;
-  Result.Data := M.Data;
-  if M.Data = nil then
-    raise ERouting.Create('Method of a nil object. Use C := Route.Controller<TMyController>; Route.Get(''/x'', C.Method)');
-  if TObject(M.Data) is TController then Result.Cls := TControllerClass(TObject(M.Data).ClassType);
+  Result.Code := Method.Code;
+  Result.Data := Method.Data;
+  if Method.Data = nil then
+    raise ERouting.Create('Method of a nil object. Use Controller := Route.Controller<TMyController>; Route.Get(''/x'', Controller.Method)');
+  if TObject(Method.Data) is TController then Result.Cls := TControllerClass(TObject(Method.Data).ClassType);
   Result.Count := Length(Args);
   for I := 0 to High(Args) do Result.Args[I] := Args[I];
 end;
 
-function PlainAction(F: TPlainAction): TRouteAction;
+function PlainAction(Code: TPlainAction): TRouteAction;
 begin
   Result := Default(TRouteAction);
   Result.Kind := akPlain;
-  Result.Code := F;
+  Result.Code := Code;
 end;
 
-function InvokeAction(C: TControllerClass): TRouteAction;
+function InvokeAction(Controller: TControllerClass): TRouteAction;
 begin
   Result := Default(TRouteAction);
   Result.Kind := akInvoke;
-  Result.Cls := C;
+  Result.Cls := Controller;
 end;
 
 const
   AllVerbs = [vGet, vHead, vPost, vPut, vPatch, vDelete, vOptions, vQuery];
 
-function TRouteMethods.Typed(Verbs: TVerbs; const Path: string; const M: TMethod; const Args: array of TClass): TRoute;
+function TRouteMethods.Typed(Verbs: TVerbs; const Path: string; const Method: TMethod; const Args: array of TClass): TRoute;
 begin
-  Result := Register(Verbs, Path, MethodAction(M, Args));
+  Result := Register(Verbs, Path, MethodAction(Method, Args));
 end;
 
 function TRouteMethods.Get(const Path: string; Action: TAction): TRoute;
@@ -243,11 +243,11 @@ end;
 
 function TRouteMethods.Redirect(const Path, Target: string; Status: Integer): TRoute;
 var
-  A: TRouteAction;
+  RouteAction: TRouteAction;
 begin
-  A := Default(TRouteAction);
-  A.Kind := akRedirect;
-  Result := Register(AllVerbs, Path, A);
+  RouteAction := Default(TRouteAction);
+  RouteAction.Kind := akRedirect;
+  Result := Register(AllVerbs, Path, RouteAction);
   Result.FTarget := Target;
   Result.FTargetStatus := Status;
 end;
@@ -294,21 +294,21 @@ begin
   end;
 end;
 
-function TRouteRegistrar.Prefix(const S: string): TRouteRegistrar;
+function TRouteRegistrar.Prefix(const Text: string): TRouteRegistrar;
 begin
-  FAttr.Prefix := JoinPath(FAttr.Prefix, S);
+  FAttr.Prefix := JoinPath(FAttr.Prefix, Text);
   Result := Self;
 end;
 
-function TRouteRegistrar.Name(const S: string): TRouteRegistrar;
+function TRouteRegistrar.Name(const Text: string): TRouteRegistrar;
 begin
-  FAttr.NamePrefix := FAttr.NamePrefix + S;
+  FAttr.NamePrefix := FAttr.NamePrefix + Text;
   Result := Self;
 end;
 
-function TRouteRegistrar.Middleware(const S: string): TRouteRegistrar;
+function TRouteRegistrar.Middleware(const Text: string): TRouteRegistrar;
 begin
-  Push(FAttr.Middleware, S);
+  Push(FAttr.Middleware, Text);
   Result := Self;
 end;
 
@@ -318,9 +318,9 @@ begin
   Result := Self;
 end;
 
-function TRouteRegistrar.Middleware(C: TMiddlewareClass): TRouteRegistrar;
+function TRouteRegistrar.Middleware(AMiddleware: TMiddlewareClass): TRouteRegistrar;
 begin
-  Result := Middleware(TMiddlewareConfig.Spec(C, []));
+  Result := Middleware(TMiddlewareConfig.Spec(AMiddleware, []));
 end;
 
 function TRouteRegistrar.WithoutMiddleware(const List: array of string): TRouteRegistrar;
@@ -329,9 +329,9 @@ begin
   Result := Self;
 end;
 
-function TRouteRegistrar.Domain(const S: string): TRouteRegistrar;
+function TRouteRegistrar.Domain(const Text: string): TRouteRegistrar;
 begin
-  FAttr.Domain := LowerCase(S);
+  FAttr.Domain := LowerCase(Text);
   Result := Self;
 end;
 
@@ -354,27 +354,27 @@ begin
   Router.GroupWith(FAttr, Proc);
 end;
 
-function TRouteRegistrar.ApiResource(const Resource: string; C: TResourceControllerClass): TResourceRoutes;
+function TRouteRegistrar.ApiResource(const Resource: string; Controller: TResourceControllerClass): TResourceRoutes;
 var
   Old: TGroupAttributes;
 begin
   Old := Router.FGroup;
   Router.FGroup := MergeAttr(Old, FAttr);
   try
-    Result := Router.ApiResource(Resource, C);
+    Result := Router.ApiResource(Resource, Controller);
   finally
     Router.FGroup := Old;
   end;
 end;
 
-function TRouteRegistrar.ApiSingleton(const Resource: string; C: TResourceControllerClass): TResourceRoutes;
+function TRouteRegistrar.ApiSingleton(const Resource: string; Controller: TResourceControllerClass): TResourceRoutes;
 var
   Old: TGroupAttributes;
 begin
   Old := Router.FGroup;
   Router.FGroup := MergeAttr(Old, FAttr);
   try
-    Result := Router.ApiSingleton(Resource, C);
+    Result := Router.ApiSingleton(Resource, Controller);
   finally
     Router.FGroup := Old;
   end;

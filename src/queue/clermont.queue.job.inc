@@ -39,12 +39,12 @@ end;
 
 procedure TQueueable.Release(Seconds: Int64);
 var
-  J: TQueuedJob;
+  Job: TQueuedJob;
 begin
-  J := Current;
+  Job := Current;
   if Seconds < 0 then Seconds := 0;
-  J.FAction := jaRelease;
-  J.ReleaseDelay := Seconds;
+  Job.FAction := jaRelease;
+  Job.ReleaseDelay := Seconds;
 end;
 
 procedure TQueueable.ReleaseUsingBackoff;
@@ -54,12 +54,12 @@ end;
 
 procedure TQueueable.Fail(const Reason: string);
 var
-  J: TQueuedJob;
+  Job: TQueuedJob;
 begin
-  J := Current;
-  J.FAction := jaFail;
-  J.FReason := Reason;
-  if Reason = '' then J.FReason := 'The job was marked as failed';
+  Job := Current;
+  Job.FAction := jaFail;
+  Job.FReason := Reason;
+  if Reason = '' then Job.FReason := 'The job was marked as failed';
 end;
 
 procedure TQueueable.Fail(E: Exception);
@@ -145,11 +145,11 @@ begin
   inherited AfterConstruction;
 end;
 
-procedure TJob.CopyMarks(C: TClass);
+procedure TJob.CopyMarks(ClassRef: TClass);
 begin
-  FUniqueUntil := C.GetInterfaceEntry(ShouldBeUniqueUntilProcessing) <> nil;
-  FUnique := FUniqueUntil or (C.GetInterfaceEntry(ShouldBeUnique) <> nil);
-  FEncrypted := C.GetInterfaceEntry(ShouldBeEncrypted) <> nil;
+  FUniqueUntil := ClassRef.GetInterfaceEntry(ShouldBeUniqueUntilProcessing) <> nil;
+  FUnique := FUniqueUntil or (ClassRef.GetInterfaceEntry(ShouldBeUnique) <> nil);
+  FEncrypted := ClassRef.GetInterfaceEntry(ShouldBeEncrypted) <> nil;
 end;
 
 procedure TJob.Failed(E: Exception);

@@ -45,7 +45,7 @@ type
     procedure Freeze;
     procedure Unfreeze;
     function Snapshot: TConfigState;
-    procedure Restore(const S: TConfigState);
+    procedure Restore(const ConfigState: TConfigState);
   end;
 
 { config/x.pas calls this in its initialization: ConfigFile('x', Load) }
@@ -74,9 +74,9 @@ function DatabasePath(const Path: string = ''): string;
 procedure SetBasePath(const Path: string);
 
 { 'true', '1', 'on', 'yes' }
-function IsTrue(const S: string): Boolean;
+function IsTrue(const Text: string): Boolean;
 { splits on commas, trimming spaces and dropping empty items }
-function SplitList(const S: string): TStringArray;
+function SplitList(const Text: string): TStringArray;
 
 implementation
 
@@ -86,32 +86,32 @@ var
   EnvReady: Boolean = False;
   Base: string = '';
 
-function IsTrue(const S: string): Boolean;
+function IsTrue(const Text: string): Boolean;
 begin
-  case LowerCase(S) of
+  case LowerCase(Text) of
     '1', 'true', 'on', 'yes', '(true)': Result := True;
   else
     Result := False;
   end;
 end;
 
-function SplitList(const S: string): TStringArray;
+function SplitList(const Text: string): TStringArray;
 var
-  I, Start, N: Integer;
+  I, Start, Count: Integer;
   Item: string;
 begin
   Result := nil;
-  N := 0;
+  Count := 0;
   Start := 1;
-  for I := 1 to Length(S) + 1 do
-    if (I > Length(S)) or (S[I] = ',') then
+  for I := 1 to Length(Text) + 1 do
+    if (I > Length(Text)) or (Text[I] = ',') then
     begin
-      Item := Trim(Copy(S, Start, I - Start));
+      Item := Trim(Copy(Text, Start, I - Start));
       Start := I + 1;
       if Item = '' then Continue;
-      SetLength(Result, N + 1);
-      Result[N] := Item;
-      Inc(N);
+      SetLength(Result, Count + 1);
+      Result[Count] := Item;
+      Inc(Count);
     end;
 end;
 
@@ -170,18 +170,18 @@ end;
 
 function LookupEnv(const Name: string; out Value: string): Boolean;
 var
-  I: Integer;
+  Index: Integer;
 begin
   Value := GetEnvironmentVariable(Name);
   if Value <> '' then Exit(True);
-  I := EnvIndex(Name);
-  Result := I >= 0;
-  if Result then Value := EnvVars.ValueFromIndex[I];
+  Index := EnvIndex(Name);
+  Result := Index >= 0;
+  if Result then Value := EnvVars.ValueFromIndex[Index];
 end;
 
 procedure ParseEnv(const Text: string; Override: Boolean);
 var
-  P, Start: PChar;
+  Cursor, Start: PChar;
   Name, Value: string;
   Line: Integer;
 
@@ -192,112 +192,112 @@ var
 
   procedure SkipLine;
   begin
-    while not (P^ in [#0, #10]) do Inc(P);
+    while not (Cursor^ in [#0, #10]) do Inc(Cursor);
   end;
 
   { ${NAME}: uses what has already been read; an unknown one stays as is }
   procedure Interpolate;
   var
     Stop: PChar;
-    V, Key: string;
+    Text, Key: string;
   begin
-    Stop := P + 2;
+    Stop := Cursor + 2;
     while Stop^ in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.'] do Inc(Stop);
     if Stop^ <> '}' then
     begin
-      Value := Value + P^;
-      Inc(P);
+      Value := Value + Cursor^;
+      Inc(Cursor);
       Exit;
     end;
-    SetString(Key, P + 2, Stop - P - 2);
-    if LookupEnv(Key, V) then Value := Value + V
+    SetString(Key, Cursor + 2, Stop - Cursor - 2);
+    if LookupEnv(Key, Text) then Value := Value + Text
     else Value := Value + '${' + Key + '}';
-    P := Stop + 1;
+    Cursor := Stop + 1;
   end;
 
 begin
-  P := PChar(Text);
+  Cursor := PChar(Text);
   Line := 1;
-  if (P^ = #$EF) and (P[1] = #$BB) and (P[2] = #$BF) then Inc(P, 3);
-  while P^ <> #0 do
+  if (Cursor^ = #$EF) and (Cursor[1] = #$BB) and (Cursor[2] = #$BF) then Inc(Cursor, 3);
+  while Cursor^ <> #0 do
   begin
-    while P^ in [' ', #9, #13] do Inc(P);
-    if P^ = #10 then
+    while Cursor^ in [' ', #9, #13] do Inc(Cursor);
+    if Cursor^ = #10 then
     begin
-      Inc(P);
+      Inc(Cursor);
       Inc(Line);
       Continue;
     end;
-    if P^ = #0 then Break;
-    if P^ = '#' then
+    if Cursor^ = #0 then Break;
+    if Cursor^ = '#' then
     begin
       SkipLine;
       Continue;
     end;
-    if (StrLComp(P, 'export', 6) = 0) and (P[6] in [' ', #9]) then
+    if (StrLComp(Cursor, 'export', 6) = 0) and (Cursor[6] in [' ', #9]) then
     begin
-      Inc(P, 6);
-      while P^ in [' ', #9] do Inc(P);
+      Inc(Cursor, 6);
+      while Cursor^ in [' ', #9] do Inc(Cursor);
     end;
-    Start := P;
-    while P^ in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.'] do Inc(P);
-    SetString(Name, Start, P - Start);
-    while P^ in [' ', #9] do Inc(P);
-    if (Name = '') or (P^ <> '=') then Fail('expected NAME=value');
-    Inc(P);
-    while P^ in [' ', #9] do Inc(P);
+    Start := Cursor;
+    while Cursor^ in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.'] do Inc(Cursor);
+    SetString(Name, Start, Cursor - Start);
+    while Cursor^ in [' ', #9] do Inc(Cursor);
+    if (Name = '') or (Cursor^ <> '=') then Fail('expected NAME=value');
+    Inc(Cursor);
+    while Cursor^ in [' ', #9] do Inc(Cursor);
     Value := '';
-    case P^ of
+    case Cursor^ of
       '''':
         begin
-          Inc(P);
-          Start := P;
-          while not (P^ in [#0, '''']) do
+          Inc(Cursor);
+          Start := Cursor;
+          while not (Cursor^ in [#0, '''']) do
           begin
-            if P^ = #10 then Inc(Line);
-            Inc(P);
+            if Cursor^ = #10 then Inc(Line);
+            Inc(Cursor);
           end;
-          if P^ = #0 then Fail('missing closing quote for ' + Name);
-          SetString(Value, Start, P - Start);
-          Inc(P);
+          if Cursor^ = #0 then Fail('missing closing quote for ' + Name);
+          SetString(Value, Start, Cursor - Start);
+          Inc(Cursor);
         end;
       '"':
         begin
-          Inc(P);
-          while not (P^ in [#0, '"']) do
-            if P^ = '\' then
+          Inc(Cursor);
+          while not (Cursor^ in [#0, '"']) do
+            if Cursor^ = '\' then
             begin
-              case P[1] of
+              case Cursor[1] of
                 'n': Value := Value + #10;
                 'r': Value := Value + #13;
                 't': Value := Value + #9;
-                '"', '\', '$': Value := Value + P[1];
+                '"', '\', '$': Value := Value + Cursor[1];
                 #0: Fail('missing closing quote for ' + Name);
               else
-                Value := Value + '\' + P[1];
+                Value := Value + '\' + Cursor[1];
               end;
-              Inc(P, 2);
+              Inc(Cursor, 2);
             end
-            else if (P^ = '$') and (P[1] = '{') then Interpolate
+            else if (Cursor^ = '$') and (Cursor[1] = '{') then Interpolate
             else
             begin
-              if P^ = #10 then Inc(Line);
-              Value := Value + P^;
-              Inc(P);
+              if Cursor^ = #10 then Inc(Line);
+              Value := Value + Cursor^;
+              Inc(Cursor);
             end;
-          if P^ = #0 then Fail('missing closing quote for ' + Name);
-          Inc(P);
+          if Cursor^ = #0 then Fail('missing closing quote for ' + Name);
+          Inc(Cursor);
         end;
     else
-      while not (P^ in [#0, #10, #13]) do
+      while not (Cursor^ in [#0, #10, #13]) do
       begin
         { a comment only counts after a space: password#123 is a value }
-        if (P^ = '#') and ((Value = '') or (P[-1] in [' ', #9])) then Break;
-        if (P^ = '$') and (P[1] = '{') then Interpolate
+        if (Cursor^ = '#') and ((Value = '') or (Cursor[-1] in [' ', #9])) then Break;
+        if (Cursor^ = '$') and (Cursor[1] = '{') then Interpolate
         else
         begin
-          Value := Value + P^;
-          Inc(P);
+          Value := Value + Cursor^;
+          Inc(Cursor);
         end;
       end;
       Value := TrimRight(Value);
@@ -305,9 +305,9 @@ begin
         'null', '(null)', 'empty', '(empty)': Value := '';
       end;
     end;
-    while P^ in [' ', #9, #13] do Inc(P);
-    if P^ = '#' then SkipLine;
-    if not (P^ in [#0, #10]) then Fail('text after the value of ' + Name);
+    while Cursor^ in [' ', #9, #13] do Inc(Cursor);
+    if Cursor^ = '#' then SkipLine;
+    if not (Cursor^ in [#0, #10]) then Fail('text after the value of ' + Name);
     if EnvIndex(Name) < 0 then EnvVars.Add(Name + '=' + Value)
     else if Override then EnvVars.Strings[EnvIndex(Name)] := Name + '=' + Value;
   end;
@@ -315,14 +315,14 @@ end;
 
 procedure LoadEnv(const FileName: string; Override: Boolean);
 var
-  S: TStringStream;
+  Stream: TStringStream;
 begin
-  S := TStringStream.Create('');
+  Stream := TStringStream.Create('');
   try
-    S.LoadFromFile(FileName);
-    ParseEnv(S.DataString, Override);
+    Stream.LoadFromFile(FileName);
+    ParseEnv(Stream.DataString, Override);
   finally
-    S.Free;
+    Stream.Free;
   end;
 end;
 
@@ -346,33 +346,33 @@ end;
 
 function EnvInt(const Name: string; Default: Int64): Int64;
 var
-  S: string;
+  Text: string;
 begin
-  S := Env(Name);
-  if S = '' then Exit(Default);
-  if not TryStrToInt64(S, Result) then
+  Text := Env(Name);
+  if Text = '' then Exit(Default);
+  if not TryStrToInt64(Text, Result) then
     raise EConfig.CreateFmt('%s must be an integer in .env', [Name]);
 end;
 
 function EnvBool(const Name: string; Default: Boolean): Boolean;
 var
-  S: string;
+  Text: string;
 begin
-  S := Env(Name);
-  if S = '' then Result := Default else Result := IsTrue(S);
+  Text := Env(Name);
+  if Text = '' then Result := Default else Result := IsTrue(Text);
 end;
 
 { ---------- TConfig ---------- }
 
 function TConfig.Slot(const Key: string): Integer;
 var
-  H: Cardinal;
+  Hash: Cardinal;
   I: Integer;
 begin
-  H := 2166136261;
+  Hash := 2166136261;
   for I := 1 to Length(Key) do
-    H := Cardinal((H xor Ord(Key[I])) * QWord(16777619));
-  Result := H and Cardinal(High(FKeys));
+    Hash := Cardinal((Hash xor Ord(Key[I])) * QWord(16777619));
+  Result := Hash and Cardinal(High(FKeys));
   while (FKeys[Result] <> '') and (FKeys[Result] <> Key) do
     Result := (Result + 1) and High(FKeys);
 end;
@@ -380,7 +380,7 @@ end;
 procedure TConfig.Rehash(Size: Integer);
 var
   OldKeys, OldValues: array of string;
-  I, S: Integer;
+  I, Seconds: Integer;
 begin
   OldKeys := FKeys;
   OldValues := FValues;
@@ -391,24 +391,24 @@ begin
   for I := 0 to High(OldKeys) do
     if OldKeys[I] <> '' then
     begin
-      S := Slot(OldKeys[I]);
-      FKeys[S] := OldKeys[I];
-      FValues[S] := OldValues[I];
+      Seconds := Slot(OldKeys[I]);
+      FKeys[Seconds] := OldKeys[I];
+      FValues[Seconds] := OldValues[I];
     end;
 end;
 
 procedure TConfig.Store(const Key, Value: string);
 var
-  S: Integer;
+  Size: Integer;
 begin
   if FFrozen then
     raise EConfig.Create('Config.Put can only be used at boot: ' + Key);
   if Key = '' then raise EConfig.Create('Config.Put without a key');
   if (FCount + 1) * 2 > Length(FKeys) then Rehash(Length(FKeys) * 2);
-  S := Slot(Key);
-  if FKeys[S] = '' then Inc(FCount);
-  FKeys[S] := Key;
-  FValues[S] := Value;
+  Size := Slot(Key);
+  if FKeys[Size] = '' then Inc(FCount);
+  FKeys[Size] := Key;
+  FValues[Size] := Value;
 end;
 
 procedure TConfig.Put(const Key, Value: string);
@@ -429,15 +429,15 @@ end;
 procedure TConfig.Put(const Key: string; const Values: array of string);
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
-  S := '';
+  Text := '';
   for I := 0 to High(Values) do
   begin
-    if I > 0 then S := S + ',';
-    S := S + Values[I];
+    if I > 0 then Text := Text + ',';
+    Text := Text + Values[I];
   end;
-  Store(Key, S);
+  Store(Key, Text);
 end;
 
 function TConfig.Has(const Key: string): Boolean;
@@ -447,43 +447,43 @@ end;
 
 function TConfig.Get(const Key: string; const Default: string): string;
 var
-  S: Integer;
+  Size: Integer;
 begin
-  S := Slot(Key);
-  if FKeys[S] = '' then Result := Default else Result := FValues[S];
+  Size := Slot(Key);
+  if FKeys[Size] = '' then Result := Default else Result := FValues[Size];
 end;
 
 function TConfig.Keys(const Prefix: string): TStringArray;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
   Result := nil;
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
     for I := 0 to High(FKeys) do
-      if (FKeys[I] <> '') and (Copy(FKeys[I], 1, Length(Prefix)) = Prefix) then L.Add(FKeys[I]);
-    L.Sort;
-    SetLength(Result, L.Count);
-    for I := 0 to L.Count - 1 do Result[I] := L[I];
+      if (FKeys[I] <> '') and (Copy(FKeys[I], 1, Length(Prefix)) = Prefix) then Lines.Add(FKeys[I]);
+    Lines.Sort;
+    SetLength(Result, Lines.Count);
+    for I := 0 to Lines.Count - 1 do Result[I] := Lines[I];
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
 procedure TConfig.Load;
 var
-  I: Integer;
+  Index: Integer;
 begin
   while FLoaded < Length(FLoaders) do
   begin
-    I := FLoaded;
+    Index := FLoaded;
     Inc(FLoaded);
     try
-      FLoaders[I]();
+      FLoaders[Index]();
     except
       on E: Exception do
-        raise EConfig.CreateFmt('config/%s.pas: %s', [FNames[I], E.Message]);
+        raise EConfig.CreateFmt('config/%s.pas: %s', [FNames[Index], E.Message]);
     end;
   end;
 end;
@@ -505,22 +505,22 @@ begin
   Result.Count := FCount;
 end;
 
-procedure TConfig.Restore(const S: TConfigState);
+procedure TConfig.Restore(const ConfigState: TConfigState);
 begin
-  FKeys := Copy(S.Keys);
-  FValues := Copy(S.Values);
-  FCount := S.Count;
+  FKeys := Copy(ConfigState.Keys);
+  FValues := Copy(ConfigState.Values);
+  FCount := ConfigState.Count;
 end;
 
 procedure ConfigFile(const Name: string; Loader: TConfigLoader);
 var
-  N: Integer;
+  Size: Integer;
 begin
-  N := Length(Instance.FLoaders);
-  SetLength(Instance.FLoaders, N + 1);
-  SetLength(Instance.FNames, N + 1);
-  Instance.FLoaders[N] := Loader;
-  Instance.FNames[N] := Name;
+  Size := Length(Instance.FLoaders);
+  SetLength(Instance.FLoaders, Size + 1);
+  SetLength(Instance.FNames, Size + 1);
+  Instance.FLoaders[Size] := Loader;
+  Instance.FNames[Size] := Name;
 end;
 
 function Config: TConfig;
@@ -535,20 +535,20 @@ end;
 
 function ConfigInt(const Key: string; Default: Int64): Int64;
 var
-  S: string;
+  Text: string;
 begin
-  S := Instance.Get(Key);
-  if S = '' then Exit(Default);
-  if not TryStrToInt64(S, Result) then
+  Text := Instance.Get(Key);
+  if Text = '' then Exit(Default);
+  if not TryStrToInt64(Text, Result) then
     raise EConfig.CreateFmt('The %s setting must be an integer', [Key]);
 end;
 
 function ConfigBool(const Key: string; Default: Boolean): Boolean;
 var
-  S: string;
+  Text: string;
 begin
-  S := Instance.Get(Key);
-  if S = '' then Result := Default else Result := IsTrue(S);
+  Text := Instance.Get(Key);
+  if Text = '' then Result := Default else Result := IsTrue(Text);
 end;
 
 function ConfigList(const Key: string): TStringArray;

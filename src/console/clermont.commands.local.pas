@@ -63,28 +63,28 @@ end;
 
 function ReadFile(const FileName: string): string;
 var
-  S: TStringStream;
+  Stream: TStringStream;
 begin
-  S := TStringStream.Create('');
+  Stream := TStringStream.Create('');
   try
-    S.LoadFromFile(FileName);
-    Result := S.DataString;
+    Stream.LoadFromFile(FileName);
+    Result := Stream.DataString;
   finally
-    S.Free;
+    Stream.Free;
   end;
 end;
 
 procedure WriteFile(const FileName, Text: string);
 var
-  F: TFileStream;
+  Stream: TFileStream;
   Temp: string;
 begin
   Temp := FileName + '.tmp' + IntToStr(GetProcessID);
-  F := TFileStream.Create(Temp, fmCreate);
+  Stream := TFileStream.Create(Temp, fmCreate);
   try
-    if Text <> '' then F.WriteBuffer(Text[1], Length(Text));
+    if Text <> '' then Stream.WriteBuffer(Text[1], Length(Text));
   finally
-    F.Free;
+    Stream.Free;
   end;
   {$ifdef windows}DeleteFile(FileName);{$endif}
   if not RenameFile(Temp, FileName) then
@@ -107,25 +107,25 @@ end;
 
 procedure SetEnvValue(const FileName, Name, Value: string);
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
   Found: Boolean;
 begin
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.LineBreak := #10;
-    L.LoadFromFile(FileName);
+    Lines.LineBreak := #10;
+    Lines.LoadFromFile(FileName);
     Found := False;
-    for I := 0 to L.Count - 1 do
-      if Copy(L[I], 1, Length(Name) + 1) = Name + '=' then
+    for I := 0 to Lines.Count - 1 do
+      if Copy(Lines[I], 1, Length(Name) + 1) = Name + '=' then
       begin
-        L[I] := Name + '=' + Value;
+        Lines[I] := Name + '=' + Value;
         Found := True;
       end;
-    if not Found then L.Add(Name + '=' + Value);
-    WriteFile(FileName, L.Text);
+    if not Found then Lines.Add(Name + '=' + Value);
+    WriteFile(FileName, Lines.Text);
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
@@ -195,10 +195,10 @@ end;
 
 function TLangPublishCommand.Handle: Integer;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  N := Lang.Publish(BasePath('lang'));
-  Info(IntToStr(N) + ' file(s) written to lang/. Existing ones were left as they were.');
+  Count := Lang.Publish(BasePath('lang'));
+  Info(IntToStr(Count) + ' file(s) written to lang/. Existing ones were left as they were.');
   Result := 0;
 end;
 
@@ -223,26 +223,26 @@ end;
 
 function TDownCommand.Handle: Integer;
 var
-  J, L: TJson;
-  S, Secret_: string;
+  Json, List: TJson;
+  Item, Secret_: string;
 begin
-  J := TJson.New(jkObject);
-  if HasOption('retry') then J.Put('retry', OptionInt('retry'));
-  if HasOption('refresh') then J.Put('refresh', OptionInt('refresh'));
+  Json := TJson.New(jkObject);
+  if HasOption('retry') then Json.Put('retry', OptionInt('retry'));
+  if HasOption('refresh') then Json.Put('refresh', OptionInt('refresh'));
   if (OptionInt('status') < 400) or (OptionInt('status') > 599) then Fail('--status must be between 400 and 599');
-  J.Put('status', OptionInt('status'));
+  Json.Put('status', OptionInt('status'));
   Secret_ := Option('secret');
   if HasOption('with-secret') then
   begin
     Secret_ := Copy(NewAppKey, 8, 32);
     Secret_ := StringReplace(StringReplace(Secret_, '+', 'x', [rfReplaceAll]), '/', 'y', [rfReplaceAll]);
   end;
-  if Secret_ <> '' then J.Put('secret', Secret_);
-  L := TJson.New(jkArray);
-  for S in OptionList('except') do L.Add('', TJson.New(jkString, S));
-  J.Put('except', L);
+  if Secret_ <> '' then Json.Put('secret', Secret_);
+  List := TJson.New(jkArray);
+  for Item in OptionList('except') do List.Add('', TJson.New(jkString, Item));
+  Json.Put('except', List);
   if not ForceDirectories(ExtractFilePath(DownFile)) then Fail('Could not create ' + ExtractFilePath(DownFile));
-  WriteFile(DownFile, ObjectToJson(J));
+  WriteFile(DownFile, ObjectToJson(Json));
   Info('The API is in maintenance mode.');
   if HasOption('with-secret') then Line('To get in anyway: X-Maintenance-Secret: ' + Secret_);
   Result := 0;

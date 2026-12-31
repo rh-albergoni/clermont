@@ -63,7 +63,7 @@ type
   private
     FD: IDebugged;
   published
-    property D: IDebugged read FD write FD;
+    property Debugged: IDebugged read FD write FD;
   end;
   TNeverStarts = class(TService)
   public
@@ -78,9 +78,9 @@ var
   Dead: Integer = 0;
   Entries: TStringList;
 
-procedure Ok(const Name: string; C: Boolean; const Extra: string = '');
+procedure Ok(const Name: string; Condition: Boolean; const Extra: string = '');
 begin
-  if C then WriteLn('ok    ', Name)
+  if Condition then WriteLn('ok    ', Name)
   else
   begin
     WriteLn('FAILURE ', Name, '  ', Copy(Extra, 1, 400));
@@ -95,13 +95,13 @@ end;
 
 class function TPerson.ResolveRouteBinding(const Value, Field: string): TBindable;
 var
-  P: TPerson;
-  N: Int64;
+  Person: TPerson;
+  Count: Int64;
 begin
-  if not TryStrToInt64(Value, N) or (N <= 0) then Exit(nil);
-  P := TPerson.Create;
-  P.Id := N;
-  Result := P;
+  if not TryStrToInt64(Value, Count) or (Count <= 0) then Exit(nil);
+  Person := TPerson.Create;
+  Person.Id := Count;
+  Result := Person;
 end;
 
 function TRoleRequest.Rules: TStringArray;
@@ -127,12 +127,12 @@ function TC.BreakDestructor(Request: TRequest): TObject; begin TExplode.Create; 
 
 function TC.Files(Request: TRequest): TObject;
 var
-  F: TUploadedFile;
-  L: TJson;
+  UploadedFile: TUploadedFile;
+  List: TJson;
 begin
-  L := TJson.New(jkArray);
-  for F in Request.Files do L.Add('', Obj(['field', F.Field, 'name', F.ClientName, 'size', F.Size]));
-  Result := Obj(['files', L, 'fields', Request.All]);
+  List := TJson.New(jkArray);
+  for UploadedFile in Request.Files do List.Add('', Obj(['field', UploadedFile.Field, 'name', UploadedFile.ClientName, 'size', UploadedFile.Size]));
+  Result := Obj(['files', List, 'fields', Request.All]);
 end;
 
 function TC.Account(Request: TRequest): TObject;
@@ -156,41 +156,41 @@ destructor TNeverStarts.Destroy; begin Inc(Dead); inherited Destroy; end;
 
 procedure Routes;
 var
-  C: TC;
+  Value: TC;
 begin
-  C := Route.Controller<TC>;
-  Route.Post('/echo', C.Echo);
-  Route.Get('/echo', C.Echo);
-  Route.Post('/files', C.Files);
-  Route.Get('/unguarded/{v}', C.Param);
-  Route.Get('/slug/{v}', C.Param).Where('v', '[a-z-]+');
-  Route.Get('/num/{v}', C.Param).WhereNumber('v');
-  Route.Get('/opt/{v?}', C.Param);
-  Route.Get('/rest/{v}', C.Param).Where('v', '.*');
-  Route.Post<TRoleRequest>('/role', C.Role);
-  Route.Get<TPerson>('/people/{person}', C.View);
-  Route.Get('/account', C.Account);
-  Route.Get('/ip', C.IpOf);
-  Route.Get('/go', C.Go);
-  Route.Get('/low', C.Low);
-  Route.Get('/biscuit', C.Biscuit);
-  Route.Get('/breaks', C.Breaks);
-  Route.Get('/break-destructor', C.BreakDestructor);
-  Route.Get('/m/before', C.Account).Middleware(TBefore);
-  Route.Get('/m/back', C.Account).Middleware(TOnTheWayBack);
-  Route.Get('/m/finish', C.Account).Middleware(TBadFinish);
-  Route.Get('/signed/{v}', C.Param).Name('signed').Middleware('signed');
-  Route.Get('/signed2/{v}', C.Param).Name('signed2').Middleware('signed:page');
+  Value := Route.Controller<TC>;
+  Route.Post('/echo', Value.Echo);
+  Route.Get('/echo', Value.Echo);
+  Route.Post('/files', Value.Files);
+  Route.Get('/unguarded/{v}', Value.Param);
+  Route.Get('/slug/{v}', Value.Param).Where('v', '[a-z-]+');
+  Route.Get('/num/{v}', Value.Param).WhereNumber('v');
+  Route.Get('/opt/{v?}', Value.Param);
+  Route.Get('/rest/{v}', Value.Param).Where('v', '.*');
+  Route.Post<TRoleRequest>('/role', Value.Role);
+  Route.Get<TPerson>('/people/{person}', Value.View);
+  Route.Get('/account', Value.Account);
+  Route.Get('/ip', Value.IpOf);
+  Route.Get('/go', Value.Go);
+  Route.Get('/low', Value.Low);
+  Route.Get('/biscuit', Value.Biscuit);
+  Route.Get('/breaks', Value.Breaks);
+  Route.Get('/break-destructor', Value.BreakDestructor);
+  Route.Get('/m/before', Value.Account).Middleware(TBefore);
+  Route.Get('/m/back', Value.Account).Middleware(TOnTheWayBack);
+  Route.Get('/m/finish', Value.Account).Middleware(TBadFinish);
+  Route.Get('/signed/{v}', Value.Param).Name('signed').Middleware('signed');
+  Route.Get('/signed2/{v}', Value.Param).Name('signed2').Middleware('signed:page');
 end;
 
-function Ask(const M, U: string; const Body: string = ''; const Kind: string = ''): TResponse;
+function Ask(const Text, Url: string; const Body: string = ''; const Kind: string = ''): TResponse;
 begin
-  if Kind = '' then Result := App.Handle(M, U, Body) else Result := App.Handle(M, U, Body, ['Content-Type', Kind]);
+  if Kind = '' then Result := App.Handle(Text, Url, Body) else Result := App.Handle(Text, Url, Body, ['Content-Type', Kind]);
 end;
 
-procedure Wait(const Name: string; R: TResponse; Status: Integer; const Body: string);
+procedure Wait(const Name: string; Response: TResponse; Status: Integer; const Body: string);
 begin
-  Ok(Name, (R.Status = Status) and ((Body = '') or (R.Content = Body)), IntToStr(R.Status) + ' ' + R.Content);
+  Ok(Name, (Response.Status = Status) and ((Body = '') or (Response.Content = Body)), IntToStr(Response.Status) + ' ' + Response.Content);
 end;
 
 const
@@ -203,21 +203,21 @@ end;
 
 procedure TestInput;
 var
-  S: string;
+  Text: string;
   I: Integer;
-  R: TResponse;
-  T: QWord;
+  Response: TResponse;
+  Started: QWord;
 begin
-  R := Ask('POST', '/role', '{"role":"admin","role":"admin"}', 'application/json');
-  Wait('Merge beats a repeated key in the JSON', R, 200, '{"role":"common","input":"common"}');
+  Response := Ask('POST', '/role', '{"role":"admin","role":"admin"}', 'application/json');
+  Wait('Merge beats a repeated key in the JSON', Response, 200, '{"role":"common","input":"common"}');
   Wait('duplicate key: the last one wins', Ask('POST', '/echo', '{"a":1,"a":2}', 'application/json'), 200, '');
 
-  R := Ask('POST', '/files', Part('form-data; name="filename"', 'text') + '--XX--', Mp);
-  Wait('text field named filename', R, 200, '{"files":[],"fields":{"filename":"text"}}');
-  R := Ask('POST', '/files', Part('form-data; name="a"; filename="with \"quotes\" ;x=1.txt"', 'abc') + '--XX--', Mp);
-  Wait('file name with quotes and ;', R, 200, '{"files":[{"field":"a","name":"with \"quotes\" ;x=1.txt","size":3}],"fields":{}}');
-  R := Ask('POST', '/files', Part('form-data; name="a"; filename="../../etc/passwd"', 'abc') + '--XX--', Mp);
-  Wait('path in the file name', R, 200, '{"files":[{"field":"a","name":"passwd","size":3}],"fields":{}}');
+  Response := Ask('POST', '/files', Part('form-data; name="filename"', 'text') + '--XX--', Mp);
+  Wait('text field named filename', Response, 200, '{"files":[],"fields":{"filename":"text"}}');
+  Response := Ask('POST', '/files', Part('form-data; name="a"; filename="with \"quotes\" ;x=1.txt"', 'abc') + '--XX--', Mp);
+  Wait('file name with quotes and ;', Response, 200, '{"files":[{"field":"a","name":"with \"quotes\" ;x=1.txt","size":3}],"fields":{}}');
+  Response := Ask('POST', '/files', Part('form-data; name="a"; filename="../../etc/passwd"', 'abc') + '--XX--', Mp);
+  Wait('path in the file name', Response, 200, '{"files":[{"field":"a","name":"passwd","size":3}],"fields":{}}');
   Wait('multipart without an end', Ask('POST', '/files', Part('form-data; name="a"', 'x'), Mp), 400, '');
   Wait('multipart cut at the boundary', Ask('POST', '/files', Part('form-data; name="a"', 'x') + '--X', Mp), 400, '');
   Wait('multipart without a boundary', Ask('POST', '/files', 'x', 'multipart/form-data'), 400, '');
@@ -227,51 +227,51 @@ begin
   Wait('JSON with #0', Ask('POST', '/echo', '{"a":1}'#0'x', 'application/json'), 400, '');
   Wait('lone surrogate', Ask('POST', '/echo', '{"a":"\ud800"}', 'application/json'), 400, '');
   Wait('number 1e999 in Echo', Ask('POST', '/echo', '{"a":1e999}', 'application/json'), 200, '');
-  S := '[1';
-  for I := 1 to 900000 do S := S + ',1';
-  T := GetTickCount64;
-  R := Ask('POST', '/echo', S + ']', 'application/json');
-  Ok('list with 900 thousand items in linear time (' + IntToStr(GetTickCount64 - T) + ' ms)', (R.Status = 200) and (GetTickCount64 - T < 6000));
+  Text := '[1';
+  for I := 1 to 900000 do Text := Text + ',1';
+  Started := GetTickCount64;
+  Response := Ask('POST', '/echo', Text + ']', 'application/json');
+  Ok('list with 900 thousand items in linear time (' + IntToStr(GetTickCount64 - Started) + ' ms)', (Response.Status = 200) and (GetTickCount64 - Started < 6000));
   { each query key is looked up in the body }
-  S := '{"k":1';
-  for I := 1 to 150000 do S := S + ',"k' + IntToStr(I) + '":1';
-  S := S + '}';
-  T := GetTickCount64;
-  R := Ask('POST', '/echo?' + StringReplace(StringOfChar('&', 900), '&', 'zz=1&', [rfReplaceAll]), S, 'application/json');
-  Ok('huge object plus repeated query (' + IntToStr(GetTickCount64 - T) + ' ms)', R.Status = 200);
+  Text := '{"k":1';
+  for I := 1 to 150000 do Text := Text + ',"k' + IntToStr(I) + '":1';
+  Text := Text + '}';
+  Started := GetTickCount64;
+  Response := Ask('POST', '/echo?' + StringReplace(StringOfChar('&', 900), '&', 'zz=1&', [rfReplaceAll]), Text, 'application/json');
+  Ok('huge object plus repeated query (' + IntToStr(GetTickCount64 - Started) + ' ms)', Response.Status = 200);
 end;
 
 { whoever reads the input first may be in an inner scope (a Chunk batch, a Sync job) }
 procedure TestInnerScope;
 var
-  R: TRequest;
-  J: TJson;
+  Request: TRequest;
+  Instance: TJson;
 begin
-  R := MakeRequest('POST', '/x?q=1', '{"a":{"b":[1,2]}}', ['Content-Type', 'application/json']);
-  J := Obj(['fixed', 1]);
+  Request := MakeRequest('POST', '/x?q=1', '{"a":{"b":[1,2]}}', ['Content-Type', 'application/json']);
+  Instance := Obj(['fixed', 1]);
   BeginScope;
-  R.Input('a.b.0');
-  R.Query('q');
-  R.SetAttribute('who', 'anna');
-  R.Merge(['fresh', Obj(['c', ListOf(['x'])])]);
-  J.Put('n', 7);
-  J.Add('list', ListOf([Obj(['d', 'deep'])]));
+  Request.Input('a.b.0');
+  Request.Query('q');
+  Request.SetAttribute('who', 'anna');
+  Request.Merge(['fresh', Obj(['c', ListOf(['x'])])]);
+  Instance.Put('n', 7);
+  Instance.Add('list', ListOf([Obj(['d', 'deep'])]));
   EndScope;
   BeginScope;
   Obj(['dirty', StringOfChar('z', 500)]);
-  Ok('input read in an inner scope stays valid', ObjectToJson(R.All) = '{"a":{"b":[1,2]},"q":"1","fresh":{"c":["x"]}}', ObjectToJson(R.All));
-  Ok('  query and attribute', (R.Query('q') = '1') and (R.Attribute('who') = 'anna'));
-  Ok('  outer tree', ObjectToJson(J) = '{"fixed":1,"n":7,"list":[{"d":"deep"}]}', ObjectToJson(J));
+  Ok('input read in an inner scope stays valid', ObjectToJson(Request.All) = '{"a":{"b":[1,2]},"q":"1","fresh":{"c":["x"]}}', ObjectToJson(Request.All));
+  Ok('  query and attribute', (Request.Query('q') = '1') and (Request.Attribute('who') = 'anna'));
+  Ok('  outer tree', ObjectToJson(Instance) = '{"fixed":1,"n":7,"list":[{"d":"deep"}]}', ObjectToJson(Instance));
   EndScope;
 end;
 
 procedure TestTextAndTime;
 
-  function Hour(const S: string): string;
+  function Hour(const Text: string): string;
   var
-    D: TDateTime;
+    Moment: TDateTime;
   begin
-    if ParseIsoDate(S, D) then Result := FormatDateTime('hh:nn', D) else Result := 'invalid';
+    if ParseIsoDate(Text, Moment) then Result := FormatDateTime('hh:nn', Moment) else Result := 'invalid';
   end;
 
 begin
@@ -290,7 +290,7 @@ end;
 
 procedure TestUrls;
 var
-  R: TResponse;
+  Response: TResponse;
 begin
   Wait('%2F stays inside the parameter', Ask('GET', '/unguarded/a%2Fb'), 200, '{"v":"a/b"}');
   Wait('%00 in the parameter', Ask('GET', '/unguarded/a%00b'), 200, '');
@@ -309,21 +309,21 @@ begin
   Wait('controller keeps no state 1', Ask('GET', '/account'), 200, '{"n":1}');
   Wait('controller keeps no state 2', Ask('GET', '/account'), 200, '{"n":1}');
   Wait('_method does not change the verb', Ask('POST', '/echo?_method=DELETE'), 200, '');
-  R := Ask('HEAD', '/account');
-  Ok('HEAD without a body', (R.Status = 200) and (R.Content = ''));
+  Response := Ask('HEAD', '/account');
+  Ok('HEAD without a body', (Response.Status = 200) and (Response.Content = ''));
   Wait('OPTIONS', Ask('OPTIONS', '/echo'), 200, '');
 end;
 
 procedure TestHeaders;
 var
-  R: TResponse;
+  Response: TResponse;
 begin
-  R := Ask('GET', '/go?to=/x%0D%0ASet-Cookie:%20a=b');
-  Ok('redirect with CRLF', (R.Status = 500) and (Pos(#10, R.Headers) = 0), IntToStr(R.Status) + R.Headers);
-  R := Ask('GET', '/low?name=a%22%3B%20filename%3Dbad.exe%0D%0AX-A:%201');
-  Ok('Content-Disposition with quotes and CRLF', (R.Status = 200) and (Pos(#10, R.Headers) = 0) and (Pos('"a"', R.Headers) = 0), R.Headers);
-  R := Ask('GET', '/biscuit?v=a%3B%20Domain%3Dx%0D%0AX:1');
-  Ok('hostile cookie value', (R.Status = 204) and (Pos('a%3B%20Domain%3Dx%0D%0AX%3A1;', R.Headers) > 0), R.Headers);
+  Response := Ask('GET', '/go?to=/x%0D%0ASet-Cookie:%20a=b');
+  Ok('redirect with CRLF', (Response.Status = 500) and (Pos(#10, Response.Headers) = 0), IntToStr(Response.Status) + Response.Headers);
+  Response := Ask('GET', '/low?name=a%22%3B%20filename%3Dbad.exe%0D%0AX-A:%201');
+  Ok('Content-Disposition with quotes and CRLF', (Response.Status = 200) and (Pos(#10, Response.Headers) = 0) and (Pos('"a"', Response.Headers) = 0), Response.Headers);
+  Response := Ask('GET', '/biscuit?v=a%3B%20Domain%3Dx%0D%0AX:1');
+  Ok('hostile cookie value', (Response.Status = 204) and (Pos('a%3B%20Domain%3Dx%0D%0AX%3A1;', Response.Headers) > 0), Response.Headers);
   Wait('hostile cookie attribute', Ask('GET', '/biscuit?v=a&path=/%3B%20Domain%3Dx'), 500, '');
 end;
 
@@ -339,13 +339,13 @@ end;
 
 procedure TestCors;
 
-  function Origin(const M, U, O: string): string;
+  function Origin(const Text, Url, Other: string): string;
   var
-    R: TResponse;
+    Response: TResponse;
   begin
-    if M = 'OPTIONS' then R := App.Handle(M, U, '', ['Origin', O, 'Access-Control-Request-Method', 'DELETE', 'Access-Control-Request-Headers', 'X-One'])
-    else R := App.Handle(M, U, '', ['Origin', O]);
-    Result := R.GetHeader('Access-Control-Allow-Origin') + '|' + R.GetHeader('Access-Control-Allow-Credentials') + '|' + R.GetHeader('Access-Control-Allow-Methods');
+    if Text = 'OPTIONS' then Response := App.Handle(Text, Url, '', ['Origin', Other, 'Access-Control-Request-Method', 'DELETE', 'Access-Control-Request-Headers', 'X-One'])
+    else Response := App.Handle(Text, Url, '', ['Origin', Other]);
+    Result := Response.GetHeader('Access-Control-Allow-Origin') + '|' + Response.GetHeader('Access-Control-Allow-Credentials') + '|' + Response.GetHeader('Access-Control-Allow-Methods');
   end;
 
 begin
@@ -370,35 +370,35 @@ end;
 
 procedure TestSignature;
 var
-  U, V: string;
+  Text, Value: string;
 
-  function Path(const S: string): string;
+  function Path(const Content: string): string;
   begin
-    Result := Copy(S, Length('http://localhost') + 1, MaxInt);
+    Result := Copy(Content, Length('http://localhost') + 1, MaxInt);
   end;
 
 begin
-  U := Path(Url.SignedRoute('signed', ['v', 'john & co/x', 'b', 2, 'a', 'one two']));
-  Wait('signed with accent, space and slash', Ask('GET', U), 200, '{"v":"john & co/x"}');
-  Wait('  tampered', Ask('GET', StringReplace(U, 'b=2', 'b=3', [])), 403, '');
-  Wait('  extra parameter', Ask('GET', U + '&c=1'), 403, '');
-  Wait('  repeated signature', Ask('GET', U + '&signature=x'), 403, '');
-  Wait('  signature as a list', Ask('GET', U + '&signature[]=x'), 403, '');
-  V := StringReplace(U, 'b=2&a=one%20two', 'a=one%20two&b=2', []);
-  Wait('  reordered', Ask('GET', V), 403, '');
+  Text := Path(Url.SignedRoute('signed', ['v', 'john & co/x', 'b', 2, 'a', 'one two']));
+  Wait('signed with accent, space and slash', Ask('GET', Text), 200, '{"v":"john & co/x"}');
+  Wait('  tampered', Ask('GET', StringReplace(Text, 'b=2', 'b=3', [])), 403, '');
+  Wait('  extra parameter', Ask('GET', Text + '&c=1'), 403, '');
+  Wait('  repeated signature', Ask('GET', Text + '&signature=x'), 403, '');
+  Wait('  signature as a list', Ask('GET', Text + '&signature[]=x'), 403, '');
+  Value := StringReplace(Text, 'b=2&a=one%20two', 'a=one%20two&b=2', []);
+  Wait('  reordered', Ask('GET', Value), 403, '');
   Wait('  no signature', Ask('GET', '/signed/1'), 403, '');
-  U := Path(Url.TemporarySignedRoute('signed', Now - OneMinute, ['v', 1]));
-  Wait('expired', Ask('GET', U), 403, '');
-  Wait('  with expires changed', Ask('GET', StringReplace(U, 'expires=', 'expires=9', [])), 403, '');
+  Text := Path(Url.TemporarySignedRoute('signed', Now - OneMinute, ['v', 1]));
+  Wait('expired', Ask('GET', Text), 403, '');
+  Wait('  with expires changed', Ask('GET', StringReplace(Text, 'expires=', 'expires=9', [])), 403, '');
   Wait('ignored parameter', Ask('GET', Path(Url.SignedRoute('signed2', ['v', 1])) + '&page=2'), 200, '');
 end;
 
 procedure TestErrors;
 var
-  R: TResponse;
+  Response: TResponse;
 begin
-  R := Ask('GET', '/breaks');
-  Ok('500 without details', (R.Status = 500) and (Pos('secret', R.Content) = 0), R.Content);
+  Response := Ask('GET', '/breaks');
+  Ok('500 without details', (Response.Status = 500) and (Pos('secret', Response.Content) = 0), Response.Content);
   Wait('exception before Next', Ask('GET', '/m/before'), 500, '');
   Wait('exception on the way back', Ask('GET', '/m/back'), 418, '{"message":"on the way back"}');
   Entries.Clear;
@@ -417,35 +417,35 @@ end;
 
 procedure TestContainer;
 var
-  C: TContainer;
+  Container: TContainer;
   I: Integer;
 begin
-  C := TContainer.Create;
+  Container := TContainer.Create;
   try
-    C.Scoped(TPerRequest);
-    C.Bind(IDebugged, TPerRequest);
-    C.Singleton(TKeepRequest);
+    Container.Scoped(TPerRequest);
+    Container.Bind(IDebugged, TPerRequest);
+    Container.Singleton(TKeepRequest);
     try
-      C.CheckAll;
+      Container.CheckAll;
       Ok('singleton that reaches a Scoped through an interface: error at startup', False);
     except
       on E: EContainer do Ok('singleton that reaches a Scoped through an interface: error at startup', True);
     end;
   finally
-    C.Free;
+    Container.Free;
   end;
-  C := TContainer.Create;
+  Container := TContainer.Create;
   try
-    C.Singleton(TNeverStarts);
+    Container.Singleton(TNeverStarts);
     for I := 1 to 50 do
       try
-        C.Make<TNeverStarts>;
+        Container.Make<TNeverStarts>;
       except
         on EBad do;
       end;
     Ok('singleton that fails on creation does not pile up', Dead = 50, IntToStr(Dead));
   finally
-    C.Free;
+    Container.Free;
   end;
 end;
 

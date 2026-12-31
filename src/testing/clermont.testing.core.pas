@@ -31,24 +31,24 @@ type
     function IsNumber: Boolean;
     function AsFloat: Double;
   public
-    class operator := (V: Int64): TTestValue;
-    class operator := (V: QWord): TTestValue;
-    class operator := (const V: string): TTestValue;
-    class operator := (V: Double): TTestValue;
-    class operator := (V: Currency): TTestValue;
-    class operator := (V: TDateTime): TTestValue;
-    class operator := (V: TDate): TTestValue;
-    class operator := (V: Boolean): TTestValue;
-    class operator := (V: TObject): TTestValue;
-    class operator := (const V: Carbon): TTestValue;
-    class operator := (const V: TNullInt): TTestValue;
-    class operator := (const V: TNullInt32): TTestValue;
-    class operator := (const V: TNullFloat): TTestValue;
-    class operator := (const V: TNullMoney): TTestValue;
-    class operator := (const V: TNullText): TTestValue;
-    class operator := (const V: TNullBool): TTestValue;
-    class operator := (const V: TNullDateTime): TTestValue;
-    class operator := (const V: TNullDate): TTestValue;
+    class operator := (Value: Int64): TTestValue;
+    class operator := (Value: QWord): TTestValue;
+    class operator := (const Value: string): TTestValue;
+    class operator := (Float: Double): TTestValue;
+    class operator := (Amount: Currency): TTestValue;
+    class operator := (Float: TDateTime): TTestValue;
+    class operator := (Day: TDate): TTestValue;
+    class operator := (Flag: Boolean): TTestValue;
+    class operator := (Instance: TObject): TTestValue;
+    class operator := (const Moment: Carbon): TTestValue;
+    class operator := (const NullInt: TNullInt): TTestValue;
+    class operator := (const NullInt: TNullInt32): TTestValue;
+    class operator := (const NullFloat: TNullFloat): TTestValue;
+    class operator := (const NullMoney: TNullMoney): TTestValue;
+    class operator := (const NullText: TNullText): TTestValue;
+    class operator := (const NullBool: TNullBool): TTestValue;
+    class operator := (const DateTime: TNullDateTime): TTestValue;
+    class operator := (const NullDate: TNullDate): TTestValue;
     { how it appears in messages: 'text', 10, null, TCustomer }
     function Show: string;
     function IsNull: Boolean;
@@ -82,7 +82,7 @@ type
     procedure AssertCount(Expected: Integer; List: TManagedList; const Msg: string = ''); overload;
     procedure AssertCount(Expected: Integer; List: TJson; const Msg: string = ''); overload;
     procedure AssertCount(Expected: Integer; const List: array of string; const Msg: string = ''); overload;
-    { AssertCount(2, Length(X)) works for any array }
+    { AssertCount(2, Length(Items)) works for any array }
     procedure AssertCount(Expected, Actual: Integer; const Msg: string = ''); overload;
     procedure AssertContains(const Needle: string; const List: array of string; const Msg: string = ''); overload;
     procedure AssertContains(Item: TObject; List: TManagedList; const Msg: string = ''); overload;
@@ -95,20 +95,20 @@ type
     { '/^[a-z]+$/i' }
     procedure AssertMatchesRegularExpression(const Pattern, Text: string; const Msg: string = '');
     procedure AssertDoesNotMatchRegularExpression(const Pattern, Text: string; const Msg: string = '');
-    { expected value first: AssertGreaterThan(5, X) = X > 5 }
+    { expected value first: AssertGreaterThan(5, Value) = Value > 5 }
     procedure AssertGreaterThan(Expected, Actual: Double; const Msg: string = '');
     procedure AssertGreaterThanOrEqual(Expected, Actual: Double; const Msg: string = '');
     procedure AssertLessThan(Expected, Actual: Double; const Msg: string = '');
     procedure AssertLessThanOrEqual(Expected, Actual: Double; const Msg: string = '');
-    procedure AssertInstanceOf(C: TClass; Actual: TObject; const Msg: string = '');
-    procedure AssertNotInstanceOf(C: TClass; Actual: TObject; const Msg: string = '');
+    procedure AssertInstanceOf(ClassRef: TClass; Actual: TObject; const Msg: string = '');
+    procedure AssertNotInstanceOf(ClassRef: TClass; Actual: TObject; const Msg: string = '');
     procedure AssertFileExists(const FileName: string; const Msg: string = '');
     procedure AssertFileDoesNotExist(const FileName: string; const Msg: string = '');
     procedure AssertDirectoryExists(const Dir: string; const Msg: string = '');
     { two equal JSON texts, ignoring whitespace and key order }
     procedure AssertJsonStringEqualsJsonString(const Expected, Actual: string; const Msg: string = '');
-    { Method must raise C (or a descendant); MsgPart, if given, must appear in the message }
-    procedure AssertThrows(C: ExceptClass; Method: TTestMethod; const MsgPart: string = '');
+    { Method must raise Value (or a descendant); MsgPart, if given, must appear in the message }
+    procedure AssertThrows(Value: ExceptClass; Method: TTestMethod; const MsgPart: string = '');
     procedure AssertDoesntThrow(Method: TTestMethod);
     procedure MarkTestSkipped(const Msg: string = '');
     procedure MarkTestIncomplete(const Msg: string = '');
@@ -127,13 +127,13 @@ function JoinMessage(const Custom, Default: string): string;
 { JSON equality: numbers by value, text differs from number. Subset: Expected may have fewer keys }
 function JsonEquals(Expected, Actual: TJson; Subset: Boolean = False): Boolean;
 { new tree, values only: resolves objects held by reference (models, lists) }
-function PlainJson(J: TJson): TJson;
+function PlainJson(Json: TJson): TJson;
 { indented. SortKeys: to compare regardless of order }
-function PrettyJson(J: TJson; SortKeys: Boolean = False): string;
+function PrettyJson(Json: TJson; SortKeys: Boolean = False): string;
 { '-' lines only in Expected, '+' only in Actual, with the matching ones around them }
 function LineDiff(const Expected, Actual: string): string;
 { cuts huge texts }
-function Shorten(const S: string; Max: Integer = 3000): string;
+function Shorten(const Text: string; Max: Integer = 3000): string;
 
 var
   { since the start of the current test }
@@ -165,147 +165,147 @@ begin
   if Custom = '' then Result := Default else Result := Custom + #10 + Default;
 end;
 
-function Shorten(const S: string; Max: Integer): string;
+function Shorten(const Text: string; Max: Integer): string;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  if Length(S) <= Max then Exit(S);
-  N := Max;
+  if Length(Text) <= Max then Exit(Text);
+  Count := Max;
   { does not cut a character in half }
-  while (N > 0) and (Ord(S[N + 1]) and $C0 = $80) do Dec(N);
-  Result := Copy(S, 1, N) + '... (' + IntToStr(Length(S)) + ' bytes)';
+  while (Count > 0) and (Ord(Text[Count + 1]) and $C0 = $80) do Dec(Count);
+  Result := Copy(Text, 1, Count) + '... (' + IntToStr(Length(Text)) + ' bytes)';
 end;
 
 { ---------- TTestValue ---------- }
 
-class operator TTestValue.:= (V: Int64): TTestValue;
+class operator TTestValue.:= (Value: Int64): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkInt;
-  Result.FInt := V;
+  Result.FInt := Value;
 end;
 
-class operator TTestValue.:= (V: QWord): TTestValue;
+class operator TTestValue.:= (Value: QWord): TTestValue;
 begin
   Result := Default(TTestValue);
-  if V <= QWord(High(Int64)) then Result.FKind := tkInt else Result.FKind := tkUInt;
-  Result.FInt := Int64(V);
+  if Value <= QWord(High(Int64)) then Result.FKind := tkInt else Result.FKind := tkUInt;
+  Result.FInt := Int64(Value);
 end;
 
-class operator TTestValue.:= (const V: string): TTestValue;
+class operator TTestValue.:= (const Value: string): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkText;
-  Result.FText := V;
+  Result.FText := Value;
 end;
 
-class operator TTestValue.:= (V: Double): TTestValue;
+class operator TTestValue.:= (Float: Double): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkFloat;
-  Result.FFloat := V;
+  Result.FFloat := Float;
 end;
 
-class operator TTestValue.:= (V: Currency): TTestValue;
+class operator TTestValue.:= (Amount: Currency): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkMoney;
-  Result.FInt := PInt64(@V)^;
+  Result.FInt := PInt64(@Amount)^;
 end;
 
-class operator TTestValue.:= (V: TDateTime): TTestValue;
+class operator TTestValue.:= (Float: TDateTime): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkDate;
-  Result.FFloat := V;
+  Result.FFloat := Float;
 end;
 
-class operator TTestValue.:= (V: TDate): TTestValue;
+class operator TTestValue.:= (Day: TDate): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkDate;
-  Result.FFloat := V;
+  Result.FFloat := Day;
 end;
 
-class operator TTestValue.:= (V: Boolean): TTestValue;
+class operator TTestValue.:= (Flag: Boolean): TTestValue;
 begin
   Result := Default(TTestValue);
   Result.FKind := tkBool;
-  Result.FInt := Ord(V);
+  Result.FInt := Ord(Flag);
 end;
 
-class operator TTestValue.:= (V: TObject): TTestValue;
+class operator TTestValue.:= (Instance: TObject): TTestValue;
 begin
   Result := Default(TTestValue);
-  Result.FObj := V;
-  if V <> nil then Result.FKind := tkObj;
+  Result.FObj := Instance;
+  if Instance <> nil then Result.FKind := tkObj;
 end;
 
-class operator TTestValue.:= (const V: Carbon): TTestValue;
+class operator TTestValue.:= (const Moment: Carbon): TTestValue;
 begin
-  Result := V.ToDateTime;
+  Result := Moment.ToDateTime;
 end;
 
-class operator TTestValue.:= (const V: TNullInt): TTestValue;
+class operator TTestValue.:= (const NullInt: TNullInt): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if NullInt.IsNull then Result := Default(TTestValue) else Result := NullInt.Value;
 end;
 
-class operator TTestValue.:= (const V: TNullInt32): TTestValue;
+class operator TTestValue.:= (const NullInt: TNullInt32): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := Int64(V.Value);
+  if NullInt.IsNull then Result := Default(TTestValue) else Result := Int64(NullInt.Value);
 end;
 
-class operator TTestValue.:= (const V: TNullFloat): TTestValue;
+class operator TTestValue.:= (const NullFloat: TNullFloat): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if NullFloat.IsNull then Result := Default(TTestValue) else Result := NullFloat.Value;
 end;
 
-class operator TTestValue.:= (const V: TNullMoney): TTestValue;
+class operator TTestValue.:= (const NullMoney: TNullMoney): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if NullMoney.IsNull then Result := Default(TTestValue) else Result := NullMoney.Value;
 end;
 
-class operator TTestValue.:= (const V: TNullText): TTestValue;
+class operator TTestValue.:= (const NullText: TNullText): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if NullText.IsNull then Result := Default(TTestValue) else Result := NullText.Value;
 end;
 
-class operator TTestValue.:= (const V: TNullBool): TTestValue;
+class operator TTestValue.:= (const NullBool: TNullBool): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if NullBool.IsNull then Result := Default(TTestValue) else Result := NullBool.Value;
 end;
 
-class operator TTestValue.:= (const V: TNullDateTime): TTestValue;
+class operator TTestValue.:= (const DateTime: TNullDateTime): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if DateTime.IsNull then Result := Default(TTestValue) else Result := DateTime.Value;
 end;
 
-class operator TTestValue.:= (const V: TNullDate): TTestValue;
+class operator TTestValue.:= (const NullDate: TNullDate): TTestValue;
 begin
-  if V.IsNull then Result := Default(TTestValue) else Result := V.Value;
+  if NullDate.IsNull then Result := Default(TTestValue) else Result := NullDate.Value;
 end;
 
 { a scalar TJson becomes the value itself: AssertEquals(1, Response.Json('id')) }
 function TTestValue.Scalar: TTestValue;
 var
-  J: TJson;
-  N: Int64;
-  D: Double;
+  Instance: TJson;
+  Count: Int64;
+  Number: Double;
 begin
   Result := Self;
   if (FKind <> tkObj) or not (FObj is TJson) then Exit;
-  J := PlainJson(TJson(FObj));
-  case J.Kind of
+  Instance := PlainJson(TJson(FObj));
+  case Instance.Kind of
     jkNull: Result := Default(TTestValue);
-    jkBool: Result := J.AsBool;
-    jkString: Result := J.Text;
+    jkBool: Result := Instance.AsBool;
+    jkString: Result := Instance.Text;
     jkNumber:
-      if J.TryInt(N) then Result := N
-      else if J.TryFloat(D) then Result := D
-      else Result := J.Text;
+      if Instance.TryInt(Count) then Result := Count
+      else if Instance.TryFloat(Number) then Result := Number
+      else Result := Instance.Text;
   else
-    Result.FObj := J;
+    Result.FObj := Instance;
   end;
 end;
 
@@ -330,75 +330,75 @@ begin
   Result := (FKind = tkNil) or ((FKind = tkObj) and (FObj is TJson) and (PlainJson(TJson(FObj)).Kind = jkNull));
 end;
 
-function FloatText(V: Double): string;
+function FloatText(Number: Double): string;
 var
-  F: TFormatSettings;
+  Settings: TFormatSettings;
 begin
-  F := DefaultFormatSettings;
-  F.DecimalSeparator := '.';
-  Result := FloatToStrF(V, ffGeneral, 15, 0, F);
+  Settings := DefaultFormatSettings;
+  Settings.DecimalSeparator := '.';
+  Result := FloatToStrF(Number, ffGeneral, 15, 0, Settings);
 end;
 
 function TTestValue.Show: string;
 var
-  V: TTestValue;
+  TestValue: TTestValue;
 begin
-  V := Scalar;
-  case V.FKind of
+  TestValue := Scalar;
+  case TestValue.FKind of
     tkNil: Result := 'null';
-    tkInt: Result := IntToStr(V.FInt);
-    tkUInt: Result := IntToStr(QWord(V.FInt));
-    tkFloat, tkMoney: Result := FloatText(V.AsFloat);
-    tkDate: Result := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss"."zzz', V.FFloat);
-    tkBool: if V.FInt <> 0 then Result := 'true' else Result := 'false';
-    tkText: Result := '''' + V.FText + '''';
+    tkInt: Result := IntToStr(TestValue.FInt);
+    tkUInt: Result := IntToStr(QWord(TestValue.FInt));
+    tkFloat, tkMoney: Result := FloatText(TestValue.AsFloat);
+    tkDate: Result := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss"."zzz', TestValue.FFloat);
+    tkBool: if TestValue.FInt <> 0 then Result := 'true' else Result := 'false';
+    tkText: Result := '''' + TestValue.FText + '''';
   else
-    if V.FObj is TJson then Result := PrettyJson(TJson(V.FObj))
-    else Result := 'object ' + V.FObj.ClassName;
+    if TestValue.FObj is TJson then Result := PrettyJson(TJson(TestValue.FObj))
+    else Result := 'object ' + TestValue.FObj.ClassName;
   end;
 end;
 
-function SameValues(const A, B: TTestValue): Boolean;
+function SameValues(const Left, Right: TTestValue): Boolean;
 begin
-  if (A.FKind = tkNil) or (B.FKind = tkNil) then Exit(A.FKind = B.FKind);
-  if A.IsNumber and B.IsNumber then
+  if (Left.FKind = tkNil) or (Right.FKind = tkNil) then Exit(Left.FKind = Right.FKind);
+  if Left.IsNumber and Right.IsNumber then
   begin
-    if (A.FKind = B.FKind) and (A.FKind <> tkFloat) then Exit(A.FInt = B.FInt);
-    if (A.FKind in [tkInt, tkUInt]) and (B.FKind in [tkInt, tkUInt]) then Exit(False);
+    if (Left.FKind = Right.FKind) and (Left.FKind <> tkFloat) then Exit(Left.FInt = Right.FInt);
+    if (Left.FKind in [tkInt, tkUInt]) and (Right.FKind in [tkInt, tkUInt]) then Exit(False);
     { money vs literal: 10.1 is not exact in Double; the fourth decimal decides }
-    if (A.FKind = tkMoney) or (B.FKind = tkMoney) then Exit(Abs(A.AsFloat - B.AsFloat) < 0.00005);
-    Exit(A.AsFloat = B.AsFloat);
+    if (Left.FKind = tkMoney) or (Right.FKind = tkMoney) then Exit(Abs(Left.AsFloat - Right.AsFloat) < 0.00005);
+    Exit(Left.AsFloat = Right.AsFloat);
   end;
-  if A.FKind <> B.FKind then Exit(False);
-  case A.FKind of
-    tkBool: Result := A.FInt = B.FInt;
-    tkText: Result := A.FText = B.FText;
-    tkDate: Result := Abs(A.FFloat - B.FFloat) * MSecsPerDay < 0.5;
+  if Left.FKind <> Right.FKind then Exit(False);
+  case Left.FKind of
+    tkBool: Result := Left.FInt = Right.FInt;
+    tkText: Result := Left.FText = Right.FText;
+    tkDate: Result := Abs(Left.FFloat - Right.FFloat) * MSecsPerDay < 0.5;
   else
-    if (A.FObj is TJson) and (B.FObj is TJson) then Result := JsonEquals(TJson(A.FObj), TJson(B.FObj))
-    else Result := A.FObj = B.FObj;
+    if (Left.FObj is TJson) and (Right.FObj is TJson) then Result := JsonEquals(TJson(Left.FObj), TJson(Right.FObj))
+    else Result := Left.FObj = Right.FObj;
   end;
 end;
 
 { ---------- JSON ---------- }
 
-function PlainJson(J: TJson): TJson;
+function PlainJson(Json: TJson): TJson;
 begin
-  if J = nil then Exit(TJson.New(jkNull));
-  Result := ParseJson(ObjectToJson(J));
+  if Json = nil then Exit(TJson.New(jkNull));
+  Result := ParseJson(ObjectToJson(Json));
 end;
 
-function SameNumber(A, B: TJson): Boolean;
+function SameNumber(Left, Right: TJson): Boolean;
 var
-  X, Y: Double;
+  Number, Amount: Double;
 begin
-  if A.Text = B.Text then Exit(True);
-  Result := A.TryFloat(X) and B.TryFloat(Y) and (X = Y);
+  if Left.Text = Right.Text then Exit(True);
+  Result := Left.TryFloat(Number) and Right.TryFloat(Amount) and (Number = Amount);
 end;
 
 function JsonEquals(Expected, Actual: TJson; Subset: Boolean): Boolean;
 var
-  A, B: TJson;
+  Left, Right: TJson;
 begin
   if Expected.Kind <> Actual.Kind then Exit(False);
   case Expected.Kind of
@@ -408,81 +408,81 @@ begin
     jkArray:
       begin
         if (Expected.Count > Actual.Count) or (not Subset and (Expected.Count <> Actual.Count)) then Exit(False);
-        A := Expected.First;
-        B := Actual.First;
-        while A <> nil do
+        Left := Expected.First;
+        Right := Actual.First;
+        while Left <> nil do
         begin
-          if not JsonEquals(A, B, Subset) then Exit(False);
-          A := A.Next;
-          B := B.Next;
+          if not JsonEquals(Left, Right, Subset) then Exit(False);
+          Left := Left.Next;
+          Right := Right.Next;
         end;
         Result := True;
       end;
   else
     if not Subset and (Expected.Count <> Actual.Count) then Exit(False);
-    A := Expected.First;
-    while A <> nil do
+    Left := Expected.First;
+    while Left <> nil do
     begin
-      B := Actual.Find(A.Key);
-      if (B = nil) or not JsonEquals(A, B, Subset) then Exit(False);
-      A := A.Next;
+      Right := Actual.Find(Left.Key);
+      if (Right = nil) or not JsonEquals(Left, Right, Subset) then Exit(False);
+      Left := Left.Next;
     end;
     Result := True;
   end;
 end;
 
-function PrettyJson(J: TJson; SortKeys: Boolean): string;
+function PrettyJson(Json: TJson; SortKeys: Boolean): string;
 
-  procedure Put(N: TJson; const Indent: string);
+  procedure Put(Node: TJson; const Indent: string);
   var
-    C: TJson;
-    L: TStringList;
+    Child: TJson;
+    Lines: TStringList;
     I: Integer;
     Item: TJson;
   begin
-    if not (N.Kind in [jkArray, jkObject]) then
+    if not (Node.Kind in [jkArray, jkObject]) then
     begin
-      case N.Kind of
+      case Node.Kind of
         jkNull: Result := Result + 'null';
-        jkString: Result := Result + JsonString(N.Text);
+        jkString: Result := Result + JsonString(Node.Text);
       else
-        Result := Result + N.Text;
+        Result := Result + Node.Text;
       end;
       Exit;
     end;
-    if N.First = nil then
+    if Node.First = nil then
     begin
-      if N.Kind = jkArray then Result := Result + '[]' else Result := Result + '{}';
+      if Node.Kind = jkArray then Result := Result + '[]' else Result := Result + '{}';
       Exit;
     end;
-    L := TStringList.Create;
+    Lines := TStringList.Create;
     try
-      C := N.First;
-      while C <> nil do
+      Child := Node.First;
+      while Child <> nil do
       begin
-        L.AddObject(C.Key, C);
-        C := C.Next;
+        Lines.AddObject(Child.Key, Child);
+        Child := Child.Next;
       end;
-      if SortKeys and (N.Kind = jkObject) then L.Sort;
-      if N.Kind = jkArray then Result := Result + '['#10 else Result := Result + '{'#10;
-      for I := 0 to L.Count - 1 do
+      if SortKeys and (Node.Kind = jkObject) then Lines.Sort;
+      if Node.Kind = jkArray then Result := Result + '['#10 else Result := Result + '{'#10;
+      for I := 0 to Lines.Count - 1 do
       begin
-        Item := TJson(L.Objects[I]);
+        Item := TJson(Lines.Objects[I]);
         Result := Result + Indent + '    ';
-        if N.Kind = jkObject then Result := Result + JsonString(L[I]) + ': ';
+        if Node.Kind = jkObject then Result := Result + JsonString(Lines[I]) + ': ';
         Put(Item, Indent + '    ');
-        if I < L.Count - 1 then Result := Result + ',';
+        if I < Lines.Count - 1 then Result := Result + ',';
         Result := Result + #10;
       end;
-      if N.Kind = jkArray then Result := Result + Indent + ']' else Result := Result + Indent + '}';
+      if Node.Kind = jkArray then Result := Result + Indent + ']' else Result := Result + Indent + '}';
     finally
-      L.Free;
+      Lines.Free;
     end;
   end;
 
 begin
   Result := '';
-  Put(J, '');
+  Put(Json, '');
 end;
 
 function LineDiff(const Expected, Actual: string): string;
@@ -491,45 +491,45 @@ const
   MaxLines = 1000;
   Around = 3;
 var
-  A, B, Lines: TStringList;
-  T: array of array of Word;
+  Left, Right, Lines: TStringList;
+  Numbers: array of array of Word;
   I, K, First, Last: Integer;
   Keep: array of Boolean;
   Hidden: Boolean;
 begin
-  A := TStringList.Create;
-  B := TStringList.Create;
+  Left := TStringList.Create;
+  Right := TStringList.Create;
   Lines := TStringList.Create;
   try
-    A.Text := Expected;
-    B.Text := Actual;
-    if (A.Count > MaxLines) or (B.Count > MaxLines) then
+    Left.Text := Expected;
+    Right.Text := Actual;
+    if (Left.Count > MaxLines) or (Right.Count > MaxLines) then
       Exit('--- Expected'#10 + Shorten(Expected) + #10'+++ Received'#10 + Shorten(Actual));
     { longest common subsequence }
-    T := nil;
-    SetLength(T, A.Count + 1, B.Count + 1);
-    for I := A.Count - 1 downto 0 do
-      for K := B.Count - 1 downto 0 do
-        if A[I] = B[K] then T[I][K] := T[I + 1][K + 1] + 1
-        else if T[I + 1][K] >= T[I][K + 1] then T[I][K] := T[I + 1][K]
-        else T[I][K] := T[I][K + 1];
+    Numbers := nil;
+    SetLength(Numbers, Left.Count + 1, Right.Count + 1);
+    for I := Left.Count - 1 downto 0 do
+      for K := Right.Count - 1 downto 0 do
+        if Left[I] = Right[K] then Numbers[I][K] := Numbers[I + 1][K + 1] + 1
+        else if Numbers[I + 1][K] >= Numbers[I][K + 1] then Numbers[I][K] := Numbers[I + 1][K]
+        else Numbers[I][K] := Numbers[I][K + 1];
     I := 0;
     K := 0;
-    while (I < A.Count) or (K < B.Count) do
-      if (I < A.Count) and (K < B.Count) and (A[I] = B[K]) then
+    while (I < Left.Count) or (K < Right.Count) do
+      if (I < Left.Count) and (K < Right.Count) and (Left[I] = Right[K]) then
       begin
-        Lines.Add(' ' + A[I]);
+        Lines.Add(' ' + Left[I]);
         Inc(I);
         Inc(K);
       end
-      else if (K = B.Count) or ((I < A.Count) and (T[I + 1][K] >= T[I][K + 1])) then
+      else if (K = Right.Count) or ((I < Left.Count) and (Numbers[I + 1][K] >= Numbers[I][K + 1])) then
       begin
-        Lines.Add('-' + A[I]);
+        Lines.Add('-' + Left[I]);
         Inc(I);
       end
       else
       begin
-        Lines.Add('+' + B[K]);
+        Lines.Add('+' + Right[K]);
         Inc(K);
       end;
     { only the lines near a difference }
@@ -558,8 +558,8 @@ begin
         Hidden := True;
       end;
   finally
-    A.Free;
-    B.Free;
+    Left.Free;
+    Right.Free;
     Lines.Free;
   end;
 end;
@@ -590,23 +590,23 @@ end;
 
 procedure TAssert.AssertEquals(const Expected, Actual: TTestValue; const Msg: string);
 var
-  A, B: TTestValue;
+  Left, Right: TTestValue;
 begin
   CountAssertion;
-  A := Expected.Scalar;
-  B := Actual.Scalar;
-  if SameValues(A, B) then Exit;
-  if (A.FKind = tkObj) and (B.FKind = tkObj) and (A.FObj is TJson) and (B.FObj is TJson) then
-    AssertionFailed(JoinMessage(Msg, Describe(PrettyJson(TJson(A.FObj), True), PrettyJson(TJson(B.FObj), True))));
-  AssertionFailed(JoinMessage(Msg, Describe(A.Show, B.Show)));
+  Left := Expected.Scalar;
+  Right := Actual.Scalar;
+  if SameValues(Left, Right) then Exit;
+  if (Left.FKind = tkObj) and (Right.FKind = tkObj) and (Left.FObj is TJson) and (Right.FObj is TJson) then
+    AssertionFailed(JoinMessage(Msg, Describe(PrettyJson(TJson(Left.FObj), True), PrettyJson(TJson(Right.FObj), True))));
+  AssertionFailed(JoinMessage(Msg, Describe(Left.Show, Right.Show)));
 end;
 
-function ListText(const A: array of string): string;
+function ListText(const Items: array of string): string;
 var
   I: Integer;
 begin
   Result := '[';
-  for I := 0 to High(A) do Result := Result + #10'    ''' + A[I] + '''';
+  for I := 0 to High(Items) do Result := Result + #10'    ''' + Items[I] + '''';
   Result := Result + #10']';
 end;
 
@@ -624,16 +624,16 @@ end;
 
 procedure TAssert.AssertEquals(const Expected, Actual: array of Int64; const Msg: string);
 var
-  A, B: TStringArray;
+  Left, Right: TStringArray;
   I: Integer;
 begin
-  A := nil;
-  B := nil;
-  SetLength(A, Length(Expected));
-  SetLength(B, Length(Actual));
-  for I := 0 to High(A) do A[I] := IntToStr(Expected[I]);
-  for I := 0 to High(B) do B[I] := IntToStr(Actual[I]);
-  AssertEquals(A, B, Msg);
+  Left := nil;
+  Right := nil;
+  SetLength(Left, Length(Expected));
+  SetLength(Right, Length(Actual));
+  for I := 0 to High(Left) do Left[I] := IntToStr(Expected[I]);
+  for I := 0 to High(Right) do Right[I] := IntToStr(Actual[I]);
+  AssertEquals(Left, Right, Msg);
 end;
 
 procedure TAssert.AssertNotEquals(const Expected, Actual: TTestValue; const Msg: string);
@@ -676,17 +676,17 @@ end;
 
 function IsEmptyValue(const Value: TTestValue): Boolean;
 var
-  V: TTestValue;
+  TestValue: TTestValue;
 begin
-  V := Value.Scalar;
-  case V.FKind of
+  TestValue := Value.Scalar;
+  case TestValue.FKind of
     tkNil: Result := True;
-    tkInt, tkUInt, tkMoney, tkBool: Result := V.FInt = 0;
-    tkFloat, tkDate: Result := V.FFloat = 0;
-    tkText: Result := V.FText = '';
+    tkInt, tkUInt, tkMoney, tkBool: Result := TestValue.FInt = 0;
+    tkFloat, tkDate: Result := TestValue.FFloat = 0;
+    tkText: Result := TestValue.FText = '';
   else
-    if V.FObj is TJson then Result := TJson(V.FObj).Count = 0
-    else if V.FObj is TManagedList then Result := TManagedList(V.FObj).Count = 0
+    if TestValue.FObj is TJson then Result := TJson(TestValue.FObj).Count = 0
+    else if TestValue.FObj is TManagedList then Result := TManagedList(TestValue.FObj).Count = 0
     else Result := False;
   end;
 end;
@@ -783,13 +783,13 @@ end;
 
 function Matches(const Pattern, Text: string): Boolean;
 var
-  R: TRegex;
+  NewPattern: TRegex;
 begin
-  R := TRegex.Create(Pattern);
+  NewPattern := TRegex.Create(Pattern);
   try
-    Result := R.Match(Text) = rmYes;
+    Result := NewPattern.Match(Text) = rmYes;
   finally
-    R.Free;
+    NewPattern.Free;
   end;
 end;
 
@@ -823,19 +823,19 @@ begin
   Check(Actual <= Expected, JoinMessage(Msg, FloatText(Actual) + ' is not less than or equal to ' + FloatText(Expected) + '.'));
 end;
 
-function NameOf(O: TObject): string;
+function NameOf(Instance: TObject): string;
 begin
-  if O = nil then Result := 'nil' else Result := O.ClassName;
+  if Instance = nil then Result := 'nil' else Result := Instance.ClassName;
 end;
 
-procedure TAssert.AssertInstanceOf(C: TClass; Actual: TObject; const Msg: string);
+procedure TAssert.AssertInstanceOf(ClassRef: TClass; Actual: TObject; const Msg: string);
 begin
-  Check(Actual is C, JoinMessage(Msg, 'Expected an instance of ' + C.ClassName + ', received ' + NameOf(Actual) + '.'));
+  Check(Actual is ClassRef, JoinMessage(Msg, 'Expected an instance of ' + ClassRef.ClassName + ', received ' + NameOf(Actual) + '.'));
 end;
 
-procedure TAssert.AssertNotInstanceOf(C: TClass; Actual: TObject; const Msg: string);
+procedure TAssert.AssertNotInstanceOf(ClassRef: TClass; Actual: TObject; const Msg: string);
 begin
-  Check(not (Actual is C), JoinMessage(Msg, 'The object should not be ' + C.ClassName + '.'));
+  Check(not (Actual is ClassRef), JoinMessage(Msg, 'The object should not be ' + ClassRef.ClassName + '.'));
 end;
 
 procedure TAssert.AssertFileExists(const FileName: string; const Msg: string);
@@ -855,15 +855,15 @@ end;
 
 procedure TAssert.AssertJsonStringEqualsJsonString(const Expected, Actual: string; const Msg: string);
 var
-  A, B: TJson;
+  Left, Right: TJson;
 begin
   CountAssertion;
-  A := ParseJson(Expected);
-  B := ParseJson(Actual);
-  if not JsonEquals(A, B) then AssertionFailed(JoinMessage(Msg, Describe(PrettyJson(A, True), PrettyJson(B, True))));
+  Left := ParseJson(Expected);
+  Right := ParseJson(Actual);
+  if not JsonEquals(Left, Right) then AssertionFailed(JoinMessage(Msg, Describe(PrettyJson(Left, True), PrettyJson(Right, True))));
 end;
 
-procedure TAssert.AssertThrows(C: ExceptClass; Method: TTestMethod; const MsgPart: string);
+procedure TAssert.AssertThrows(Value: ExceptClass; Method: TTestMethod; const MsgPart: string);
 begin
   CountAssertion;
   try
@@ -871,14 +871,14 @@ begin
   except
     on E: Exception do
     begin
-      if not (E is C) then
-        AssertionFailed('Expected the exception ' + C.ClassName + ', received ' + E.ClassName + ': ' + E.Message);
+      if not (E is Value) then
+        AssertionFailed('Expected the exception ' + Value.ClassName + ', received ' + E.ClassName + ': ' + E.Message);
       if (MsgPart <> '') and (Pos(MsgPart, E.Message) = 0) then
         AssertionFailed('The message of ' + E.ClassName + ' does not contain ''' + MsgPart + ''': ' + E.Message);
       Exit;
     end;
   end;
-  AssertionFailed('Expected the exception ' + C.ClassName + ', but none was raised.');
+  AssertionFailed('Expected the exception ' + Value.ClassName + ', but none was raised.');
 end;
 
 procedure TAssert.AssertDoesntThrow(Method: TTestMethod);

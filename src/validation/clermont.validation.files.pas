@@ -17,58 +17,58 @@ function ImageSize(const Content: string; out Width, Height: Int64): Boolean;
 
 implementation
 
-function StartsAt(const S: string; Offset: SizeInt; const Part: string): Boolean;
+function StartsAt(const Text: string; Offset: SizeInt; const Part: string): Boolean;
 begin
-  Result := (Length(S) - Offset >= Length(Part)) and (CompareByte((PChar(S) + Offset)^, Pointer(Part)^, Length(Part)) = 0);
+  Result := (Length(Text) - Offset >= Length(Part)) and (CompareByte((PChar(Text) + Offset)^, Pointer(Part)^, Length(Part)) = 0);
 end;
 
 { searches only the first Limit bytes }
-function Contains(const S, Part: string; Limit: SizeInt = MaxInt): Boolean;
+function Contains(const Text, Part: string; Limit: SizeInt = MaxInt): Boolean;
 begin
-  if Limit < Length(S) then Result := Pos(Part, Copy(S, 1, Limit)) > 0
-  else Result := Pos(Part, S) > 0;
+  if Limit < Length(Text) then Result := Pos(Part, Copy(Text, 1, Limit)) > 0
+  else Result := Pos(Part, Text) > 0;
 end;
 
-function ZipKind(const S: string): string;
+function ZipKind(const Text: string): string;
 begin
   Result := 'application/zip';
   { ODF and EPUB carry the type in the first file, uncompressed }
-  if StartsAt(S, 30, 'mimetypeapplication/') then
+  if StartsAt(Text, 30, 'mimetypeapplication/') then
   begin
-    if StartsAt(S, 38, 'application/vnd.oasis.opendocument.text') then Exit('application/vnd.oasis.opendocument.text');
-    if StartsAt(S, 38, 'application/vnd.oasis.opendocument.spreadsheet') then
+    if StartsAt(Text, 38, 'application/vnd.oasis.opendocument.text') then Exit('application/vnd.oasis.opendocument.text');
+    if StartsAt(Text, 38, 'application/vnd.oasis.opendocument.spreadsheet') then
       Exit('application/vnd.oasis.opendocument.spreadsheet');
-    if StartsAt(S, 38, 'application/vnd.oasis.opendocument.presentation') then
+    if StartsAt(Text, 38, 'application/vnd.oasis.opendocument.presentation') then
       Exit('application/vnd.oasis.opendocument.presentation');
-    if StartsAt(S, 38, 'application/epub+zip') then Exit('application/epub+zip');
+    if StartsAt(Text, 38, 'application/epub+zip') then Exit('application/epub+zip');
   end;
-  if Contains(S, '[Content_Types].xml') then
+  if Contains(Text, '[Content_Types].xml') then
   begin
-    if Contains(S, 'word/') then Exit('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    if Contains(S, 'xl/') then Exit('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    if Contains(S, 'ppt/') then Exit('application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    if Contains(Text, 'word/') then Exit('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    if Contains(Text, 'xl/') then Exit('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if Contains(Text, 'ppt/') then Exit('application/vnd.openxmlformats-officedocument.presentationml.presentation');
   end;
-  if Contains(S, 'META-INF/MANIFEST.MF', 4096) then Result := 'application/java-archive';
+  if Contains(Text, 'META-INF/MANIFEST.MF', 4096) then Result := 'application/java-archive';
 end;
 
-function OleKind(const S: string): string;
+function OleKind(const Text: string): string;
 begin
   { stream names in UTF-16 }
-  if Contains(S, 'W'#0'o'#0'r'#0'd'#0'D'#0'o'#0'c'#0'u'#0'm'#0'e'#0'n'#0't'#0) then Exit('application/msword');
-  if Contains(S, 'W'#0'o'#0'r'#0'k'#0'b'#0'o'#0'o'#0'k'#0) then Exit('application/vnd.ms-excel');
-  if Contains(S, 'P'#0'o'#0'w'#0'e'#0'r'#0'P'#0'o'#0'i'#0'n'#0't'#0) then Exit('application/vnd.ms-powerpoint');
+  if Contains(Text, 'W'#0'o'#0'r'#0'd'#0'D'#0'o'#0'c'#0'u'#0'm'#0'e'#0'n'#0't'#0) then Exit('application/msword');
+  if Contains(Text, 'W'#0'o'#0'r'#0'k'#0'b'#0'o'#0'o'#0'k'#0) then Exit('application/vnd.ms-excel');
+  if Contains(Text, 'P'#0'o'#0'w'#0'e'#0'r'#0'P'#0'o'#0'i'#0'n'#0't'#0) then Exit('application/vnd.ms-powerpoint');
   Result := 'application/x-ole-storage';
 end;
 
-function TextKind(const S: string): string;
+function TextKind(const Text: string): string;
 var
   Head: string;
-  C: Char;
+  Character: Char;
 begin
   { control bytes: not text }
-  for C in S do
-    if C in [#0..#8, #11, #14..#26, #28..#31, #127] then Exit('application/octet-stream');
-  Head := LowerCase(TrimLeft(Copy(S, 1, 4096)));
+  for Character in Text do
+    if Character in [#0..#8, #11, #14..#26, #28..#31, #127] then Exit('application/octet-stream');
+  Head := LowerCase(TrimLeft(Copy(Text, 1, 4096)));
   if StartsAt(Head, 0, #$EF#$BB#$BF) then Delete(Head, 1, 3);
   if Contains(Head, '<?php') then Exit('text/x-php');
   if StartsAt(Head, 0, '#!') then Exit('text/x-shellscript');
@@ -79,11 +79,11 @@ begin
   Result := 'text/plain';
 end;
 
-function IsoKind(const S: string): string;
+function IsoKind(const Text: string): string;
 var
   Brand: string;
 begin
-  Brand := Copy(S, 9, 4);
+  Brand := Copy(Text, 9, 4);
   case Brand of
     'avif', 'avis': Result := 'image/avif';
     'heic', 'heix', 'hevc', 'hevx', 'heim', 'heis': Result := 'image/heic';
@@ -229,82 +229,82 @@ begin
   end;
 end;
 
-function Big16(P: PByte): Int64;
+function Big16(Cursor: PByte): Int64;
 begin
-  Result := P[0] shl 8 or P[1];
+  Result := Cursor[0] shl 8 or Cursor[1];
 end;
 
-function Little(P: PByte; N: Integer): Int64;
+function Little(Cursor: PByte; Count: Integer): Int64;
 var
   I: Integer;
 begin
   Result := 0;
-  for I := N - 1 downto 0 do Result := Result shl 8 or P[I];
+  for I := Count - 1 downto 0 do Result := Result shl 8 or Cursor[I];
 end;
 
-function JpegSize(P: PByte; Len: SizeInt; out Width, Height: Int64): Boolean;
+function JpegSize(Cursor: PByte; Len: SizeInt; out Width, Height: Int64): Boolean;
 var
-  I, Size: SizeInt;
+  Index, Size: SizeInt;
 begin
   Result := False;
-  I := 2;
-  while I + 9 < Len do
+  Index := 2;
+  while Index + 9 < Len do
   begin
-    if P[I] <> $FF then Exit;
-    case P[I + 1] of
-      $FF: begin Inc(I); Continue; end;            { padding }
-      $01, $D0..$D8: begin Inc(I, 2); Continue; end; { no size }
+    if Cursor[Index] <> $FF then Exit;
+    case Cursor[Index + 1] of
+      $FF: begin Inc(Index); Continue; end;            { padding }
+      $01, $D0..$D8: begin Inc(Index, 2); Continue; end; { no size }
       $D9, $DA: Exit;                              { ended before giving the size }
       $C0..$C3, $C5..$C7, $C9..$CB, $CD..$CF:
         begin
-          Height := Big16(P + I + 5);
-          Width := Big16(P + I + 7);
+          Height := Big16(Cursor + Index + 5);
+          Width := Big16(Cursor + Index + 7);
           Exit((Width > 0) and (Height > 0));
         end;
     end;
-    Size := Big16(P + I + 2);
+    Size := Big16(Cursor + Index + 2);
     if Size < 2 then Exit;
-    Inc(I, Size + 2);
+    Inc(Index, Size + 2);
   end;
 end;
 
 function ImageSize(const Content: string; out Width, Height: Int64): Boolean;
 var
-  P: PByte;
+  Cursor: PByte;
   Len: SizeInt;
-  V: Int64;
+  Value: Int64;
 begin
   Result := False;
   Width := 0;
   Height := 0;
-  P := PByte(PChar(Content));
+  Cursor := PByte(PChar(Content));
   Len := Length(Content);
   if StartsAt(Content, 0, #$89'PNG'#13#10#26#10) then
   begin
     if (Len < 24) or not StartsAt(Content, 12, 'IHDR') then Exit;
-    Width := Big16(P + 16) shl 16 or Big16(P + 18);
-    Height := Big16(P + 20) shl 16 or Big16(P + 22);
+    Width := Big16(Cursor + 16) shl 16 or Big16(Cursor + 18);
+    Height := Big16(Cursor + 20) shl 16 or Big16(Cursor + 22);
   end
   else if StartsAt(Content, 0, 'GIF8') then
   begin
     if Len < 10 then Exit;
-    Width := Little(P + 6, 2);
-    Height := Little(P + 8, 2);
+    Width := Little(Cursor + 6, 2);
+    Height := Little(Cursor + 8, 2);
   end
   else if StartsAt(Content, 0, #$FF#$D8#$FF) then
-    Exit(JpegSize(P, Len, Width, Height))
+    Exit(JpegSize(Cursor, Len, Width, Height))
   else if StartsAt(Content, 0, 'BM') then
   begin
     if Len < 26 then Exit;
-    if Little(P + 14, 4) = 12 then
+    if Little(Cursor + 14, 4) = 12 then
     begin
-      Width := Little(P + 18, 2);
-      Height := Little(P + 20, 2);
+      Width := Little(Cursor + 18, 2);
+      Height := Little(Cursor + 20, 2);
     end
     else
     begin
-      Width := Little(P + 18, 4);
-      Height := Little(P + 22, 4);
+      Width := Little(Cursor + 18, 4);
+      Height := Little(Cursor + 22, 4);
       { negative height = top to bottom }
       if Height > MaxInt then Height := $100000000 - Height;
     end;
@@ -314,19 +314,19 @@ begin
     if Len < 30 then Exit;
     if StartsAt(Content, 12, 'VP8X') then
     begin
-      Width := Little(P + 24, 3) + 1;
-      Height := Little(P + 27, 3) + 1;
+      Width := Little(Cursor + 24, 3) + 1;
+      Height := Little(Cursor + 27, 3) + 1;
     end
-    else if StartsAt(Content, 12, 'VP8L') and (P[20] = $2F) then
+    else if StartsAt(Content, 12, 'VP8L') and (Cursor[20] = $2F) then
     begin
-      V := Little(P + 21, 4);
-      Width := (V and $3FFF) + 1;
-      Height := ((V shr 14) and $3FFF) + 1;
+      Value := Little(Cursor + 21, 4);
+      Width := (Value and $3FFF) + 1;
+      Height := ((Value shr 14) and $3FFF) + 1;
     end
     else if StartsAt(Content, 12, 'VP8 ') and StartsAt(Content, 23, #$9D#$01#$2A) then
     begin
-      Width := Little(P + 26, 2) and $3FFF;
-      Height := Little(P + 28, 2) and $3FFF;
+      Width := Little(Cursor + 26, 2) and $3FFF;
+      Height := Little(Cursor + 28, 2) and $3FFF;
     end;
   end;
   Result := (Width > 0) and (Height > 0);

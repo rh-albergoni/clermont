@@ -15,23 +15,23 @@ end;
 
 function RouteFind(Start: TModelQuery; const Value, Field: string): TBindable;
 var
-  I: Integer;
-  F: string;
-  N: Int64;
+  Prop: Integer;
+  FileName: string;
+  Count: Int64;
   Code: Integer;
 begin
-  F := Field;
-  if F = '' then F := Start.FInfo.Cls.GetRouteKeyName;
-  I := Start.FInfo.NeedProp(F);
+  FileName := Field;
+  if FileName = '' then FileName := Start.FInfo.Cls.GetRouteKeyName;
+  Prop := Start.FInfo.NeedProp(FileName);
   { without this MySQL would find record 1 for "/customers/1abc" }
-  if Start.FInfo.Props[I].Kind in [pkInt32, pkInt64, pkAnyInt] then
+  if Start.FInfo.Props[Prop].Kind in [pkInt32, pkInt64, pkAnyInt] then
   begin
-    Val(Value, N, Code);
+    Val(Value, Count, Code);
     if (Code <> 0) or (Value[1] in ['$', '%', '&', '+', ' ', 'x', 'X', '0']) and (Value <> '0') then Exit(nil);
-    Start.DoWhere('AND', F, '=', N);
+    Start.DoWhere('AND', FileName, '=', Count);
   end
   else
-    Start.DoWhere('AND', F, '=', Value);
+    Start.DoWhere('AND', FileName, '=', Value);
   Result := Start.FetchFirst(False);
 end;
 
@@ -53,17 +53,17 @@ end;
 
 function TModelBase.ResolveChildRouteBinding(const Relation, Value, Field: string): TBindable;
 var
-  R: TRelationDef;
+  Definition: TRelationDef;
   Start: TModelQuery;
 begin
   if Value = '' then Exit(nil);
-  R := Info.FindRelation(Relation);
-  if R = nil then R := Info.FindRelation(PluralName(Relation));
-  if R = nil then Info.Relation(Relation);
-  R.Resolve;
-  if R.FKind = rkMorphTo then R.Fail('cannot be used in a nested route');
-  Start := TModelQuery.CreateFor(R.FTarget);
-  Start.InitRelation(R, Self);
+  Definition := Info.FindRelation(Relation);
+  if Definition = nil then Definition := Info.FindRelation(PluralName(Relation));
+  if Definition = nil then Info.Relation(Relation);
+  Definition.Resolve;
+  if Definition.FKind = rkMorphTo then Definition.Fail('cannot be used in a nested route');
+  Start := TModelQuery.CreateFor(Definition.FTarget);
+  Start.InitRelation(Definition, Self);
   Result := RouteFind(Start, Value, Field);
 end;
 
@@ -94,8 +94,8 @@ class function TModelBase.Prune(ChunkSize: Integer): Int64;
 var
   Old: TModelQuery;
   Reader: TChunkReader;
-  L: TManagedList;
-  M: TModelBase;
+  List: TManagedList;
+  Model: TModelBase;
   I: Integer;
   More_: Boolean;
 begin
@@ -109,13 +109,13 @@ begin
     Reader := Old.EachReader(ChunkSize, '', False, True);
     try
       repeat
-        More_ := Old.ReadChunk(Reader, L, nil);
+        More_ := Old.ReadChunk(Reader, List, nil);
         if More_ then
-          for I := 0 to L.Count - 1 do
+          for I := 0 to List.Count - 1 do
           begin
-            M := TModelBase(L[I]);
-            M.Pruning;
-            if M.ForceDelete then Inc(Result);
+            Model := TModelBase(List[I]);
+            Model.Pruning;
+            if Model.ForceDelete then Inc(Result);
           end;
       until not More_;
     finally
@@ -128,27 +128,27 @@ end;
 
 class procedure TModelBase.Observe(Observer: TObserverClass);
 var
-  E: TObserverEntry;
+  ObserverEntry: TObserverEntry;
   I: Integer;
-  M: TModelInfo;
+  ModelInfo: TModelInfo;
 begin
-  E.Cls := TModelClass(Self);
-  E.Observer := Observer.Create;
+  ObserverEntry.Cls := TModelClass(Self);
+  ObserverEntry.Observer := Observer.Create;
   EnterCriticalSection(InfoLock);
   try
     SetLength(AllObservers, Length(AllObservers) + 1);
-    AllObservers[High(AllObservers)] := E;
+    AllObservers[High(AllObservers)] := ObserverEntry;
     for I := 0 to High(Infos) do
     begin
-      M := Infos[I];
-      while M <> nil do
+      ModelInfo := Infos[I];
+      while ModelInfo <> nil do
       begin
-        if M.Cls.InheritsFrom(E.Cls) then
+        if ModelInfo.Cls.InheritsFrom(ObserverEntry.Cls) then
         begin
-          SetLength(M.FObservers, Length(M.FObservers) + 1);
-          M.FObservers[High(M.FObservers)] := E.Observer;
+          SetLength(ModelInfo.FObservers, Length(ModelInfo.FObservers) + 1);
+          ModelInfo.FObservers[High(ModelInfo.FObservers)] := ObserverEntry.Observer;
         end;
-        M := M.FNext;
+        ModelInfo := ModelInfo.FNext;
       end;
     end;
   finally

@@ -30,10 +30,10 @@ type
   TModelAdapter = class
   public
     { empty instance, with the model's events and initial values }
-    function NewModel(C: TClass): TObject; virtual; abstract;
+    function NewModel(ClassRef: TClass): TObject; virtual; abstract;
     procedure Save(Model: TObject); virtual; abstract;
     { column name, in snake_case, without mass assignment protection }
-    procedure SetAttribute(Model: TObject; const Name: string; const V: TDbValue); virtual; abstract;
+    procedure SetAttribute(Model: TObject; const Name: string; const Value: TDbValue); virtual; abstract;
     function GetKey(Model: TObject): TDbValue; virtual; abstract;
     { attributes as JSON (Raw) }
     function Attributes(Model: TObject): TJson; virtual; abstract;
@@ -53,7 +53,7 @@ type
   { Resolves attributes through published properties and keys by convention: Child.CustomerId := Parent.Id }
   TRttiModelAdapter = class(TModelAdapter)
   public
-    procedure SetAttribute(Model: TObject; const Name: string; const V: TDbValue); override;
+    procedure SetAttribute(Model: TObject; const Name: string; const Value: TDbValue); override;
     function GetKey(Model: TObject): TDbValue; override;
     function Attributes(Model: TObject): TJson; override;
     procedure Associate(Child, Parent: TObject; const Relation: string); override;
@@ -64,9 +64,9 @@ type
   { Clermont.Orm models. Without a declared relation, the naming convention applies: Child.customer_id }
   TOrmAdapter = class(TModelAdapter)
   public
-    function NewModel(C: TClass): TObject; override;
+    function NewModel(ClassRef: TClass): TObject; override;
     procedure Save(Model: TObject); override;
-    procedure SetAttribute(Model: TObject; const Name: string; const V: TDbValue); override;
+    procedure SetAttribute(Model: TObject; const Name: string; const Value: TDbValue); override;
     function GetKey(Model: TObject): TDbValue; override;
     function Attributes(Model: TObject): TJson; override;
     procedure Associate(Child, Parent: TObject; const Relation: string); override;
@@ -122,38 +122,38 @@ type
     FMaking, FCreating: array of TMethod;
     FWithoutParents, FInherited: Boolean;
     FParent: TObject;
-    procedure StoreAll(const L: TObjectArray);
+    procedure StoreAll(const Objects: TObjectArray);
     procedure CreateHas(Model: TObject);
-    function RandomRecycled(C: TClass): TObject;
+    function RandomRecycled(ClassRef: TClass): TObject;
     { value that State, Create([...]) or Sequence will give this column }
-    function GivenValue(const Col: string; out V: TDbValue): Boolean;
-    procedure Inherit(F: TFactoryBase);
+    function GivenValue(const Col: string; out Value: TDbValue): Boolean;
+    procedure Inherit(Factory: TFactoryBase);
   protected
     procedure DoDefinition(Model: TObject); virtual; abstract;
-    procedure AddMethod(Kind: TStepKind; const M: TMethod);
+    procedure AddMethod(Kind: TStepKind; const Method: TMethod);
     procedure AddPairs(const Pairs: array of TDbValue);
     procedure AddCycle(const Name: string; const Values: array of TDbValue);
-    procedure AddHas(F: TFactoryBase; const Relation: string);
-    procedure AddHasMany(M: TFactoryManyBase; const Relation: string);
-    procedure AddAttached(F: TFactoryBase; Many: TFactoryManyBase; const Models: array of TObject;
+    procedure AddHas(Factory: TFactoryBase; const Relation: string);
+    procedure AddHasMany(FactoryMany: TFactoryManyBase; const Relation: string);
+    procedure AddAttached(Factory: TFactoryBase; Many: TFactoryManyBase; const Models: array of TObject;
       const Pivot: array of TDbValue; const Relation: string);
-    procedure AddFor(F: TFactoryBase; Model: TObject; const Relation: string);
+    procedure AddFor(Factory: TFactoryBase; Model: TObject; const Relation: string);
     procedure AddRecycle(const Models: array of TObject);
-    procedure AddMaking(const M: TMethod);
-    procedure AddCreating(const M: TMethod);
-    procedure SetCount(N: Integer);
-    function MakeModels(N: Integer): TObjectArray;
-    function CreateModels(N: Integer): TObjectArray;
-    function CreateQuiet(N: Integer): TObjectArray;
-    function RawModels(N: Integer): TJson;
+    procedure AddMaking(const Method: TMethod);
+    procedure AddCreating(const Method: TMethod);
+    procedure SetCount(Count: Integer);
+    function MakeModels(Count: Integer): TObjectArray;
+    function CreateModels(Count: Integer): TObjectArray;
+    function CreateQuiet(Count: Integer): TObjectArray;
+    function RawModels(Count: Integer): TJson;
     procedure SetWithoutParents;
-    procedure AddRecycleList(L: TManagedList);
+    procedure AddRecycleList(List: TManagedList);
     { For use in Definition: key of the model this factory needs as a parent. Reuses the one from ForModel or
       Recycle; otherwise creates one. Returns 0 with WithoutParents:
         Model.CustomerId := ParentId(TCustomerFactory);
         Model.SellerId := ParentId(TCustomerFactory, 'seller');   relation with another name }
-    function ParentId(F: TFactoryClass; const Relation: string = ''): Int64;
-    function ParentKey(F: TFactoryClass; const Relation: string = ''): TDbValue;
+    function ParentId(Factory: TFactoryClass; const Relation: string = ''): Int64;
+    function ParentKey(Factory: TFactoryClass; const Relation: string = ''): TDbValue;
     { call the states and AfterMaking/AfterCreating that always apply }
     procedure Configure; virtual;
     { data generator, same as Fake }
@@ -180,12 +180,12 @@ type
     function Sequence(const Name: string; const Values: array of TDbValue): TFactoryMany; overload;
     function Sequence(Proc: TModelIndexProc): TFactoryMany; overload;
     function Trashed: TFactoryMany;
-    function Has(F: TFactoryBase; const Relation: string = ''): TFactoryMany; overload;
-    function Has(F: TFactoryManyBase; const Relation: string = ''): TFactoryMany; overload;
-    function HasAttached(F: TFactoryBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactoryMany; overload;
-    function HasAttached(F: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactoryMany; overload;
+    function Has(Factory: TFactoryBase; const Relation: string = ''): TFactoryMany; overload;
+    function Has(FactoryMany: TFactoryManyBase; const Relation: string = ''): TFactoryMany; overload;
+    function HasAttached(Factory: TFactoryBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactoryMany; overload;
+    function HasAttached(FactoryMany: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactoryMany; overload;
     function HasAttached(const Models: array of TObject; const Pivot: array of TDbValue; const Relation: string = ''): TFactoryMany; overload;
-    function ForModel(F: TFactoryBase; const Relation: string = ''): TFactoryMany; overload;
+    function ForModel(Factory: TFactoryBase; const Relation: string = ''): TFactoryMany; overload;
     function ForModel(Model: TObject; const Relation: string = ''): TFactoryMany; overload;
     function Recycle(Model: TObject): TFactoryMany; overload;
     function Recycle(Models: TManagedList): TFactoryMany; overload;
@@ -217,7 +217,7 @@ type
     procedure Definition(Model: T); virtual; abstract;
     class function ModelClass: TClass; override;
     { from here on the result is a list. Call your own states first }
-    function Count(N: Integer): TMany;
+    function Count(Number: Integer): TMany;
     { individual attributes: State(['name', 'Anna', 'active', False]) }
     function State(const Pairs: array of TDbValue): TFactory; overload;
     { method that adjusts the model }
@@ -230,14 +230,14 @@ type
     { already deleted (deleted_at set) }
     function Trashed: TFactory;
     { children, created after the model }
-    function Has(F: TFactoryBase; const Relation: string = ''): TFactory; overload;
-    function Has(F: TFactoryManyBase; const Relation: string = ''): TFactory; overload;
+    function Has(Factory: TFactoryBase; const Relation: string = ''): TFactory; overload;
+    function Has(FactoryMany: TFactoryManyBase; const Relation: string = ''): TFactory; overload;
     { many-to-many, with the pivot table columns }
-    function HasAttached(F: TFactoryBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactory; overload;
-    function HasAttached(F: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactory; overload;
+    function HasAttached(Factory: TFactoryBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactory; overload;
+    function HasAttached(FactoryMany: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string = ''): TFactory; overload;
     function HasAttached(const Models: array of TObject; const Pivot: array of TDbValue; const Relation: string = ''): TFactory; overload;
     { the owner, created only once for all of them }
-    function ForModel(F: TFactoryBase; const Relation: string = ''): TFactory; overload;
+    function ForModel(Factory: TFactoryBase; const Relation: string = ''): TFactory; overload;
     function ForModel(Model: TObject; const Relation: string = ''): TFactory; overload;
     { reuses these models whenever a factory in this chain needs a parent of that type }
     function Recycle(Model: TObject): TFactory; overload;
@@ -252,8 +252,8 @@ type
     function Create: T; overload;
     function Create(const Pairs: array of TDbValue): T; overload;
     function CreateQuietly: T;
-    function CreateMany(N: Integer): TList;
-    function MakeMany(N: Integer): TList;
+    function CreateMany(Number: Integer): TList;
+    function MakeMany(Number: Integer): TList;
     { attributes, without saving }
     function Raw: TJson;
   end;
@@ -262,7 +262,7 @@ var
   ModelAdapter: TModelAdapter = nil;
 
 { keeps the adapter until the program ends }
-procedure SetModelAdapter(A: TModelAdapter);
+procedure SetModelAdapter(AModelAdapter: TModelAdapter);
 { mutes (and restores) model events on this thread. Can be nested: each True needs a False }
 procedure MuteModelEvents(Mute: Boolean);
 
@@ -271,10 +271,10 @@ implementation
 threadvar
   Muted: Integer;
 
-procedure SetModelAdapter(A: TModelAdapter);
+procedure SetModelAdapter(AModelAdapter: TModelAdapter);
 begin
   FreeAndNil(ModelAdapter);
-  ModelAdapter := A;
+  ModelAdapter := AModelAdapter;
 end;
 
 procedure MuteModelEvents(Mute: Boolean);
@@ -292,13 +292,13 @@ begin
   end;
 end;
 
-function CopyValues(const A: array of TDbValue): TDbValues;
+function CopyValues(const Values: array of TDbValue): TDbValues;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := A[I];
+  SetLength(Result, Length(Values));
+  for I := 0 to High(Values) do Result[I] := Values[I];
 end;
 
 function Adapter: TModelAdapter;
@@ -316,34 +316,34 @@ begin
 end;
 
 { TSpecialCustomer -> special_customer }
-function BaseName(C: TClass): string;
+function BaseName(ClassRef: TClass): string;
 begin
-  Result := C.ClassName;
+  Result := ClassRef.ClassName;
   if (Length(Result) > 1) and (Result[1] = 'T') then Delete(Result, 1, 1);
   Result := SnakeCase(Result);
 end;
 
-procedure TRttiModelAdapter.SetAttribute(Model: TObject; const Name: string; const V: TDbValue);
+procedure TRttiModelAdapter.SetAttribute(Model: TObject; const Name: string; const Value: TDbValue);
 var
-  P: PPropInfo;
+  Prop: PPropInfo;
   Cur: Currency;
 begin
-  P := PropOf(Model, Name);
-  if P = nil then raise EFactory.Create(Model.ClassName + ' does not have the attribute ' + Name);
-  case P^.PropType^.Kind of
-    tkInteger, tkInt64, tkQWord, tkBool, tkChar: SetOrdProp(Model, P, V.AsInt);
+  Prop := PropOf(Model, Name);
+  if Prop = nil then raise EFactory.Create(Model.ClassName + ' does not have the attribute ' + Name);
+  case Prop^.PropType^.Kind of
+    tkInteger, tkInt64, tkQWord, tkBool, tkChar: SetOrdProp(Model, Prop, Value.AsInt);
     tkEnumeration:
-      if V.Kind = dkText then SetEnumProp(Model, P, V.S) else SetOrdProp(Model, P, V.AsInt);
+      if Value.Kind = dkText then SetEnumProp(Model, Prop, Value.Text) else SetOrdProp(Model, Prop, Value.AsInt);
     tkFloat:
-      if GetTypeData(P^.PropType)^.FloatType = ftCurr then
+      if GetTypeData(Prop^.PropType)^.FloatType = ftCurr then
       begin
         PInt64(@Cur)^ := 0;
-        if not V.IsNull then
-          if V.Kind = dkDecimal then PInt64(@Cur)^ := TextToMoney(PChar(V.S), Length(V.S)) else Cur := V.AsFloat;
-        SetFloatProp(Model, P, Cur);
+        if not Value.IsNull then
+          if Value.Kind = dkDecimal then PInt64(@Cur)^ := TextToMoney(PChar(Value.Text), Length(Value.Text)) else Cur := Value.AsFloat;
+        SetFloatProp(Model, Prop, Cur);
       end
-      else SetFloatProp(Model, P, V.AsFloat);
-    tkSString, tkLString, tkAString, tkWString, tkUString: SetStrProp(Model, P, V.AsText);
+      else SetFloatProp(Model, Prop, Value.AsFloat);
+    tkSString, tkLString, tkAString, tkWString, tkUString: SetStrProp(Model, Prop, Value.AsText);
   else
     raise EFactory.Create(Model.ClassName + '.' + Name + ': type not supported by the factory');
   end;
@@ -351,12 +351,12 @@ end;
 
 function TRttiModelAdapter.GetKey(Model: TObject): TDbValue;
 var
-  P: PPropInfo;
+  Prop: PPropInfo;
 begin
-  P := GetPropInfo(Model, 'Id');
-  if P = nil then raise EFactory.Create(Model.ClassName + ' does not have an Id property');
-  if P^.PropType^.Kind in [tkSString, tkLString, tkAString, tkUString] then Result := GetStrProp(Model, P)
-  else Result := GetOrdProp(Model, P);
+  Prop := GetPropInfo(Model, 'Id');
+  if Prop = nil then raise EFactory.Create(Model.ClassName + ' does not have an Id property');
+  if Prop^.PropType^.Kind in [tkSString, tkLString, tkAString, tkUString] then Result := GetStrProp(Model, Prop)
+  else Result := GetOrdProp(Model, Prop);
 end;
 
 function TRttiModelAdapter.Attributes(Model: TObject): TJson;
@@ -366,11 +366,11 @@ end;
 
 procedure TRttiModelAdapter.Associate(Child, Parent: TObject; const Relation: string);
 var
-  R: string;
+  Raw: string;
 begin
-  R := Relation;
-  if R = '' then R := BaseName(Parent.ClassType);
-  SetAttribute(Child, R + '_id', GetKey(Parent));
+  Raw := Relation;
+  if Raw = '' then Raw := BaseName(Parent.ClassType);
+  SetAttribute(Child, Raw + '_id', GetKey(Parent));
 end;
 
 procedure TRttiModelAdapter.SetParent(Child, Parent: TObject; const Relation: string);
@@ -385,16 +385,16 @@ end;
 
 { ---------- TOrmAdapter ---------- }
 
-function AsModel(O: TObject): TModelBase;
+function AsModel(Instance: TObject): TModelBase;
 begin
-  if not (O is TModelBase) then raise EFactory.Create('The factory expects an Clermont.Orm model');
-  Result := TModelBase(O);
+  if not (Instance is TModelBase) then raise EFactory.Create('The factory expects an Clermont.Orm model');
+  Result := TModelBase(Instance);
 end;
 
-function TOrmAdapter.NewModel(C: TClass): TObject;
+function TOrmAdapter.NewModel(ClassRef: TClass): TObject;
 begin
-  if not C.InheritsFrom(TModelBase) then raise EFactory.Create(C.ClassName + ' is not an Clermont.Orm model');
-  Result := TModelClass(C).Create;
+  if not ClassRef.InheritsFrom(TModelBase) then raise EFactory.Create(ClassRef.ClassName + ' is not an Clermont.Orm model');
+  Result := TModelClass(ClassRef).Create;
 end;
 
 procedure TOrmAdapter.Save(Model: TObject);
@@ -402,15 +402,15 @@ begin
   if not AsModel(Model).Save then raise EFactory.Create(Model.ClassName + ': an event canceled the save');
 end;
 
-procedure TOrmAdapter.SetAttribute(Model: TObject; const Name: string; const V: TDbValue);
+procedure TOrmAdapter.SetAttribute(Model: TObject; const Name: string; const Value: TDbValue);
 var
-  M: TModelBase;
+  Instance: TModelBase;
 begin
-  M := AsModel(Model);
+  Instance := AsModel(Model);
   { Trashed uses deleted_at; the model may give the column another name }
-  if (Name = 'deleted_at') and M.Info.UsesSoftDeletes then M.SetAttribute(M.Info.DeletedAtColumn, V)
-  else if M.Info.PropOf(Name) < 0 then raise EFactory.Create(M.ClassName + ' does not have the attribute ' + Name)
-  else M.SetAttribute(Name, V);
+  if (Name = 'deleted_at') and Instance.Info.UsesSoftDeletes then Instance.SetAttribute(Instance.Info.DeletedAtColumn, Value)
+  else if Instance.Info.PropOf(Name) < 0 then raise EFactory.Create(Instance.ClassName + ' does not have the attribute ' + Name)
+  else Instance.SetAttribute(Name, Value);
 end;
 
 function TOrmAdapter.GetKey(Model: TObject): TDbValue;
@@ -425,20 +425,20 @@ end;
 
 procedure TOrmAdapter.Associate(Child, Parent: TObject; const Relation: string);
 var
-  R: string;
+  OwnerRelation: string;
 begin
-  R := AsModel(Child).OwnerRelation(Parent.ClassType, Relation);
-  if R <> '' then AsModel(Child).Associate(R, AsModel(Parent))
+  OwnerRelation := AsModel(Child).OwnerRelation(Parent.ClassType, Relation);
+  if OwnerRelation <> '' then AsModel(Child).Associate(OwnerRelation, AsModel(Parent))
   else if Relation <> '' then SetAttribute(Child, Relation + '_id', GetKey(Parent))
   else SetAttribute(Child, BaseName(Parent.ClassType) + '_id', GetKey(Parent));
 end;
 
 procedure TOrmAdapter.SetParent(Child, Parent: TObject; const Relation: string);
 var
-  R: string;
+  ChildRelation: string;
 begin
-  R := AsModel(Parent).ChildRelation(Child.ClassType, Relation);
-  if R <> '' then AsModel(Parent).Adopt(R, AsModel(Child)) else Associate(Child, Parent, '');
+  ChildRelation := AsModel(Parent).ChildRelation(Child.ClassType, Relation);
+  if ChildRelation <> '' then AsModel(Parent).Adopt(ChildRelation, AsModel(Child)) else Associate(Child, Parent, '');
 end;
 
 function TOrmAdapter.IsManyToMany(Parent: TObject; Child: TClass; const Relation: string): Boolean;
@@ -448,12 +448,12 @@ end;
 
 procedure TOrmAdapter.Attach(Parent, Child: TObject; const Relation: string; const Pivot: array of TDbValue);
 var
-  R: string;
+  ChildRelation: string;
 begin
-  R := AsModel(Parent).ChildRelation(Child.ClassType, Relation);
-  if not AsModel(Parent).IsManyToMany(R) then
+  ChildRelation := AsModel(Parent).ChildRelation(Child.ClassType, Relation);
+  if not AsModel(Parent).IsManyToMany(ChildRelation) then
     raise EFactory.Create(Parent.ClassName + ' does not have a many-to-many relation with ' + Child.ClassName);
-  AsModel(Parent).RelationQuery(R).Attach(GetKey(Child), Pivot);
+  AsModel(Parent).RelationQuery(ChildRelation).Attach(GetKey(Child), Pivot);
 end;
 
 procedure TOrmAdapter.MuteEvents(Mute: Boolean);
@@ -485,11 +485,11 @@ begin
   Result := Fake;
 end;
 
-procedure TFactoryBase.AddMethod(Kind: TStepKind; const M: TMethod);
+procedure TFactoryBase.AddMethod(Kind: TStepKind; const Method: TMethod);
 begin
   SetLength(FSteps, Length(FSteps) + 1);
   FSteps[High(FSteps)].Kind := Kind;
-  FSteps[High(FSteps)].Method := M;
+  FSteps[High(FSteps)].Method := Method;
 end;
 
 procedure TFactoryBase.AddPairs(const Pairs: array of TDbValue);
@@ -513,97 +513,97 @@ begin
   for I := 0 to High(Values) do FSteps[High(FSteps)].Pairs[I + 1] := Values[I];
 end;
 
-procedure TFactoryBase.AddHas(F: TFactoryBase; const Relation: string);
+procedure TFactoryBase.AddHas(Factory: TFactoryBase; const Relation: string);
 begin
   SetLength(FHas, Length(FHas) + 1);
   FHas[High(FHas)].Kind := hkGuess;
-  FHas[High(FHas)].Factory := F;
+  FHas[High(FHas)].Factory := Factory;
   FHas[High(FHas)].Relation := Relation;
 end;
 
-procedure TFactoryBase.AddHasMany(M: TFactoryManyBase; const Relation: string);
+procedure TFactoryBase.AddHasMany(FactoryMany: TFactoryManyBase; const Relation: string);
 begin
-  AddHas(M.FCore, Relation);
+  AddHas(FactoryMany.FCore, Relation);
 end;
 
-procedure TFactoryBase.AddAttached(F: TFactoryBase; Many: TFactoryManyBase; const Models: array of TObject;
+procedure TFactoryBase.AddAttached(Factory: TFactoryBase; Many: TFactoryManyBase; const Models: array of TObject;
   const Pivot: array of TDbValue; const Relation: string);
 var
   I: Integer;
 begin
   if Odd(Length(Pivot)) then raise EFactory.Create('Pass pairs for the pivot table: name, value, name, value');
-  if Many <> nil then F := Many.FCore;
-  AddHas(F, Relation);
+  if Many <> nil then Factory := Many.FCore;
+  AddHas(Factory, Relation);
   FHas[High(FHas)].Kind := hkAttached;
   FHas[High(FHas)].Pivot := CopyValues(Pivot);
   SetLength(FHas[High(FHas)].Models, Length(Models));
   for I := 0 to High(Models) do FHas[High(FHas)].Models[I] := Models[I];
 end;
 
-procedure TFactoryBase.AddFor(F: TFactoryBase; Model: TObject; const Relation: string);
+procedure TFactoryBase.AddFor(Factory: TFactoryBase; Model: TObject; const Relation: string);
 begin
   SetLength(FFor, Length(FFor) + 1);
-  FFor[High(FFor)].Factory := F;
+  FFor[High(FFor)].Factory := Factory;
   FFor[High(FFor)].Model := Model;
   FFor[High(FFor)].Relation := Relation;
 end;
 
 procedure TFactoryBase.AddRecycle(const Models: array of TObject);
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
-  N := Length(FRecycle);
-  SetLength(FRecycle, N + Length(Models));
-  for I := 0 to High(Models) do FRecycle[N + I] := Models[I];
+  Size := Length(FRecycle);
+  SetLength(FRecycle, Size + Length(Models));
+  for I := 0 to High(Models) do FRecycle[Size + I] := Models[I];
 end;
 
-procedure TFactoryBase.AddMaking(const M: TMethod);
+procedure TFactoryBase.AddMaking(const Method: TMethod);
 begin
   SetLength(FMaking, Length(FMaking) + 1);
-  FMaking[High(FMaking)] := M;
+  FMaking[High(FMaking)] := Method;
 end;
 
-procedure TFactoryBase.AddCreating(const M: TMethod);
+procedure TFactoryBase.AddCreating(const Method: TMethod);
 begin
   SetLength(FCreating, Length(FCreating) + 1);
-  FCreating[High(FCreating)] := M;
+  FCreating[High(FCreating)] := Method;
 end;
 
-procedure TFactoryBase.SetCount(N: Integer);
+procedure TFactoryBase.SetCount(Count: Integer);
 begin
-  if N < 0 then raise EFactory.Create('Count does not accept a negative number');
-  FCount := N;
+  if Count < 0 then raise EFactory.Create('Count does not accept a negative number');
+  FCount := Count;
 end;
 
 { Factories called by this one reuse the same Recycle models. Only once: the same factory serves several owners }
-procedure TFactoryBase.Inherit(F: TFactoryBase);
+procedure TFactoryBase.Inherit(Factory: TFactoryBase);
 begin
-  if F.FInherited then Exit;
-  F.FInherited := True;
-  F.AddRecycle(FRecycle);
+  if Factory.FInherited then Exit;
+  Factory.FInherited := True;
+  Factory.AddRecycle(FRecycle);
 end;
 
-function TFactoryBase.RandomRecycled(C: TClass): TObject;
+function TFactoryBase.RandomRecycled(ClassRef: TClass): TObject;
 var
-  I, N: Integer;
+  I, Count: Integer;
 begin
   Result := nil;
-  N := 0;
+  Count := 0;
   for I := 0 to High(FRecycle) do
-    if FRecycle[I].ClassType = C then Inc(N);
-  if N = 0 then Exit;
-  N := Fake.NumberBetween(1, N);
+    if FRecycle[I].ClassType = ClassRef then Inc(Count);
+  if Count = 0 then Exit;
+  Count := Fake.NumberBetween(1, Count);
   for I := 0 to High(FRecycle) do
-    if FRecycle[I].ClassType = C then
+    if FRecycle[I].ClassType = ClassRef then
     begin
-      Dec(N);
-      if N = 0 then Exit(FRecycle[I]);
+      Dec(Count);
+      if Count = 0 then Exit(FRecycle[I]);
     end;
 end;
 
-function TFactoryBase.GivenValue(const Col: string; out V: TDbValue): Boolean;
+function TFactoryBase.GivenValue(const Col: string; out Value: TDbValue): Boolean;
 var
-  K, P: Integer;
+  K, Position: Integer;
   Pairs: TDbValues;
 begin
   Result := False;
@@ -613,65 +613,65 @@ begin
     Pairs := FSteps[K].Pairs;
     case FSteps[K].Kind of
       skPairs:
-        for P := Length(Pairs) div 2 - 1 downto 0 do
-          if SameText(SnakeCase(Pairs[P * 2].AsText), Col) then
+        for Position := Length(Pairs) div 2 - 1 downto 0 do
+          if SameText(SnakeCase(Pairs[Position * 2].AsText), Col) then
           begin
-            V := Pairs[P * 2 + 1];
+            Value := Pairs[Position * 2 + 1];
             Exit(True);
           end;
       skCycle:
         if SameText(SnakeCase(Pairs[0].AsText), Col) then
         begin
-          V := Pairs[1 + FIndex mod (Length(Pairs) - 1)];
+          Value := Pairs[1 + FIndex mod (Length(Pairs) - 1)];
           Exit(True);
         end;
     end;
   end;
 end;
 
-function TFactoryBase.ParentKey(F: TFactoryClass; const Relation: string): TDbValue;
+function TFactoryBase.ParentKey(Factory: TFactoryClass; const Relation: string): TDbValue;
 var
   I: Integer;
   Usual, Wanted, Given: string;
-  M: TObject;
+  Instance: TObject;
   Child: TFactoryBase;
 begin
   if FWithoutParents then Exit(DbNull);
-  Usual := BaseName(F.ModelClass);
+  Usual := BaseName(Factory.ModelClass);
   Wanted := Relation;
   if Wanted = '' then Wanted := Usual;
   { Create(['customer_id', 5]): does not create an owner nobody will use }
   if GivenValue(SnakeCase(Wanted) + '_id', Result) then Exit;
   { whoever creates through Has already knows the owner }
-  if (FParent <> nil) and (FParent.ClassType = F.ModelClass) and SameText(Wanted, Usual) then Exit(Adapter.GetKey(FParent));
+  if (FParent <> nil) and (FParent.ClassType = Factory.ModelClass) and SameText(Wanted, Usual) then Exit(Adapter.GetKey(FParent));
   for I := 0 to High(FFor) do
   begin
-    if (FFor[I].Model = nil) or (FFor[I].Model.ClassType <> F.ModelClass) then Continue;
+    if (FFor[I].Model = nil) or (FFor[I].Model.ClassType <> Factory.ModelClass) then Continue;
     Given := FFor[I].Relation;
     if Given = '' then Given := Usual;
     if SameText(Given, Wanted) then Exit(Adapter.GetKey(FFor[I].Model));
   end;
-  M := RandomRecycled(F.ModelClass);
-  if M <> nil then Exit(Adapter.GetKey(M));
-  Child := F.New;
+  Instance := RandomRecycled(Factory.ModelClass);
+  if Instance <> nil then Exit(Adapter.GetKey(Instance));
+  Child := Factory.New;
   Inherit(Child);
   Result := Adapter.GetKey(Child.CreateModels(1)[0]);
 end;
 
-function TFactoryBase.ParentId(F: TFactoryClass; const Relation: string): Int64;
+function TFactoryBase.ParentId(Factory: TFactoryClass; const Relation: string): Int64;
 begin
-  Result := ParentKey(F, Relation).AsInt;
+  Result := ParentKey(Factory, Relation).AsInt;
 end;
 
-function TFactoryBase.MakeModels(N: Integer): TObjectArray;
+function TFactoryBase.MakeModels(Count: Integer): TObjectArray;
 var
-  I, K, P: Integer;
-  M: TObject;
-  S: TStep;
+  I, K, Position: Integer;
+  Model: TObject;
+  Step: TStep;
 begin
   Result := nil;
-  SetLength(Result, N);
-  if N = 0 then Exit;
+  SetLength(Result, Count);
+  if Count = 0 then Exit;
   { there is a single owner, created before the first model }
   for K := 0 to High(FFor) do
     if FFor[K].Model = nil then
@@ -681,107 +681,107 @@ begin
       Inherit(FFor[K].Factory);
       FFor[K].Model := FFor[K].Factory.CreateModels(1)[0];
     end;
-  for I := 0 to N - 1 do
+  for I := 0 to Count - 1 do
   begin
-    M := Adapter.NewModel(ModelClass);
-    Result[I] := M;
-    DoDefinition(M);
-    for K := 0 to High(FFor) do Adapter.Associate(M, FFor[K].Model, FFor[K].Relation);
+    Model := Adapter.NewModel(ModelClass);
+    Result[I] := Model;
+    DoDefinition(Model);
+    for K := 0 to High(FFor) do Adapter.Associate(Model, FFor[K].Model, FFor[K].Relation);
     for K := 0 to High(FSteps) do
     begin
-      S := FSteps[K];
-      case S.Kind of
-        skProc: TObjectProc(S.Method)(M);
-        skParentProc: TObjectParentProc(S.Method)(M, FParent);
-        skIndexProc: TObjectIndexProc(S.Method)(M, FIndex);
+      Step := FSteps[K];
+      case Step.Kind of
+        skProc: TObjectProc(Step.Method)(Model);
+        skParentProc: TObjectParentProc(Step.Method)(Model, FParent);
+        skIndexProc: TObjectIndexProc(Step.Method)(Model, FIndex);
         skPairs:
           begin
-            P := 0;
-            while P < Length(S.Pairs) do
+            Position := 0;
+            while Position < Length(Step.Pairs) do
             begin
-              Adapter.SetAttribute(M, S.Pairs[P].AsText, S.Pairs[P + 1]);
-              Inc(P, 2);
+              Adapter.SetAttribute(Model, Step.Pairs[Position].AsText, Step.Pairs[Position + 1]);
+              Inc(Position, 2);
             end;
           end;
-        skCycle: Adapter.SetAttribute(M, S.Pairs[0].AsText, S.Pairs[1 + FIndex mod (Length(S.Pairs) - 1)]);
+        skCycle: Adapter.SetAttribute(Model, Step.Pairs[0].AsText, Step.Pairs[1 + FIndex mod (Length(Step.Pairs) - 1)]);
       end;
     end;
     Inc(FIndex);
   end;
-  for I := 0 to N - 1 do
+  for I := 0 to Count - 1 do
     for K := 0 to High(FMaking) do TObjectProc(FMaking[K])(Result[I]);
 end;
 
-procedure TFactoryBase.StoreAll(const L: TObjectArray);
+procedure TFactoryBase.StoreAll(const Objects: TObjectArray);
 var
   I, K: Integer;
 begin
-  for I := 0 to High(L) do
+  for I := 0 to High(Objects) do
   begin
-    Adapter.Save(L[I]);
-    CreateHas(L[I]);
+    Adapter.Save(Objects[I]);
+    CreateHas(Objects[I]);
   end;
-  for I := 0 to High(L) do
-    for K := 0 to High(FCreating) do TObjectProc(FCreating[K])(L[I]);
+  for I := 0 to High(Objects) do
+    for K := 0 to High(FCreating) do TObjectProc(FCreating[K])(Objects[I]);
 end;
 
 procedure TFactoryBase.CreateHas(Model: TObject);
 var
   I, K: Integer;
-  F: TFactoryBase;
-  L: TObjectArray;
+  Factory: TFactoryBase;
+  Objects: TObjectArray;
 begin
   for I := 0 to High(FHas) do
   begin
-    F := FHas[I].Factory;
-    if F = nil then
+    Factory := FHas[I].Factory;
+    if Factory = nil then
     begin
       for K := 0 to High(FHas[I].Models) do
         Adapter.Attach(Model, FHas[I].Models[K], FHas[I].Relation, FHas[I].Pivot);
       Continue;
     end;
-    Inherit(F);
-    F.FParent := Model;
+    Inherit(Factory);
+    Factory.FParent := Model;
     try
-      if (FHas[I].Kind = hkAttached) or Adapter.IsManyToMany(Model, F.ModelClass, FHas[I].Relation) then
+      if (FHas[I].Kind = hkAttached) or Adapter.IsManyToMany(Model, Factory.ModelClass, FHas[I].Relation) then
       begin
-        L := F.CreateModels(F.FCount);
-        for K := 0 to High(L) do Adapter.Attach(Model, L[K], FHas[I].Relation, FHas[I].Pivot);
+        Objects := Factory.CreateModels(Factory.FCount);
+        for K := 0 to High(Objects) do Adapter.Attach(Model, Objects[K], FHas[I].Relation, FHas[I].Pivot);
       end
       else
       begin
-        L := F.MakeModels(F.FCount);
-        for K := 0 to High(L) do Adapter.SetParent(L[K], Model, FHas[I].Relation);
-        F.StoreAll(L);
+        Objects := Factory.MakeModels(Factory.FCount);
+        for K := 0 to High(Objects) do Adapter.SetParent(Objects[K], Model, FHas[I].Relation);
+        Factory.StoreAll(Objects);
       end;
     finally
-      F.FParent := nil;
+      Factory.FParent := nil;
     end;
   end;
 end;
 
-function TFactoryBase.CreateModels(N: Integer): TObjectArray;
+function TFactoryBase.CreateModels(Count: Integer): TObjectArray;
 begin
-  Result := MakeModels(N);
+  Result := MakeModels(Count);
   StoreAll(Result);
 end;
 
-function TFactoryBase.CreateQuiet(N: Integer): TObjectArray;
+function TFactoryBase.CreateQuiet(Count: Integer): TObjectArray;
 begin
   MuteModelEvents(True);
   try
-    Result := CreateModels(N);
+    Result := CreateModels(Count);
   finally
     MuteModelEvents(False);
   end;
 end;
 
-function TFactoryBase.RawModels(N: Integer): TJson;
+function TFactoryBase.RawModels(Count: Integer): TJson;
 var
-  M: TObject;
+  Instance: TObject;
 begin
   Result := TJson.New(jkArray);
-  for M in MakeModels(N) do Result.Add('', Adapter.Attributes(M));
+  for Instance in MakeModels(Count) do Result.Add('', Adapter.Attributes(Instance));
 end;
 
 procedure TFactoryBase.SetWithoutParents;
@@ -789,11 +789,11 @@ begin
   FWithoutParents := True;
 end;
 
-procedure TFactoryBase.AddRecycleList(L: TManagedList);
+procedure TFactoryBase.AddRecycleList(List: TManagedList);
 var
   I: Integer;
 begin
-  for I := 0 to L.Count - 1 do AddRecycle([L[I]]);
+  for I := 0 to List.Count - 1 do AddRecycle([List[I]]);
 end;
 
 { ---------- generic parts: just forward to TFactoryBase ---------- }
@@ -840,27 +840,27 @@ begin
   Result := Self;
 end;
 
-function TFactoryMany.Has(F: TFactoryBase; const Relation: string): TFactoryMany;
+function TFactoryMany.Has(Factory: TFactoryBase; const Relation: string): TFactoryMany;
 begin
-  FCore.AddHas(F, Relation);
+  FCore.AddHas(Factory, Relation);
   Result := Self;
 end;
 
-function TFactoryMany.Has(F: TFactoryManyBase; const Relation: string): TFactoryMany;
+function TFactoryMany.Has(FactoryMany: TFactoryManyBase; const Relation: string): TFactoryMany;
 begin
-  FCore.AddHasMany(F, Relation);
+  FCore.AddHasMany(FactoryMany, Relation);
   Result := Self;
 end;
 
-function TFactoryMany.HasAttached(F: TFactoryBase; const Pivot: array of TDbValue; const Relation: string): TFactoryMany;
+function TFactoryMany.HasAttached(Factory: TFactoryBase; const Pivot: array of TDbValue; const Relation: string): TFactoryMany;
 begin
-  FCore.AddAttached(F, nil, [], Pivot, Relation);
+  FCore.AddAttached(Factory, nil, [], Pivot, Relation);
   Result := Self;
 end;
 
-function TFactoryMany.HasAttached(F: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string): TFactoryMany;
+function TFactoryMany.HasAttached(FactoryMany: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string): TFactoryMany;
 begin
-  FCore.AddAttached(nil, F, [], Pivot, Relation);
+  FCore.AddAttached(nil, FactoryMany, [], Pivot, Relation);
   Result := Self;
 end;
 
@@ -870,9 +870,9 @@ begin
   Result := Self;
 end;
 
-function TFactoryMany.ForModel(F: TFactoryBase; const Relation: string): TFactoryMany;
+function TFactoryMany.ForModel(Factory: TFactoryBase; const Relation: string): TFactoryMany;
 begin
-  FCore.AddFor(F, nil, Relation);
+  FCore.AddFor(Factory, nil, Relation);
   Result := Self;
 end;
 
@@ -914,54 +914,54 @@ end;
 
 function TFactoryMany.Make: TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   Result := TList.Create;
-  A := FCore.MakeModels(FCore.FCount);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := FCore.MakeModels(FCore.FCount);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
 function TFactoryMany.Make(const Pairs: array of TDbValue): TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   FCore.AddPairs(Pairs);
   Result := TList.Create;
-  A := FCore.MakeModels(FCore.FCount);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := FCore.MakeModels(FCore.FCount);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
 function TFactoryMany.Create: TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   Result := TList.Create;
-  A := FCore.CreateModels(FCore.FCount);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := FCore.CreateModels(FCore.FCount);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
 function TFactoryMany.Create(const Pairs: array of TDbValue): TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   FCore.AddPairs(Pairs);
   Result := TList.Create;
-  A := FCore.CreateModels(FCore.FCount);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := FCore.CreateModels(FCore.FCount);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
 function TFactoryMany.CreateQuietly: TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   Result := TList.Create;
-  A := FCore.CreateQuiet(FCore.FCount);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := FCore.CreateQuiet(FCore.FCount);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
 function TFactoryMany.Raw: TJson;
@@ -979,9 +979,9 @@ begin
   Result := TClass(Pointer(T));
 end;
 
-function TFactory.Count(N: Integer): TMany;
+function TFactory.Count(Number: Integer): TMany;
 begin
-  SetCount(N);
+  SetCount(Number);
   Result := TMany.Wrap(Self);
 end;
 
@@ -1021,27 +1021,27 @@ begin
   Result := Self;
 end;
 
-function TFactory.Has(F: TFactoryBase; const Relation: string): TFactory;
+function TFactory.Has(Factory: TFactoryBase; const Relation: string): TFactory;
 begin
-  AddHas(F, Relation);
+  AddHas(Factory, Relation);
   Result := Self;
 end;
 
-function TFactory.Has(F: TFactoryManyBase; const Relation: string): TFactory;
+function TFactory.Has(FactoryMany: TFactoryManyBase; const Relation: string): TFactory;
 begin
-  AddHasMany(F, Relation);
+  AddHasMany(FactoryMany, Relation);
   Result := Self;
 end;
 
-function TFactory.HasAttached(F: TFactoryBase; const Pivot: array of TDbValue; const Relation: string): TFactory;
+function TFactory.HasAttached(Factory: TFactoryBase; const Pivot: array of TDbValue; const Relation: string): TFactory;
 begin
-  AddAttached(F, nil, [], Pivot, Relation);
+  AddAttached(Factory, nil, [], Pivot, Relation);
   Result := Self;
 end;
 
-function TFactory.HasAttached(F: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string): TFactory;
+function TFactory.HasAttached(FactoryMany: TFactoryManyBase; const Pivot: array of TDbValue; const Relation: string): TFactory;
 begin
-  AddAttached(nil, F, [], Pivot, Relation);
+  AddAttached(nil, FactoryMany, [], Pivot, Relation);
   Result := Self;
 end;
 
@@ -1051,9 +1051,9 @@ begin
   Result := Self;
 end;
 
-function TFactory.ForModel(F: TFactoryBase; const Relation: string): TFactory;
+function TFactory.ForModel(Factory: TFactoryBase; const Relation: string): TFactory;
 begin
-  AddFor(F, nil, Relation);
+  AddFor(Factory, nil, Relation);
   Result := Self;
 end;
 
@@ -1120,24 +1120,24 @@ begin
   Result := T(CreateQuiet(1)[0]);
 end;
 
-function TFactory.CreateMany(N: Integer): TList;
+function TFactory.CreateMany(Number: Integer): TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   Result := TList.Create;
-  A := CreateModels(N);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := CreateModels(Number);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
-function TFactory.MakeMany(N: Integer): TList;
+function TFactory.MakeMany(Number: Integer): TList;
 var
-  A: TObjectArray;
+  Objects: TObjectArray;
   I: Integer;
 begin
   Result := TList.Create;
-  A := MakeModels(N);
-  for I := 0 to High(A) do Result.Add(A[I]);
+  Objects := MakeModels(Number);
+  for I := 0 to High(Objects) do Result.Add(Objects[I]);
 end;
 
 function TFactory.Raw: TJson;

@@ -2,82 +2,82 @@
 
 { ---- attributes ---- }
 
-procedure TModelBase.SetExtra(const Name: string; const V: TDbValue; IsBool: Boolean);
+procedure TModelBase.SetExtra(const Name: string; const Value: TDbValue; IsBool: Boolean);
 var
   I: Integer;
-  M: PModelMore;
+  CurrentMore: PModelMore;
 begin
-  M := More;
-  for I := 0 to High(M^.Extras) do
-    if M^.Extras[I].Name = Name then
+  CurrentMore := More;
+  for I := 0 to High(CurrentMore^.Extras) do
+    if CurrentMore^.Extras[I].Name = Name then
     begin
-      M^.Extras[I].Value := V;
+      CurrentMore^.Extras[I].Value := Value;
       Exit;
     end;
-  I := Length(M^.Extras);
-  SetLength(M^.Extras, I + 1);
-  M^.Extras[I].Name := Name;
-  M^.Extras[I].Value := V;
-  M^.Extras[I].IsBool := IsBool;
+  I := Length(CurrentMore^.Extras);
+  SetLength(CurrentMore^.Extras, I + 1);
+  CurrentMore^.Extras[I].Name := Name;
+  CurrentMore^.Extras[I].Value := Value;
+  CurrentMore^.Extras[I].IsBool := IsBool;
 end;
 
-function AccessorValue(O: TObject; P: PPropInfo): TDbValue;
+function AccessorValue(Instance: TObject; Prop: PPropInfo): TDbValue;
 begin
-  case P^.PropType^.Kind of
-    tkInteger, tkInt64, tkQWord: Result := GetInt64Prop(O, P);
-    tkBool: Result := GetOrdProp(O, P) <> 0;
-    tkEnumeration: Result := GetEnumProp(O, P);
+  case Prop^.PropType^.Kind of
+    tkInteger, tkInt64, tkQWord: Result := GetInt64Prop(Instance, Prop);
+    tkBool: Result := GetOrdProp(Instance, Prop) <> 0;
+    tkEnumeration: Result := GetEnumProp(Instance, Prop);
     tkFloat:
-      if P^.PropType = TypeInfo(TDateTime) then Result := TDateTime(GetFloatProp(O, P))
-      else if P^.PropType = TypeInfo(TDate) then Result := TDate(GetFloatProp(O, P))
-      else if GetTypeData(P^.PropType)^.FloatType = ftCurr then Result := Currency(GetFloatProp(O, P))
-      else Result := Double(GetFloatProp(O, P));
+      if Prop^.PropType = TypeInfo(TDateTime) then Result := TDateTime(GetFloatProp(Instance, Prop))
+      else if Prop^.PropType = TypeInfo(TDate) then Result := TDate(GetFloatProp(Instance, Prop))
+      else if GetTypeData(Prop^.PropType)^.FloatType = ftCurr then Result := Currency(GetFloatProp(Instance, Prop))
+      else Result := Double(GetFloatProp(Instance, Prop));
     tkClass:
       begin
-        if GetObjectProp(O, P) = nil then Exit(DbNull);
-        Result := ObjectToJson(GetObjectProp(O, P));
+        if GetObjectProp(Instance, Prop) = nil then Exit(DbNull);
+        Result := ObjectToJson(GetObjectProp(Instance, Prop));
         Result.Kind := dkJson;
       end;
   else
-    Result := string(GetStrProp(O, P));
+    Result := string(GetStrProp(Instance, Prop));
   end;
 end;
 
-function FindAttribute(M: TModelBase; const Name: string; out V: TDbValue): Boolean;
+function FindAttribute(Model: TModelBase; const Name: string; out Attribute: TDbValue): Boolean;
 var
   I: Integer;
-  R: TRelationDef;
-  O: TObject;
+  Relation: TRelationDef;
+  Instance: TObject;
 begin
   Result := True;
-  V := DbNull;
+  Attribute := DbNull;
   I := Pos('.', Name);
   if I > 0 then
   begin
-    R := M.Info.Relation(Copy(Name, 1, I - 1));
-    if R.Many then raise EModel.Create('Path through a to-many relation: ' + Name);
-    O := M.GetRelation(R.FName);
-    if O <> nil then V := TModelBase(O).GetAttribute(Copy(Name, I + 1, MaxInt));
+    Relation := Model.Info.Relation(Copy(Name, 1, I - 1));
+    if Relation.Many then raise EModel.Create('Path through a to-many relation: ' + Name);
+    Instance := Model.GetRelation(Relation.FName);
+    if Instance <> nil then Attribute := TModelBase(Instance).GetAttribute(Copy(Name, I + 1, MaxInt));
     Exit;
   end;
-  I := M.Info.PropOf(Name);
+  I := Model.Info.PropOf(Name);
   if I >= 0 then
   begin
-    if M.FInfo.Props[I].IsExtra and (M.FOrig <> nil) and (M.FOrig[I].State = osNone) then Exit(False);
-    V := M.ValueAt(I, True);
+    if Model.FInfo.Props[I].IsExtra and (Model.FOrig <> nil) and (Model.FOrig[I].State = osNone) then Exit(False);
+    Attribute := Model.ValueAt(I, True);
     Exit;
   end;
-  if M.FMore <> nil then
-    for I := 0 to High(M.FMore^.Extras) do
-      if SameText(M.FMore^.Extras[I].Name, Name) then
+  if Model.FMore <> nil then
+    for I := 0 to High(Model.FMore^.Extras) do
+      if SameText(Model.FMore^.Extras[I].Name, Name) then
       begin
-        V := M.FMore^.Extras[I].Value;
+        Attribute := Model.FMore^.Extras[I].Value;
         Exit;
       end;
-  for I := 0 to High(M.FInfo.Accessors) do
-    if SameText(M.FInfo.Accessors[I].Name, Name) or SameText(SnakeCase(M.FInfo.Accessors[I].Name), Name) then
+  for I := 0 to High(Model.FInfo.Accessors) do
+    if SameText(Model.FInfo.Accessors[I].Name, Name) or SameText(SnakeCase(Model.FInfo.Accessors[I].Name), Name) then
     begin
-      V := AccessorValue(M, M.FInfo.Accessors[I].Info);
+      Attribute := AccessorValue(Model, Model.FInfo.Accessors[I].Info);
       Exit;
     end;
   Result := False;
@@ -91,20 +91,20 @@ end;
 
 function TModelBase.HasAttribute(const Name: string): Boolean;
 var
-  I: Integer;
-  V: TDbValue;
+  Index: Integer;
+  Value: TDbValue;
 begin
-  I := Info.PropOf(Name);
-  if (I >= 0) and FExists and (FOrig <> nil) then Exit(FOrig[I].State <> osNone);
-  Result := FindAttribute(Self, Name, V);
+  Index := Info.PropOf(Name);
+  if (Index >= 0) and FExists and (FOrig <> nil) then Exit(FOrig[Index].State <> osNone);
+  Result := FindAttribute(Self, Name, Value);
 end;
 
-procedure TModelBase.SetAttribute(const Name: string; const V: TDbValue);
+procedure TModelBase.SetAttribute(const Name: string; const Value: TDbValue);
 var
-  I: Integer;
+  Index: Integer;
 begin
-  I := Info.PropOf(Name);
-  if I >= 0 then Assign(I, V) else SetExtra(Name, V, False);
+  Index := Info.PropOf(Name);
+  if Index >= 0 then Assign(Index, Value) else SetExtra(Name, Value, False);
 end;
 
 procedure TModelBase.SetNull(const Prop: string);
@@ -134,10 +134,10 @@ end;
 
 function TModelBase.IsDirty(const Names: array of string): Boolean;
 var
-  N: string;
+  Name: string;
 begin
-  for N in Names do
-    if IsDirty(N) then Exit(True);
+  for Name in Names do
+    if IsDirty(Name) then Exit(True);
   Result := False;
 end;
 
@@ -158,21 +158,21 @@ end;
 
 function TModelBase.WasChanged(const Prop: string): Boolean;
 var
-  I, K: Integer;
+  I, Index: Integer;
 begin
-  K := Info.NeedProp(Prop);
+  Index := Info.NeedProp(Prop);
   if FMore <> nil then
     for I := 0 to High(FMore^.Changes) do
-      if FMore^.Changes[I].Index = K then Exit(True);
+      if FMore^.Changes[I].Index = Index then Exit(True);
   Result := False;
 end;
 
 function TModelBase.WasChanged(const Names: array of string): Boolean;
 var
-  N: string;
+  Name: string;
 begin
-  for N in Names do
-    if WasChanged(N) then Exit(True);
+  for Name in Names do
+    if WasChanged(Name) then Exit(True);
   Result := False;
 end;
 
@@ -247,12 +247,12 @@ end;
 
 { ---- JSON ---- }
 
-function ListHas(const L: TStringArray; const Item: string): Boolean;
+function ListHas(const Items: TStringArray; const Item: string): Boolean;
 var
-  N: string;
+  Name: string;
 begin
-  for N in L do
-    if N = Item then Exit(True);
+  for Name in Items do
+    if Name = Item then Exit(True);
   Result := False;
 end;
 
@@ -267,165 +267,165 @@ end;
 { Mode: 0 = MakeHidden, 1 = MakeVisible, 2 = SetVisible, 3 = Append }
 procedure TModelBase.DoVisibility(const Names: array of string; Mode: Integer);
 var
-  M: PModelMore;
-  N, C: string;
-  I: Integer;
+  CurrentMore: PModelMore;
+  Name, Column: string;
+  Index: Integer;
   Kept: TStringArray;
 
-  procedure Drop(var L: TStringArray; const Item: string);
+  procedure Drop(var Items: TStringArray; const Item: string);
   var
-    X: string;
+    Text: string;
   begin
     Kept := nil;
-    for X in L do
-      if X <> Item then AddName(Kept, X);
-    L := Kept;
+    for Text in Items do
+      if Text <> Item then AddName(Kept, Text);
+    Items := Kept;
   end;
 
 begin
-  M := More;
+  CurrentMore := More;
   if Mode = 2 then
   begin
-    M^.ShowOnly := True;
-    M^.Show := nil;
+    CurrentMore^.ShowOnly := True;
+    CurrentMore^.Show := nil;
   end;
-  for N in Names do
+  for Name in Names do
   begin
-    I := Info.PropOf(N);
-    if I >= 0 then C := FInfo.Props[I].Col else C := SnakeCase(N);
+    Index := Info.PropOf(Name);
+    if Index >= 0 then Column := FInfo.Props[Index].Col else Column := SnakeCase(Name);
     case Mode of
       0:
         begin
-          Drop(M^.Show, C);
-          AddName(M^.Hide, C);
+          Drop(CurrentMore^.Show, Column);
+          AddName(CurrentMore^.Hide, Column);
         end;
       1, 2:
         begin
-          Drop(M^.Hide, C);
-          AddName(M^.Show, C);
+          Drop(CurrentMore^.Hide, Column);
+          AddName(CurrentMore^.Show, Column);
         end;
       3:
         begin
-          AddName(M^.Append, C);
+          AddName(CurrentMore^.Append, Column);
         end;
     end;
   end;
 end;
 
-procedure WriteCastJson(var W: TJsonWriter; O: TObject; P: PModelProp);
+procedure WriteCastJson(var Writer: TJsonWriter; Instance: TObject; Prop: PModelProp);
 var
-  N: Int64;
-  T: string;
+  Rounded: Int64;
+  Text: string;
 begin
-  case P^.Cast of
+  case Prop^.Cast of
     ckDecimal:
       begin
-        ReadProp(O, P, N, T);
-        if P^.Kind = pkDouble then
+        ReadProp(Instance, Prop, Rounded, Text);
+        if Prop^.Kind = pkDouble then
         begin
-          if not (Abs(PDouble(@N)^) < 9e14) then
+          if not (Abs(PDouble(@Rounded)^) < 9e14) then
           begin
-            Str(PDouble(@N)^:0:P^.Decimals, T);
-            W.Text(T);
+            Str(PDouble(@Rounded)^:0:Prop^.Decimals, Text);
+            Writer.Text(Text);
             Exit;
           end;
-          N := Round(PDouble(@N)^ * 10000);
+          Rounded := Round(PDouble(@Rounded)^ * 10000);
         end;
-        W.Text(FixedMoney(N, P^.Decimals));
+        Writer.Text(FixedMoney(Rounded, Prop^.Decimals));
         Exit;
       end;
     ckFormat:
       begin
-        ReadProp(O, P, N, T);
-        W.Text(FormatDateChars(P^.CastArg, PDateTime(@N)^));
+        ReadProp(Instance, Prop, Rounded, Text);
+        Writer.Text(FormatDateChars(Prop^.CastArg, PDateTime(@Rounded)^));
         Exit;
       end;
   end;
 end;
 
-procedure WriteAccessor(var W: TJsonWriter; O: TObject; Info: PPropInfo);
+procedure WriteAccessor(var Writer: TJsonWriter; Instance: TObject; Info: PPropInfo);
 begin
-  WriteValue(W, AccessorValue(O, Info), False);
+  WriteValue(Writer, AccessorValue(Instance, Info), False);
 end;
 
-procedure WritePropJson(var W: TJsonWriter; O: TObject; P: PModelProp; Depth: Integer);
+procedure WritePropJson(var Writer: TJsonWriter; Instance: TObject; Prop: PModelProp; Depth: Integer);
 var
-  A: Pointer;
+  Address: Pointer;
 begin
-  if P^.Cast in [ckDecimal, ckFormat] then
+  if Prop^.Cast in [ckDecimal, ckFormat] then
   begin
-    WriteCastJson(W, O, P);
+    WriteCastJson(Writer, Instance, Prop);
     Exit;
   end;
-  A := Pointer(O) + P^.Offset;
-  if P^.Direct then
-    case P^.Kind of
-      pkInt32: W.Int(PLongint(A)^);
-      pkInt64: W.Int(PInt64(A)^);
-      pkText: W.Text(PAnsiString(A)^);
-      pkDouble: W.Float(PDouble(A)^);
-      pkMoney: W.Money(PInt64(A)^);
-      pkDate: W.DateOnly(PDouble(A)^);
-      pkDateTime: W.Date(PDouble(A)^);
-      pkBool: if OrdAt(A, P^.Size) <> 0 then W.Raw('true', 4) else W.Raw('false', 5);
-      pkEnum: W.Text(P^.Names[OrdAt(A, P^.Size)]);
-      pkJson: W.Obj(TObject(PPointer(A)^), Depth + 1);
+  Address := Pointer(Instance) + Prop^.Offset;
+  if Prop^.Direct then
+    case Prop^.Kind of
+      pkInt32: Writer.Int(PLongint(Address)^);
+      pkInt64: Writer.Int(PInt64(Address)^);
+      pkText: Writer.Text(PAnsiString(Address)^);
+      pkDouble: Writer.Float(PDouble(Address)^);
+      pkMoney: Writer.Money(PInt64(Address)^);
+      pkDate: Writer.DateOnly(PDouble(Address)^);
+      pkDateTime: Writer.Date(PDouble(Address)^);
+      pkBool: if OrdAt(Address, Prop^.Size) <> 0 then Writer.Raw('true', 4) else Writer.Raw('false', 5);
+      pkEnum: Writer.Text(Prop^.Names[OrdAt(Address, Prop^.Size)]);
+      pkJson: Writer.Obj(TObject(PPointer(Address)^), Depth + 1);
     else
-      WriteAccessor(W, O, P^.Info);
+      WriteAccessor(Writer, Instance, Prop^.Info);
     end
   else
-    WriteAccessor(W, O, P^.Info);
+    WriteAccessor(Writer, Instance, Prop^.Info);
 end;
 
-function TModelBase.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TModelBase.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 var
   I: Integer;
-  P: PModelProp;
+  Prop: PModelProp;
   First: Boolean;
-  R: TRelationDef;
-  L: TStringArray;
+  Relation: TRelationDef;
+  Items: TStringArray;
 
   procedure Name(const Prefix: string);
   begin
-    if First then First := False else W.Ch(',');
-    W.Add(Prefix);
+    if First then First := False else Writer.Ch(',');
+    Writer.Add(Prefix);
   end;
 
 begin
   Result := True;
   First := True;
   Info;
-  W.Ch('{');
+  Writer.Ch('{');
   for I := 0 to High(FInfo.Props) do
   begin
-    P := @FInfo.Props[I];
+    Prop := @FInfo.Props[I];
     if FMore = nil then
     begin
-      if P^.Hidden then Continue;
+      if Prop^.Hidden then Continue;
     end
-    else if not VisibleName(P^.Col, P^.Hidden) then Continue;
-    if (P^.IsExtra or FExists) and ((FOrig = nil) or (FOrig[I].State = osNone)) then Continue; { not in the Select }
-    Name(P^.Prefix);
-    if IsNullAt(I) then W.Null else WritePropJson(W, Self, P, Depth);
+    else if not VisibleName(Prop^.Col, Prop^.Hidden) then Continue;
+    if (Prop^.IsExtra or FExists) and ((FOrig = nil) or (FOrig[I].State = osNone)) then Continue; { not in the Select }
+    Name(Prop^.Prefix);
+    if IsNullAt(I) then Writer.Null else WritePropJson(Writer, Self, Prop, Depth);
   end;
   if FMore <> nil then
     for I := 0 to High(FMore^.Extras) do
       if VisibleName(FMore^.Extras[I].Name, False) then
       begin
         Name(JsonString(FMore^.Extras[I].Name) + ':');
-        WriteValue(W, FMore^.Extras[I].Value, FMore^.Extras[I].IsBool);
+        WriteValue(Writer, FMore^.Extras[I].Value, FMore^.Extras[I].IsBool);
       end;
   if FInfo.Accessors <> nil then
   begin
-    L := nil;
-    if FMore <> nil then L := FMore^.Append;
+    Items := nil;
+    if FMore <> nil then Items := FMore^.Append;
     for I := 0 to High(FInfo.Accessors) do
-      if (FInfo.Accessors[I].Append or ((L <> nil) and ListHas(L, SnakeCase(FInfo.Accessors[I].Name)))) and
+      if (FInfo.Accessors[I].Append or ((Items <> nil) and ListHas(Items, SnakeCase(FInfo.Accessors[I].Name)))) and
          VisibleName(SnakeCase(FInfo.Accessors[I].Name), FInfo.Accessors[I].Hidden) then
       begin
         Name(FInfo.Accessors[I].Prefix);
-        if FInfo.Accessors[I].Info^.PropType^.Kind = tkClass then W.Obj(GetObjectProp(Self, FInfo.Accessors[I].Info), Depth + 1)
-        else WriteValue(W, AccessorValue(Self, FInfo.Accessors[I].Info), False);
+        if FInfo.Accessors[I].Info^.PropType^.Kind = tkClass then Writer.Obj(GetObjectProp(Self, FInfo.Accessors[I].Info), Depth + 1)
+        else WriteValue(Writer, AccessorValue(Self, FInfo.Accessors[I].Info), False);
       end;
   end;
   { in a cycle (customer -> orders -> customer) only the attributes are output }
@@ -433,11 +433,11 @@ begin
   begin
     FWriting := True;
     try
-      for R in FInfo.Relations do
-        if IsLoaded(R) and VisibleName(R.FSnake, R.FHidden) then
+      for Relation in FInfo.Relations do
+        if IsLoaded(Relation) and VisibleName(Relation.FSnake, Relation.FHidden) then
         begin
-          Name(R.FPrefix);
-          W.Obj(GetRelated(R), Depth + 1);
+          Name(Relation.FPrefix);
+          Writer.Obj(GetRelated(Relation), Depth + 1);
         end;
     finally
       FWriting := False;
@@ -446,9 +446,9 @@ begin
   if (FMore <> nil) and (FMore^.Pivot <> nil) and VisibleName(FMore^.PivotName, False) then
   begin
     Name(JsonString(FMore^.PivotName) + ':');
-    W.Obj(FMore^.Pivot, Depth + 1);
+    Writer.Obj(FMore^.Pivot, Depth + 1);
   end;
-  W.Ch('}');
+  Writer.Ch('}');
 end;
 
 function TModelBase.ToJson: string;

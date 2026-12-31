@@ -28,7 +28,7 @@ begin
   inherited Destroy;
 end;
 
-procedure PushNow(C: TQueueConnection; const List: TJobEnvelopes); forward;
+procedure PushNow(Connection: TQueueConnection; const List: TJobEnvelopes); forward;
 
 procedure TCommitPush.Run;
 var
@@ -42,7 +42,7 @@ begin
 end;
 
 { same connection and same queue }
-procedure PushNow(C: TQueueConnection; const List: TJobEnvelopes);
+procedure PushNow(Connection: TQueueConnection; const List: TJobEnvelopes);
 var
   Payloads: TStringArray;
   Delays: array of Int64;
@@ -51,7 +51,7 @@ begin
   try
     if Length(List) = 1 then
     begin
-      C.Push(C.Prepare(EnvelopeToJson(List[0])), List[0].Queue, List[0].Delay);
+      Connection.Push(Connection.Prepare(EnvelopeToJson(List[0])), List[0].Queue, List[0].Delay);
       Exit;
     end;
     Payloads := nil;
@@ -60,10 +60,10 @@ begin
     SetLength(Delays, Length(List));
     for I := 0 to High(List) do
     begin
-      Payloads[I] := C.Prepare(EnvelopeToJson(List[I]));
+      Payloads[I] := Connection.Prepare(EnvelopeToJson(List[I]));
       Delays[I] := List[I].Delay;
     end;
-    C.Bulk(List[0].Queue, Payloads, Delays);
+    Connection.Bulk(List[0].Queue, Payloads, Delays);
   except
     for I := 0 to High(List) do DropUnique(List[I]);
     raise;
@@ -71,69 +71,69 @@ begin
 end;
 
 { fills in connection, queue, uuid and deadline at dispatch time }
-function Resolve(var E: TJobEnvelope): TQueueConnection;
+function Resolve(var Envelope: TJobEnvelope): TQueueConnection;
 var
-  S: string;
+  Text: string;
 begin
-  Result := Queue.Connection(E.Connection);
-  E.Connection := Result.Name;
-  E.Queue := Result.QueueOr(E.Queue);
-  E.Uuid := Str.Uuid;
-  if (E.RetryUntil = 0) and (E.RetryFor > 0) then E.RetryUntil := QueueAfter(E.RetryFor);
-  if (E.Context = '') and (CurrentScope <> nil) then
+  Result := Queue.Connection(Envelope.Connection);
+  Envelope.Connection := Result.Name;
+  Envelope.Queue := Result.QueueOr(Envelope.Queue);
+  Envelope.Uuid := Str.Uuid;
+  if (Envelope.RetryUntil = 0) and (Envelope.RetryFor > 0) then Envelope.RetryUntil := QueueAfter(Envelope.RetryFor);
+  if (Envelope.Context = '') and (CurrentScope <> nil) then
   begin
-    S := Context.Dehydrate;
-    if S <> '[]' then E.Context := S;
+    Text := Context.Dehydrate;
+    if Text <> '[]' then Envelope.Context := Text;
   end;
 end;
 
-procedure Send(C: TQueueConnection; const List: TJobEnvelopes; Mode: TCommitMode);
+procedure Send(Connection: TQueueConnection; const List: TJobEnvelopes; Mode: TCommitMode);
 var
-  P: TCommitPush;
+  Push: TCommitPush;
   Previous: TScope;
   I: Integer;
   Sent, Locked: Boolean;
 begin
-  Sent := (Mode = cmBefore) or ((Mode = cmDefault) and not C.AfterCommit) or (AfterCommitHook = nil);
+  Sent := (Mode = cmBefore) or ((Mode = cmDefault) and not Connection.AfterCommit) or (AfterCommitHook = nil);
   if Sent then
   begin
-    PushNow(C, List);
+    PushNow(Connection, List);
     { queue in the app's database: a rollback takes the job with it, and the uniqueness lock (kept in the cache) must go too }
-    if not C.Transactional or (AfterCommitHook = nil) then Exit;
+    if not Connection.Transactional or (AfterCommitHook = nil) then Exit;
     Locked := False;
     for I := 0 to High(List) do Locked := Locked or (List[I].UniqueOwner <> '');
     if not Locked then Exit;
   end;
   Previous := SwitchScope(RootScope);
   try
-    P := TCommitPush.Create;
+    Push := TCommitPush.Create;
   finally
     SwitchScope(Previous);
   end;
-  P.Connection := C;
-  P.Envelopes := List;
-  P.Sent := Sent;
-  if AfterRollbackHook <> nil then AfterRollbackHook(@P.Undo);
-  AfterCommitHook(@P.Run);
+  Push.Connection := Connection;
+  Push.Envelopes := List;
+  Push.Sent := Sent;
+  if AfterRollbackHook <> nil then AfterRollbackHook(@Push.Undo);
+  AfterCommitHook(@Push.Run);
 end;
 
-function PushEnvelope(E: TJobEnvelope): string;
+function PushEnvelope(Envelope: TJobEnvelope): string;
 var
-  C: TQueueConnection;
+  Connection: TQueueConnection;
   List: TJobEnvelopes;
 begin
-  C := Resolve(E);
-  if Queue.Faking(LookupType(E.ClassName)) then
+  Connection := Resolve(Envelope);
+  if Queue.Faking(LookupType(Envelope.ClassName)) then
   begin
-    Queue.Note(LookupType(E.ClassName), E);
-    Exit(E.Uuid);
+    Queue.Note(LookupType(Envelope.ClassName), Envelope);
+    Exit(Envelope.Uuid);
   end;
-  if not TakeUnique(E) then Exit('');
+  if not TakeUnique(Envelope) then Exit('');
   List := nil;
   SetLength(List, 1);
-  List[0] := E;
-  Send(C, List, E.Commit);
-  Result := E.Uuid;
+  List[0] := Envelope;
+  Send(Connection, List, Envelope.Commit);
+  Result := Envelope.Uuid;
 end;
 
 function TBus.Dispatch(Job: TJob): string;
@@ -144,15 +144,15 @@ end;
 
 procedure TBus.DispatchSync(Job: TJob);
 var
-  E: TJobEnvelope;
+  Envelope: TJobEnvelope;
 begin
   Job.ConnectionName := 'sync';
   Job.CommitMode := cmBefore;
   if not Job.PrepareForDispatch then Exit;
-  E := MakeEnvelope(Job);
+  Envelope := MakeEnvelope(Job);
   { the uniqueness lock belongs to the queue: here it always runs }
-  E.UniqueKey := '';
-  PushEnvelope(E);
+  Envelope.UniqueKey := '';
+  PushEnvelope(Envelope);
 end;
 
 procedure TBus.DispatchAfterResponse(Job: TJob);
@@ -164,40 +164,40 @@ end;
 
 procedure TBus.Bulk(const Jobs: array of TJob);
 var
-  I, K, G: Integer;
-  E: TJobEnvelope;
-  C: TQueueConnection;
-  Groups: array of record C: TQueueConnection; List: TJobEnvelopes; Count: Integer; Mode: TCommitMode; end;
+  I, K, Last: Integer;
+  Envelope: TJobEnvelope;
+  Connection: TQueueConnection;
+  Groups: array of record Connection: TQueueConnection; List: TJobEnvelopes; Count: Integer; Mode: TCommitMode; end;
 begin
   Groups := nil;
   for I := 0 to High(Jobs) do
   begin
     if not Jobs[I].PrepareForDispatch then Continue;
-    E := MakeEnvelope(Jobs[I]);
-    C := Resolve(E);
+    Envelope := MakeEnvelope(Jobs[I]);
+    Connection := Resolve(Envelope);
     if Queue.Faking(Jobs[I].ClassType) then
     begin
-      Queue.Note(Jobs[I].ClassType, E);
+      Queue.Note(Jobs[I].ClassType, Envelope);
       Continue;
     end;
-    if not TakeUnique(E) then Continue;
-    G := -1;
+    if not TakeUnique(Envelope) then Continue;
+    Last := -1;
     for K := 0 to High(Groups) do
-      if (Groups[K].C = C) and (Groups[K].List[0].Queue = E.Queue) and (Groups[K].Mode = E.Commit) then G := K;
-    if G < 0 then
+      if (Groups[K].Connection = Connection) and (Groups[K].List[0].Queue = Envelope.Queue) and (Groups[K].Mode = Envelope.Commit) then Last := K;
+    if Last < 0 then
     begin
       SetLength(Groups, Length(Groups) + 1);
-      G := High(Groups);
-      Groups[G].C := C;
-      Groups[G].Mode := E.Commit;
+      Last := High(Groups);
+      Groups[Last].Connection := Connection;
+      Groups[Last].Mode := Envelope.Commit;
     end;
-    if Groups[G].Count = Length(Groups[G].List) then SetLength(Groups[G].List, Groups[G].Count * 2 + 16);
-    Groups[G].List[Groups[G].Count] := E;
-    Inc(Groups[G].Count);
+    if Groups[Last].Count = Length(Groups[Last].List) then SetLength(Groups[Last].List, Groups[Last].Count * 2 + 16);
+    Groups[Last].List[Groups[Last].Count] := Envelope;
+    Inc(Groups[Last].Count);
   end;
-  for G := 0 to High(Groups) do
+  for Last := 0 to High(Groups) do
   begin
-    SetLength(Groups[G].List, Groups[G].Count);
-    Send(Groups[G].C, Groups[G].List, Groups[G].Mode);
+    SetLength(Groups[Last].List, Groups[Last].Count);
+    Send(Groups[Last].Connection, Groups[Last].List, Groups[Last].Mode);
   end;
 end;

@@ -58,7 +58,7 @@ type
   public
     Muted, Unguarded: Boolean;
     EventCount: Integer;
-    function NewModel(C: TClass): TObject; override;
+    function NewModel(ClassRef: TClass): TObject; override;
     procedure Save(Model: TObject); override;
     function IsManyToMany(Parent: TObject; Child: TClass; const Relation: string): Boolean; override;
     procedure Attach(Parent, Child: TObject; const Relation: string; const Pivot: array of TDbValue); override;
@@ -134,9 +134,9 @@ begin
   if Got <> Want then WriteLn('       got: ', Got, '  expected: ', Want);
 end;
 
-procedure Capture(const S: string);
+procedure Capture(const Text: string);
 begin
-  Out_ := Out_ + S;
+  Out_ := Out_ + Text;
 end;
 
 function GetEnvironment: string;
@@ -144,60 +144,60 @@ begin
   Result := 'local';
 end;
 
-function Sql(const S: string): string;
+function Sql(const Text: string): string;
 var
-  R: TDbRows;
+  Rows: TDbRows;
 begin
-  R := Schema.Rows(S, []);
+  Rows := Schema.Rows(Text, []);
   Result := '';
-  if Length(R) > 0 then Result := R[0][0];
+  if Length(Rows) > 0 then Result := Rows[0][0];
 end;
 
 { ---------- fake adapter ---------- }
 
-function TableOf(C: TClass): string;
+function TableOf(ClassRef: TClass): string;
 begin
-  Result := LowerCase(Copy(C.ClassName, 2, 99)) + 's';
+  Result := LowerCase(Copy(ClassRef.ClassName, 2, 99)) + 's';
 end;
 
-function TFakeAdapter.NewModel(C: TClass): TObject;
+function TFakeAdapter.NewModel(ClassRef: TClass): TObject;
 begin
-  Result := C.Create;
+  Result := ClassRef.Create;
 end;
 
 procedure TFakeAdapter.Save(Model: TObject);
 var
-  J, F: TJson;
+  Json, Node: TJson;
   Cols, Marks: string;
-  V: TDbValues;
-  R: TDbResult;
+  Params: TDbValues;
+  Reply: TDbResult;
 begin
   if not Muted then Inc(EventCount);
-  J := Attributes(Model);
+  Json := Attributes(Model);
   Cols := '';
   Marks := '';
-  V := nil;
-  F := J.First;
-  while F <> nil do
+  Params := nil;
+  Node := Json.First;
+  while Node <> nil do
   begin
-    if (F.Key <> 'id') and (F.Kind <> jkNull) then
+    if (Node.Key <> 'id') and (Node.Kind <> jkNull) then
     begin
       if Cols <> '' then
       begin
         Cols := Cols + ',';
         Marks := Marks + ',';
       end;
-      Cols := Cols + F.Key;
+      Cols := Cols + Node.Key;
       Marks := Marks + '?';
-      SetLength(V, Length(V) + 1);
-      if F.Kind = jkBool then V[High(V)] := F.AsBool
-      else if F.Key = 'deleted_at' then V[High(V)] := TFakeModel(Model).DeletedAt
-      else V[High(V)] := F.AsString;
+      SetLength(Params, Length(Params) + 1);
+      if Node.Kind = jkBool then Params[High(Params)] := Node.AsBool
+      else if Node.Key = 'deleted_at' then Params[High(Params)] := TFakeModel(Model).DeletedAt
+      else Params[High(Params)] := Node.AsString;
     end;
-    F := F.Next;
+    Node := Node.Next;
   end;
-  Db.Run('INSERT INTO `' + TableOf(Model.ClassType) + '` (' + Cols + ') VALUES (' + Marks + ')', V, nil, R);
-  TFakeModel(Model).Id := R.LastId;
+  Db.Run('INSERT INTO `' + TableOf(Model.ClassType) + '` (' + Cols + ') VALUES (' + Marks + ')', Params, nil, Reply);
+  TFakeModel(Model).Id := Reply.LastId;
 end;
 
 function TFakeAdapter.IsManyToMany(Parent: TObject; Child: TClass; const Relation: string): Boolean;
@@ -305,32 +305,32 @@ end;
 
 procedure CreateTables;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Schema.DropAllTables;
-  T := Schema.Create('customers');
-  T.Id;
-  T.Str('name');
-  T.Str('email').Unique;
-  T.Str('doc');
-  T.Decimal('credit_limit', 12, 2);
-  T.Boolean('active');
-  T.SoftDeletes;
-  T := Schema.Create('orders');
-  T.Id;
-  T.ForeignId('customer_id').Constrained;
-  T.UnsignedBigInteger('seller_id').Nullable;
-  T.Str('obs').Nullable;
-  T.Money('total');
-  T.SoftDeletes;
-  T := Schema.Create('groups');
-  T.Id;
-  T.Str('name');
-  T.SoftDeletes;
-  T := Schema.Create('customer_group');
-  T.ForeignId('customer_id').Constrained;
-  T.ForeignId('group_id').Constrained;
-  T.Str('role').Nullable;
+  Table := Schema.Create('customers');
+  Table.Id;
+  Table.Str('name');
+  Table.Str('email').Unique;
+  Table.Str('doc');
+  Table.Decimal('credit_limit', 12, 2);
+  Table.Boolean('active');
+  Table.SoftDeletes;
+  Table := Schema.Create('orders');
+  Table.Id;
+  Table.ForeignId('customer_id').Constrained;
+  Table.UnsignedBigInteger('seller_id').Nullable;
+  Table.Str('obs').Nullable;
+  Table.Money('total');
+  Table.SoftDeletes;
+  Table := Schema.Create('groups');
+  Table.Id;
+  Table.Str('name');
+  Table.SoftDeletes;
+  Table := Schema.Create('customer_group');
+  Table.ForeignId('customer_id').Constrained;
+  Table.ForeignId('group_id').Constrained;
+  Table.Str('role').Nullable;
   Schema.Flush;
 end;
 
@@ -345,33 +345,33 @@ end;
 
 procedure TestBasic;
 var
-  C, Other: TCustomer;
-  L: TCollection<TCustomer>;
-  J: TJson;
-  N: Integer;
+  Customer, Other: TCustomer;
+  Customers: TCollection<TCustomer>;
+  Raw: TJson;
+  Count: Integer;
 begin
-  C := TCustomerFactory.New.Make;
-  Check((C.Name <> '') and C.Active and (C.Id = 0) and (Sql('SELECT COUNT(*) FROM customers') = '0'), 'Make does not save');
-  C := TCustomerFactory.New.Create;
-  Check((C.Id > 0) and (Sql('SELECT name FROM customers WHERE id = ' + IntToStr(C.Id)) = C.Name), 'Create saves');
-  C := TCustomerFactory.New.Create(['name', 'Abigail', 'credit_limit', 12.5, 'active', False]);
-  Same(Sql('SELECT CONCAT(name, credit_limit, active) FROM customers WHERE id = ' + IntToStr(C.Id)), 'Abigail12.500', 'Create with attributes');
-  C := TCustomerFactory.New.Inactive.State(['name', 'Beth']).Create;
-  Check(not C.Active and (C.Name = 'Beth'), 'State by method and by pairs');
-  L := TCustomerFactory.New.Inactive.Count(3).Create;
-  Check((L.Count = 3) and (L[0].Email <> L[1].Email) and not L[2].Active and (L.First = L[0]) and (L.Last = L[2]), 'Count(3).Create');
-  N := 0;
-  for Other in L do
-    if Other.Id > 0 then Inc(N);
-  Check(N = 3, 'for in over the list');
-  L := TCustomerFactory.New.Count(5).Sequence('name', ['a', 'b']).Make;
-  Same(L[0].Name + L[1].Name + L[2].Name + L[3].Name + L[4].Name, 'ababa', 'Sequence in rotation');
+  Customer := TCustomerFactory.New.Make;
+  Check((Customer.Name <> '') and Customer.Active and (Customer.Id = 0) and (Sql('SELECT COUNT(*) FROM customers') = '0'), 'Make does not save');
+  Customer := TCustomerFactory.New.Create;
+  Check((Customer.Id > 0) and (Sql('SELECT name FROM customers WHERE id = ' + IntToStr(Customer.Id)) = Customer.Name), 'Create saves');
+  Customer := TCustomerFactory.New.Create(['name', 'Abigail', 'credit_limit', 12.5, 'active', False]);
+  Same(Sql('SELECT CONCAT(name, credit_limit, active) FROM customers WHERE id = ' + IntToStr(Customer.Id)), 'Abigail12.500', 'Create with attributes');
+  Customer := TCustomerFactory.New.Inactive.State(['name', 'Beth']).Create;
+  Check(not Customer.Active and (Customer.Name = 'Beth'), 'State by method and by pairs');
+  Customers := TCustomerFactory.New.Inactive.Count(3).Create;
+  Check((Customers.Count = 3) and (Customers[0].Email <> Customers[1].Email) and not Customers[2].Active and (Customers.First = Customers[0]) and (Customers.Last = Customers[2]), 'Count(3).Create');
+  Count := 0;
+  for Other in Customers do
+    if Other.Id > 0 then Inc(Count);
+  Check(Count = 3, 'for in over the list');
+  Customers := TCustomerFactory.New.Count(5).Sequence('name', ['a', 'b']).Make;
+  Same(Customers[0].Name + Customers[1].Name + Customers[2].Name + Customers[3].Name + Customers[4].Name, 'ababa', 'Sequence in rotation');
   Check((TCustomerFactory.New.Count(0).Create.Count = 0) and (TCustomerFactory.New.CreateMany(2).Count = 2) and
     (TCustomerFactory.New.MakeMany(2)[1].Id = 0), 'Count(0), CreateMany and MakeMany');
-  C := TCustomerFactory.New.Trashed.Create;
-  Check((C.DeletedAt > 0) and (Sql('SELECT deleted_at IS NOT NULL FROM customers WHERE id = ' + IntToStr(C.Id)) = '1'), 'Trashed');
-  J := TCustomerFactory.New.State(['name', 'Chris']).Raw;
-  Same(J.Find('name').AsString, 'Chris', 'Raw');
+  Customer := TCustomerFactory.New.Trashed.Create;
+  Check((Customer.DeletedAt > 0) and (Sql('SELECT deleted_at IS NOT NULL FROM customers WHERE id = ' + IntToStr(Customer.Id)) = '1'), 'Trashed');
+  Raw := TCustomerFactory.New.State(['name', 'Chris']).Raw;
+  Same(Raw.Find('name').AsString, 'Chris', 'Raw');
   Check(TCustomerFactory.New.Count(2).Raw.Count = 2, 'Count(2).Raw');
   Log_ := '';
   TCustomerFactory.New.Noted.Create;
@@ -389,51 +389,51 @@ end;
 
 procedure TestRelations;
 var
-  C, C2: TCustomer;
-  P: TOrder;
-  L: TCollection<TOrder>;
+  Customer, C2: TCustomer;
+  Order: TOrder;
+  Orders: TCollection<TOrder>;
   Cs: TCollection<TCustomer>;
-  G: TCollection<TGroup>;
+  Groups: TCollection<TGroup>;
 begin
   Clear;
-  P := TOrderFactory.New.Create;
+  Order := TOrderFactory.New.Create;
   Same(Sql('SELECT COUNT(*) FROM customers'), '1', 'ParentId creates the parent');
   Clear;
-  C := TCustomerFactory.New.Has(TOrderFactory.New.WithOwnerName.Count(3)).Create;
-  Same(Sql('SELECT CONCAT(COUNT(*), MIN(customer_id) = ' + IntToStr(C.Id) + ', MIN(obs) = MAX(obs)) FROM orders'), '311', 'Has: three children of the same owner');
-  Same(Sql('SELECT obs FROM orders LIMIT 1'), C.Name, 'StateWithParent');
+  Customer := TCustomerFactory.New.Has(TOrderFactory.New.WithOwnerName.Count(3)).Create;
+  Same(Sql('SELECT CONCAT(COUNT(*), MIN(customer_id) = ' + IntToStr(Customer.Id) + ', MIN(obs) = MAX(obs)) FROM orders'), '311', 'Has: three children of the same owner');
+  Same(Sql('SELECT obs FROM orders LIMIT 1'), Customer.Name, 'StateWithParent');
   Same(Sql('SELECT COUNT(*) FROM customers'), '1', 'Has does not create extra parents');
   Clear;
   Cs := TCustomerFactory.New.Count(2).Has(TOrderFactory.New).Create;
   Same(Sql('SELECT COUNT(DISTINCT customer_id) FROM orders'), '2', 'Count(2).Has: one child for each');
   Check(Cs.Count = 2, 'Count(2).Has returns the owners');
   Clear;
-  L := TOrderFactory.New.Numbered.Count(3).ForModel(TCustomerFactory.New.State(['name', 'Jessica'])).Create;
+  Orders := TOrderFactory.New.Numbered.Count(3).ForModel(TCustomerFactory.New.State(['name', 'Jessica'])).Create;
   Same(Sql('SELECT CONCAT(COUNT(*), COUNT(DISTINCT customer_id)) FROM orders') + Sql('SELECT CONCAT(COUNT(*), MIN(name)) FROM customers'),
     '311Jessica', 'ForModel(factory): one owner for all');
-  Same(L[0].Obs + L[2].Obs, 'n0n2', 'Sequence by method');
-  C := TCustomerFactory.New.Create;
-  P := TOrderFactory.New.ForModel(C).Create;
-  Check((P.CustomerId = C.Id) and (Sql('SELECT COUNT(*) FROM customers') = '2'), 'ForModel(model)');
-  P := TOrderFactory.New.ForModel(C, 'seller').Create;
-  Check((P.SellerId = C.Id) and (P.CustomerId <> C.Id) and (P.CustomerId > 0), 'ForModel with the relation name does not take the other one');
-  P := TOrderFactory.New.ForModel(C, 'customer').Create;
-  Check((P.CustomerId = C.Id) and (Sql('SELECT COUNT(*) FROM customers') = '3'), 'ForModel with the default relation name does not create another parent');
+  Same(Orders[0].Obs + Orders[2].Obs, 'n0n2', 'Sequence by method');
+  Customer := TCustomerFactory.New.Create;
+  Order := TOrderFactory.New.ForModel(Customer).Create;
+  Check((Order.CustomerId = Customer.Id) and (Sql('SELECT COUNT(*) FROM customers') = '2'), 'ForModel(model)');
+  Order := TOrderFactory.New.ForModel(Customer, 'seller').Create;
+  Check((Order.SellerId = Customer.Id) and (Order.CustomerId <> Customer.Id) and (Order.CustomerId > 0), 'ForModel with the relation name does not take the other one');
+  Order := TOrderFactory.New.ForModel(Customer, 'customer').Create;
+  Check((Order.CustomerId = Customer.Id) and (Sql('SELECT COUNT(*) FROM customers') = '3'), 'ForModel with the default relation name does not create another parent');
   Clear;
-  C := TCustomerFactory.New.Create;
+  Customer := TCustomerFactory.New.Create;
   C2 := TCustomerFactory.New.Create;
-  TOrderFactory.New.Recycle(C).Count(4).Create;
-  Same(Sql('SELECT CONCAT(COUNT(*), COUNT(DISTINCT customer_id), MIN(customer_id) = ' + IntToStr(C.Id) + ') FROM orders'), '411', 'Recycle');
+  TOrderFactory.New.Recycle(Customer).Count(4).Create;
+  Same(Sql('SELECT CONCAT(COUNT(*), COUNT(DISTINCT customer_id), MIN(customer_id) = ' + IntToStr(Customer.Id) + ') FROM orders'), '411', 'Recycle');
   TOrderFactory.New.Recycle(TCustomerFactory.New.Count(0).Create).Create;
   Check(Sql('SELECT COUNT(*) FROM customers') = '3', 'Recycle with an empty list creates the parent');
-  Check(C2.Id > C.Id, 'Recycle leaves the others alone');
-  P := TOrderFactory.New.WithoutParents.Make;
-  Check((P.CustomerId = 0) and (Sql('SELECT COUNT(*) FROM customers') = '3'), 'WithoutParents');
+  Check(C2.Id > Customer.Id, 'Recycle leaves the others alone');
+  Order := TOrderFactory.New.WithoutParents.Make;
+  Check((Order.CustomerId = 0) and (Sql('SELECT COUNT(*) FROM customers') = '3'), 'WithoutParents');
   Clear;
-  C := TCustomerFactory.New.HasAttached(TGroupFactory.New.Count(3), ['role', 'owner']).Create;
-  Same(Sql('SELECT CONCAT(COUNT(*), MIN(role)) FROM customer_group WHERE customer_id = ' + IntToStr(C.Id)), '3owner', 'HasAttached with pivot');
-  G := TGroupFactory.New.Count(2).Create;
-  TCustomerFactory.New.Count(3).HasAttached([G[0], G[1]], ['role', 'x']).Create;
+  Customer := TCustomerFactory.New.HasAttached(TGroupFactory.New.Count(3), ['role', 'owner']).Create;
+  Same(Sql('SELECT CONCAT(COUNT(*), MIN(role)) FROM customer_group WHERE customer_id = ' + IntToStr(Customer.Id)), '3owner', 'HasAttached with pivot');
+  Groups := TGroupFactory.New.Count(2).Create;
+  TCustomerFactory.New.Count(3).HasAttached([Groups[0], Groups[1]], ['role', 'x']).Create;
   Same(Sql('SELECT COUNT(*) FROM customer_group WHERE role = ''x'''), '6', 'HasAttached with existing models');
   TCustomerFactory.New.Has(TGroupFactory.New.Count(2)).Create;
   Same(Sql('SELECT COUNT(*) FROM customer_group WHERE role IS NULL'), '2', 'Has on many-to-many');
@@ -493,16 +493,16 @@ type
 
 procedure TCreateAll.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('customers');
-  T.Id;
-  T.Str('name');
-  T.Str('email').Unique;
-  T.Str('doc');
-  T.Decimal('credit_limit', 12, 2);
-  T.Boolean('active');
-  T.SoftDeletes;
+  Table := Schema.Create('customers');
+  Table.Id;
+  Table.Str('name');
+  Table.Str('email').Unique;
+  Table.Str('doc');
+  Table.Decimal('credit_limit', 12, 2);
+  Table.Boolean('active');
+  Table.SoftDeletes;
 end;
 
 procedure TestSeeders;

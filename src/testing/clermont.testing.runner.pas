@@ -50,7 +50,7 @@ function RunTests(const Options: TRunOptions; Target: TConsoleOutput): Integer;
 { 'TestShowsError404' -> 'shows error 404' }
 function ReadableName(const Method: string): string;
 { published methods whose names start with Test: those of the class in declaration order, then the inherited ones }
-function TestMethods(C: TTestCaseClass): TStringArray;
+function TestMethods(TestCase: TTestCaseClass): TStringArray;
 
 implementation
 
@@ -88,7 +88,7 @@ type
     FFailures: array of record Title: string; Result: TTestResult; end;
     FBegan: Int64;
     procedure Badge(const Text, Color: string);
-    procedure ShowFailure(const Title: string; const R: TTestResult);
+    procedure ShowFailure(const Title: string; const Outcome: TTestResult);
     procedure Snippet(const Location: string);
   public
     constructor Create(Target: TConsoleOutput);
@@ -119,23 +119,23 @@ type
     Entries: packed array[0..0] of TMethodEntry;
   end;
 
-function TestMethods(C: TTestCaseClass): TStringArray;
+function TestMethods(TestCase: TTestCaseClass): TStringArray;
 var
   Cls: TClass;
-  T: PMethodTable;
+  MethodTable: PMethodTable;
   I, K: Integer;
   Name: string;
   Known: Boolean;
 begin
   Result := nil;
-  Cls := C;
+  Cls := TestCase;
   while Cls <> nil do
   begin
-    T := PMethodTable(PVmt(Cls)^.vMethodTable);
-    if T <> nil then
-      for I := 0 to Integer(T^.Count) - 1 do
+    MethodTable := PMethodTable(PVmt(Cls)^.vMethodTable);
+    if MethodTable <> nil then
+      for I := 0 to Integer(MethodTable^.Count) - 1 do
       begin
-        Name := {$push}{$R-}T^.Entries[I].Name^{$pop};
+        Name := {$push}{$R-}MethodTable^.Entries[I].Name^{$pop};
         if not SameText(Copy(Name, 1, 4), 'Test') then Continue;
         Known := False;
         for K := 0 to High(Result) do Known := Known or SameText(Result[K], Name);
@@ -149,30 +149,30 @@ end;
 
 function ReadableName(const Method: string): string;
 var
-  S: string;
+  Text: string;
   I: Integer;
   Break_: Boolean;
 begin
-  S := Method;
-  if SameText(Copy(S, 1, 4), 'Test') and (Length(S) > 4) then System.Delete(S, 1, 4);
+  Text := Method;
+  if SameText(Copy(Text, 1, 4), 'Test') and (Length(Text) > 4) then System.Delete(Text, 1, 4);
   Result := '';
-  for I := 1 to Length(S) do
+  for I := 1 to Length(Text) do
   begin
-    if S[I] = '_' then
+    if Text[I] = '_' then
     begin
       Result := Result + ' ';
       Continue;
     end;
     Break_ := False;
     if I > 1 then
-      case S[I] of
+      case Text[I] of
         { 'badJSONError' -> bad json error }
-        'A'..'Z': Break_ := (S[I - 1] in ['a'..'z', '0'..'9']) or
-          ((S[I - 1] in ['A'..'Z']) and (I < Length(S)) and (S[I + 1] in ['a'..'z']));
-        '0'..'9': Break_ := S[I - 1] in ['a'..'z', 'A'..'Z'];
+        'A'..'Z': Break_ := (Text[I - 1] in ['a'..'z', '0'..'9']) or
+          ((Text[I - 1] in ['A'..'Z']) and (I < Length(Text)) and (Text[I + 1] in ['a'..'z']));
+        '0'..'9': Break_ := Text[I - 1] in ['a'..'z', 'A'..'Z'];
       end;
     if Break_ then Result := Result + ' ';
-    Result := Result + LowerCase(S[I]);
+    Result := Result + LowerCase(Text[I]);
   end;
   Result := Trim(Result);
 end;
@@ -185,52 +185,52 @@ end;
 { 'tests/Feature/CustomerTest.pas', 'tests/Feature' or 'CustomerTest' }
 function PathMatches(const Suite: TTestSuite; const Path: string): Boolean;
 var
-  S, Name: string;
+  Text, Name: string;
 begin
-  S := StringReplace(Path, '/', '\', [rfReplaceAll]);
-  if Copy(S, 1, 2) = '.\' then System.Delete(S, 1, 2);
-  if SameText(Copy(S, 1, 6), 'tests\') then System.Delete(S, 1, 6);
-  while (S <> '') and (S[Length(S)] = '\') do SetLength(S, Length(S) - 1);
-  if (S = '') or SameText(S, 'tests') then Exit(True);
-  Name := S;
+  Text := StringReplace(Path, '/', '\', [rfReplaceAll]);
+  if Copy(Text, 1, 2) = '.\' then System.Delete(Text, 1, 2);
+  if SameText(Copy(Text, 1, 6), 'tests\') then System.Delete(Text, 1, 6);
+  while (Text <> '') and (Text[Length(Text)] = '\') do SetLength(Text, Length(Text) - 1);
+  if (Text = '') or SameText(Text, 'tests') then Exit(True);
+  Name := Text;
   if LastDelimiter('\', Name) > 0 then Name := Copy(Name, LastDelimiter('\', Name) + 1, MaxInt);
-  if SameText(ExtractFileExt(Name), '.pas') or (Name = S) then
+  if SameText(ExtractFileExt(Name), '.pas') or (Name = Text) then
     if SameText(ChangeFileExt(Name, ''), Suite.Cls.UnitName) then Exit(True);
-  Result := InFolder(Suite.Folder, S);
+  Result := InFolder(Suite.Folder, Text);
 end;
 
-function BuildPlan(const O: TRunOptions): TPlan;
+function BuildPlan(const Options: TRunOptions): TPlan;
 var
   Suite: TTestSuite;
   Methods, Kept: TStringArray;
-  S: string;
-  R: TRegex;
+  Path: string;
+  Pattern: TRegex;
   Ok: Boolean;
 begin
   Result := nil;
-  R := nil;
-  if O.Filter <> '' then
+  Pattern := nil;
+  if Options.Filter <> '' then
     try
-      R := TRegex.Create('/' + StringReplace(O.Filter, '/', '\/', [rfReplaceAll]) + '/i');
+      Pattern := TRegex.Create('/' + StringReplace(Options.Filter, '/', '\/', [rfReplaceAll]) + '/i');
     except
       on E: ERegex do raise EConsole.Create('Invalid --filter: ' + E.Message);
     end;
   try
     for Suite in TestSuites do
     begin
-      Ok := O.Suites = '';
-      for S in SplitList(O.Suites) do Ok := Ok or InFolder(Suite.Folder, StringReplace(S, '/', '\', [rfReplaceAll]));
+      Ok := Options.Suites = '';
+      for Path in SplitList(Options.Suites) do Ok := Ok or InFolder(Suite.Folder, StringReplace(Path, '/', '\', [rfReplaceAll]));
       if not Ok then Continue;
-      Ok := O.Paths = nil;
-      for S in O.Paths do Ok := Ok or PathMatches(Suite, S);
+      Ok := Options.Paths = nil;
+      for Path in Options.Paths do Ok := Ok or PathMatches(Suite, Path);
       if not Ok then Continue;
       Methods := TestMethods(Suite.Cls);
       Kept := nil;
-      for S in Methods do
+      for Path in Methods do
       begin
-        if (R <> nil) and (R.Match(Suite.Title + '::' + S) <> rmYes) then Continue;
+        if (Pattern <> nil) and (Pattern.Match(Suite.Title + '::' + Path) <> rmYes) then Continue;
         SetLength(Kept, Length(Kept) + 1);
-        Kept[High(Kept)] := S;
+        Kept[High(Kept)] := Path;
       end;
       if Kept = nil then Continue;
       SetLength(Result, Length(Result) + 1);
@@ -238,7 +238,7 @@ begin
       Result[High(Result)].Methods := Kept;
     end;
   finally
-    R.Free;
+    Pattern.Free;
   end;
 end;
 
@@ -270,12 +270,12 @@ end;
 
 procedure FlushArrayCache(const Name: string);
 var
-  C: TCacheRepository;
+  Repository: TCacheRepository;
 begin
-  if Name = '' then C := Cache else C := Cache.Store(Name);
-  if not (C.Driver is TArrayStore) then Exit;
-  C.Flush;
-  C.FlushLocks;
+  if Name = '' then Repository := Cache else Repository := Cache.Store(Name);
+  if not (Repository.Driver is TArrayStore) then Exit;
+  Repository.Flush;
+  Repository.FlushLocks;
 end;
 
 { with the test scope still open. A failing step does not stop the others; returns the first error }
@@ -327,63 +327,63 @@ end;
 { frame of your code: the first one that is not from the framework }
 function UserFrame(const Frames: TStringArray): string;
 var
-  S: string;
+  FileName: string;
 begin
-  for S in Frames do
-    if Pos('clermont.', LowerCase(ExtractFileName(S))) <> 1 then Exit(S);
+  for FileName in Frames do
+    if Pos('clermont.', LowerCase(ExtractFileName(FileName))) <> 1 then Exit(FileName);
   Result := '';
 end;
 
 { inside the except block }
-procedure Failure(var R: TTestResult; const ErrorClass, Msg: string);
+procedure Failure(var Outcome: TTestResult; const ErrorClass, Msg: string);
 var
   Frames: TStringArray;
 begin
   { the first failure counts: one in TearDown is usually a consequence }
-  if R.Status = tsFailed then Exit;
-  R.Status := tsFailed;
-  R.ErrorClass := ErrorClass;
-  R.Message := Msg;
+  if Outcome.Status = tsFailed then Exit;
+  Outcome.Status := tsFailed;
+  Outcome.ErrorClass := ErrorClass;
+  Outcome.Message := Msg;
   Frames := CurrentErrorFrames;
-  R.Location := UserFrame(Frames);
-  if RethrownFrom <> '' then R.Origin := RethrownFrom
-  else if (ErrorClass <> '') and (Frames <> nil) then R.Origin := Frames[0];
-  if R.Origin = R.Location then R.Origin := '';
+  Outcome.Location := UserFrame(Frames);
+  if RethrownFrom <> '' then Outcome.Origin := RethrownFrom
+  else if (ErrorClass <> '') and (Frames <> nil) then Outcome.Origin := Frames[0];
+  if Outcome.Origin = Outcome.Location then Outcome.Origin := '';
 end;
 
-procedure Handle(var R: TTestResult; E: Exception);
+procedure Handle(var Outcome: TTestResult; E: Exception);
 begin
   if E is ESkippedTest then
   begin
-    if R.Status <> tsFailed then R.Status := tsSkipped;
-    R.Message := E.Message;
+    if Outcome.Status <> tsFailed then Outcome.Status := tsSkipped;
+    Outcome.Message := E.Message;
   end
   else if E is EIncompleteTest then
   begin
-    if R.Status <> tsFailed then R.Status := tsIncomplete;
-    R.Message := E.Message;
+    if Outcome.Status <> tsFailed then Outcome.Status := tsIncomplete;
+    Outcome.Message := E.Message;
   end
   else if E is EStopTests then
   begin
-    Failure(R, '', E.Message);
-    R.Stop := True;
+    Failure(Outcome, '', E.Message);
+    Outcome.Stop := True;
   end
   { the assertions of the Fakes use the FCL class }
-  else if (E is EAssertionFailedError) or (E is EAssertionFailed) then Failure(R, '', E.Message)
-  else Failure(R, E.ClassName, E.Message);
+  else if (E is EAssertionFailedError) or (E is EAssertionFailed) then Failure(Outcome, '', E.Message)
+  else Failure(Outcome, E.ClassName, E.Message);
 end;
 
 procedure CallMethod(Test: TTestCase; const Name: string);
 var
-  M: TMethod;
+  Method: TMethod;
 begin
-  M.Data := Test;
-  M.Code := Test.MethodAddress(Name);
-  if M.Code = nil then raise EConsole.Create('Test not found: ' + Name);
-  TTestMethod(M)();
+  Method.Data := Test;
+  Method.Code := Test.MethodAddress(Name);
+  if Method.Code = nil then raise EConsole.Create('Test not found: ' + Name);
+  TTestMethod(Method)();
 end;
 
-procedure Body(Test: TTestCase; const Method: string; var R: TTestResult);
+procedure Body(Test: TTestCase; const Method: string; var Outcome: TTestResult);
 var
   Expected: Boolean;
 begin
@@ -405,17 +405,17 @@ begin
       if not Expected then Test.VerifyExpectations;
     except
       { recorded before TearDown, which may raise another exception }
-      on E: Exception do Handle(R, E);
-      else Failure(R, 'error', 'Exception that does not descend from Exception');
+      on E: Exception do Handle(Outcome, E);
+      else Failure(Outcome, 'error', 'Exception that does not descend from Exception');
     end;
     Test.CallTearDown;
   except
-    on E: Exception do Handle(R, E);
-    else Failure(R, 'error', 'Exception that does not descend from Exception');
+    on E: Exception do Handle(Outcome, E);
+    else Failure(Outcome, 'error', 'Exception that does not descend from Exception');
   end;
 end;
 
-procedure RunOnce(C: TTestCaseClass; const Method: string; out R: TTestResult);
+procedure RunOnce(TestCase: TTestCaseClass; const Method: string; out Outcome: TTestResult);
 var
   Test: TTestCase;
   Outer: TScope;
@@ -423,8 +423,8 @@ var
   Error: ShortString;
   Reset: string;
 begin
-  R := Default(TTestResult);
-  R.Method := Method;
+  Outcome := Default(TTestResult);
+  Outcome.Method := Method;
   AssertionCount := 0;
   { the test scope is the outermost one, like that of a request: nothing it creates waits for the command to end }
   Outer := SwitchScope(nil);
@@ -432,24 +432,24 @@ begin
   BeginScope;
   Bag := BeginLifetime;
   try
-    Test := C.Create;
-    Body(Test, Method, R);
-    if (R.Status = tsPassed) and (AssertionCount = 0) and not Test.NoAssertions then
+    Test := TestCase.Create;
+    Body(Test, Method, Outcome);
+    if (Outcome.Status = tsPassed) and (AssertionCount = 0) and not Test.NoAssertions then
     begin
-      R.Status := tsRisky;
-      R.Message := 'no assertions';
+      Outcome.Status := tsRisky;
+      Outcome.Message := 'no assertions';
     end;
   except
     { only gets here if the constructor fails }
-    on E: Exception do Failure(R, E.ClassName, E.Message);
+    on E: Exception do Failure(Outcome, E.ClassName, E.Message);
   end;
-  R.Assertions := AssertionCount;
+  Outcome.Assertions := AssertionCount;
   if Test <> nil then EndDatabase(Test);
   Reset := ResetState(Test);
   try
     Test.Free;
   except
-    on E: Exception do Failure(R, E.ClassName, E.Message);
+    on E: Exception do Failure(Outcome, E.ClassName, E.Message);
   end;
   EndLifetime(Bag);
   CloseScopes(nil, Error);
@@ -460,11 +460,11 @@ begin
   except
     on E: Exception do if Reset = '' then Reset := 'Failed to free the singletons of the test: ' + E.ClassName + ': ' + E.Message;
   end;
-  if R.Status = tsFailed then Exit;
+  if Outcome.Status = tsFailed then Exit;
   if (Reset <> '') or (Error <> '') then
   begin
-    R.Status := tsFailed;
-    if Reset <> '' then R.Message := Reset else R.Message := 'Error in destructor: ' + Error;
+    Outcome.Status := tsFailed;
+    if Reset <> '' then Outcome.Message := Reset else Outcome.Message := 'Error in destructor: ' + Error;
   end;
 end;
 
@@ -474,23 +474,23 @@ begin
 end;
 
 { The first run fills caches (prepared statements, RTTI, database commands...). A leak is what grows on EVERY repetition }
-function LeakOf(C: TTestCaseClass; const Method: string): PtrInt;
+function LeakOf(TestCase: TTestCaseClass; const Method: string): PtrInt;
 const
   Repeats = 4;
 var
   I: Integer;
   Was, Grown: PtrInt;
-  R: TTestResult;
+  Outcome: TTestResult;
 begin
   Result := High(PtrInt);
   for I := 1 to Repeats do
   begin
-    R := Default(TTestResult);
+    Outcome := Default(TTestResult);
     Was := HeapUsed;
-    RunOnce(C, Method, R);
+    RunOnce(TestCase, Method, Outcome);
     { failed when repeated: cannot measure }
-    if R.Status = tsFailed then Exit(0);
-    R := Default(TTestResult);
+    if Outcome.Status = tsFailed then Exit(0);
+    Outcome := Default(TTestResult);
     Grown := HeapUsed - Was;
     if Grown <= 0 then Exit(0);
     if Grown < Result then Result := Grown;
@@ -541,13 +541,13 @@ begin
   if FOut.Color then FOut.Write('  '#27'[' + Color + ';1m ' + Text + ' '#27'[0m') else FOut.Write('   ' + Text + ' ');
 end;
 
-function Width(const S: string): Integer;
+function Width(const Text: string): Integer;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := 0;
-  for C in S do
-    if Ord(C) and $C0 <> $80 then Inc(Result);
+  for Character in Text do
+    if Ord(Character) and $C0 <> $80 then Inc(Result);
 end;
 
 function Seconds(Micros: Int64): string;
@@ -556,12 +556,12 @@ begin
   Result := Result + 's';
 end;
 
-function FirstLine(const S: string): string;
+function FirstLine(const Text: string): string;
 var
-  P: Integer;
+  Position: Integer;
 begin
-  P := Pos(#10, S);
-  if P = 0 then Result := S else Result := Copy(S, 1, P - 1);
+  Position := Pos(#10, Text);
+  if Position = 0 then Result := Text else Result := Copy(Text, 1, Position - 1);
 end;
 
 procedure TReport.ShowClass(const Title: string; const Results: TTestResults);
@@ -569,36 +569,36 @@ const
   Marks: array[TTestStatus] of string = ('✓', '⨯', '-', '…', '!');
   Colors: array[TTestStatus] of string = ('32;1', '31;1', '33;1', '33;1', '33;1');
 var
-  R: TTestResult;
+  Outcome: TTestResult;
   Any: set of TTestStatus;
   Name, Note, Time: string;
   Dots: Integer;
 begin
   if Results = nil then Exit;
   Any := [];
-  for R in Results do Include(Any, R.Status);
+  for Outcome in Results do Include(Any, Outcome.Status);
   FOut.WriteLn('');
   if tsFailed in Any then Badge('FAIL', '41;37')
   else if Any <> [tsPassed] then Badge('WARN', '43;30')
   else Badge('PASS', '42;30');
   FOut.WriteLn(' ' + Title);
-  for R in Results do
+  for Outcome in Results do
   begin
     Inc(FCount);
-    Inc(FTotals[R.Status]);
-    Inc(FAssertions, R.Assertions);
-    if R.Status = tsFailed then
+    Inc(FTotals[Outcome.Status]);
+    Inc(FAssertions, Outcome.Assertions);
+    if Outcome.Status = tsFailed then
     begin
       SetLength(FFailures, Length(FFailures) + 1);
       FFailures[High(FFailures)].Title := Title;
-      FFailures[High(FFailures)].Result := R;
+      FFailures[High(FFailures)].Result := Outcome;
     end;
-    Name := ReadableName(R.Method);
+    Name := ReadableName(Outcome.Method);
     Note := '';
-    if (R.Status in [tsSkipped, tsIncomplete, tsRisky]) and (R.Message <> '') then Note := ' → ' + FirstLine(R.Message);
-    Time := Seconds(R.Micros);
-    if FOut.Color then FOut.Write('  '#27'[' + Colors[R.Status] + 'm' + Marks[R.Status] + #27'[0m '#27'[90m' + Name + Note + #27'[0m')
-    else FOut.Write('  ' + Marks[R.Status] + ' ' + Name + Note);
+    if (Outcome.Status in [tsSkipped, tsIncomplete, tsRisky]) and (Outcome.Message <> '') then Note := ' → ' + FirstLine(Outcome.Message);
+    Time := Seconds(Outcome.Micros);
+    if FOut.Color then FOut.Write('  '#27'[' + Colors[Outcome.Status] + 'm' + Marks[Outcome.Status] + #27'[0m '#27'[90m' + Name + Note + #27'[0m')
+    else FOut.Write('  ' + Marks[Outcome.Status] + ' ' + Name + Note);
     Dots := FWidth - 4 - Width(Name + Note) - Length(Time) - 2;
     if Dots < 1 then Dots := 1;
     FOut.WriteLn(StringOfChar(' ', Dots) + Time, '90');
@@ -610,29 +610,29 @@ function FindSource(const FileName: string): string;
 
   function Search(const Dir: string; Depth: Integer): string;
   var
-    S: TSearchRec;
+    Entry: TSearchRec;
   begin
     Result := '';
     if FileExists(Dir + ExtractFileName(FileName)) then Exit(Dir + ExtractFileName(FileName));
     if Depth = 0 then Exit;
-    if FindFirst(Dir + '*', faDirectory, S) = 0 then
+    if FindFirst(Dir + '*', faDirectory, Entry) = 0 then
       repeat
-        if ((S.Attr and faDirectory) = 0) or (S.Name = '') or (S.Name[1] = '.') then Continue;
-        Result := Search(Dir + S.Name + '/', Depth - 1);
-      until (Result <> '') or (FindNext(S) <> 0);
-    FindClose(S);
+        if ((Entry.Attr and faDirectory) = 0) or (Entry.Name = '') or (Entry.Name[1] = '.') then Continue;
+        Result := Search(Dir + Entry.Name + '/', Depth - 1);
+      until (Result <> '') or (FindNext(Entry) <> 0);
+    FindClose(Entry);
   end;
 
 const
   Dirs: array[0..4] of string = ('tests/', 'app/', 'database/', 'routes/', 'config/');
 var
-  D: string;
+  Item: string;
 begin
   if FileExists(FileName) then Exit(FileName);
   if FileExists(BasePath(FileName)) then Exit(BasePath(FileName));
-  for D in Dirs do
+  for Item in Dirs do
   begin
-    Result := Search(BasePath(D), 6);
+    Result := Search(BasePath(Item), 6);
     if Result <> '' then Exit;
   end;
   Result := '';
@@ -647,13 +647,13 @@ end;
 
 procedure TReport.Snippet(const Location: string);
 var
-  P, Line, I: Integer;
+  Position, Line, I: Integer;
   Name, Source, Num: string;
-  L: TStringList;
+  Lines: TStringList;
 begin
-  P := LastDelimiter(':', Location);
-  Name := Copy(Location, 1, P - 1);
-  Line := StrToIntDef(Copy(Location, P + 1, MaxInt), 0);
+  Position := LastDelimiter(':', Location);
+  Name := Copy(Location, 1, Position - 1);
+  Line := StrToIntDef(Copy(Location, Position + 1, MaxInt), 0);
   Source := FindSource(Name);
   if Source = '' then
   begin
@@ -661,50 +661,50 @@ begin
     Exit;
   end;
   FOut.WriteLn('  at ' + ShortPath(Source) + ':' + IntToStr(Line), '32');
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.LoadFromFile(Source);
+    Lines.LoadFromFile(Source);
     for I := Line - 4 to Line + 2 do
     begin
-      if (I < 1) or (I > L.Count) then Continue;
+      if (I < 1) or (I > Lines.Count) then Continue;
       Num := IntToStr(I);
-      Num := StringOfChar(' ', 5 - Length(Num)) + Num + '▕ ' + L[I - 1];
+      Num := StringOfChar(' ', 5 - Length(Num)) + Num + '▕ ' + Lines[I - 1];
       if I = Line then FOut.WriteLn('  ➜' + Num, '31') else FOut.WriteLn('   ' + Num, '90');
     end;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
-procedure TReport.ShowFailure(const Title: string; const R: TTestResult);
+procedure TReport.ShowFailure(const Title: string; const Outcome: TTestResult);
 var
-  L: TStringList;
-  S, Color: string;
+  Lines: TStringList;
+  Item, Color: string;
 begin
   FOut.WriteLn('  ' + StringReplace(StringOfChar('-', FWidth - 4), '-', '─', [rfReplaceAll]), '31');
   Badge('FAILED', '41;37');
-  FOut.Write(' ' + Title + ' > ' + ReadableName(R.Method));
-  if R.ErrorClass <> '' then FOut.Write('   ' + R.ErrorClass);
+  FOut.Write(' ' + Title + ' > ' + ReadableName(Outcome.Method));
+  if Outcome.ErrorClass <> '' then FOut.Write('   ' + Outcome.ErrorClass);
   FOut.WriteLn('');
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.Text := R.Message;
-    for S in L do
+    Lines.Text := Outcome.Message;
+    for Item in Lines do
     begin
       Color := '';
-      if S <> '' then
-        case S[1] of
+      if Item <> '' then
+        case Item[1] of
           '-': Color := '31';
           '+': Color := '32';
         end;
-      FOut.WriteLn('  ' + S, Color);
+      FOut.WriteLn('  ' + Item, Color);
     end;
   finally
-    L.Free;
+    Lines.Free;
   end;
-  if (R.Location <> '') or (R.Origin <> '') then FOut.WriteLn('');
-  if R.Origin <> '' then FOut.WriteLn('  the exception was raised at ' + ShortPath(R.Origin), '90');
-  if R.Location <> '' then Snippet(R.Location);
+  if (Outcome.Location <> '') or (Outcome.Origin <> '') then FOut.WriteLn('');
+  if Outcome.Origin <> '' then FOut.WriteLn('  the exception was raised at ' + ShortPath(Outcome.Origin), '90');
+  if Outcome.Location <> '' then Snippet(Outcome.Location);
   FOut.WriteLn('');
 end;
 
@@ -714,21 +714,21 @@ const
   Colors: array[TTestStatus] of string = ('32;1', '31;1', '33;1', '33;1', '33;1');
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
   if FFailures <> nil then FOut.WriteLn('');
   for I := 0 to High(FFailures) do ShowFailure(FFailures[I].Title, FFailures[I].Result);
   if FFailures = nil then FOut.WriteLn('');
-  S := '';
+  Text := '';
   for I := 0 to High(Order) do
   begin
     if FTotals[Order[I]] = 0 then Continue;
-    if S <> '' then S := S + ', ';
-    if FOut.Color then S := S + #27'[' + Colors[Order[I]] + 'm';
-    S := S + IntToStr(FTotals[Order[I]]) + ' ' + StatusNames[Order[I]];
-    if FOut.Color then S := S + #27'[0m';
+    if Text <> '' then Text := Text + ', ';
+    if FOut.Color then Text := Text + #27'[' + Colors[Order[I]] + 'm';
+    Text := Text + IntToStr(FTotals[Order[I]]) + ' ' + StatusNames[Order[I]];
+    if FOut.Color then Text := Text + #27'[0m';
   end;
-  FOut.WriteLn('  Tests:    ' + S + ' (' + IntToStr(FAssertions) + ' assertions)');
+  FOut.WriteLn('  Tests:    ' + Text + ' (' + IntToStr(FAssertions) + ' assertions)');
   FOut.WriteLn('  Duration: ' + Seconds(MicrosecondsNow - FBegan));
   if Processes > 0 then FOut.WriteLn('  Parallel: ' + IntToStr(Processes) + ' processes');
   FOut.WriteLn('');
@@ -745,297 +745,297 @@ const
 
 function NextIndex(const Dir: string): Integer;
 var
-  F: cint;
-  N: LongInt;
+  Func: cint;
+  Count: LongInt;
 begin
-  F := fpOpen(Dir + QueueFile, O_RDWR or O_CREAT, &600);
-  if F < 0 then raise EConsole.Create('Could not open the test queue: ' + SysErrorMessage(fpGetErrno));
+  Func := fpOpen(Dir + QueueFile, O_RDWR or O_CREAT, &600);
+  if Func < 0 then raise EConsole.Create('Could not open the test queue: ' + SysErrorMessage(fpGetErrno));
   try
-    fpFlock(F, LOCK_EX);
-    N := 0;
-    if fpRead(F, N, SizeOf(N)) <> SizeOf(N) then N := 0;
-    Result := N;
-    Inc(N);
-    fpLSeek(F, 0, SEEK_SET);
-    if fpWrite(F, N, SizeOf(N)) <> SizeOf(N) then raise EConsole.Create('Could not write the test queue');
+    fpFlock(Func, LOCK_EX);
+    Count := 0;
+    if fpRead(Func, Count, SizeOf(Count)) <> SizeOf(Count) then Count := 0;
+    Result := Count;
+    Inc(Count);
+    fpLSeek(Func, 0, SEEK_SET);
+    if fpWrite(Func, Count, SizeOf(Count)) <> SizeOf(Count) then raise EConsole.Create('Could not write the test queue');
   finally
-    fpClose(F); { releases the lock }
+    fpClose(Func); { releases the lock }
   end;
 end;
 
-procedure WriteRecord(F: TFileStream; const Pairs: array of TJsonValue);
+procedure WriteRecord(AStream: TFileStream; const Pairs: array of TJsonValue);
 var
-  S: string;
+  Text: string;
 begin
   BeginScope;
   try
-    S := ObjectToJson(Obj(Pairs)) + #10;
+    Text := ObjectToJson(Obj(Pairs)) + #10;
   finally
     EndScope;
   end;
-  F.WriteBuffer(S[1], Length(S));
+  AStream.WriteBuffer(Text[1], Length(Text));
 end;
 
 { text that is not valid UTF-8 would break the line }
-function Clean(const S: string): string;
+function Clean(const Text: string): string;
 begin
-  Result := UTF8Encode(UTF8Decode(S));
+  Result := UTF8Encode(UTF8Decode(Text));
 end;
 
-function RunWorker(const Plan: TPlan; const O: TRunOptions; const Dir, Token: string): Integer;
+function RunWorker(const Plan: TPlan; const Options: TRunOptions; const Dir, Token: string): Integer;
 var
-  F: TFileStream;
-  I: Integer;
-  M: string;
-  R: TTestResult;
+  NewStream: TFileStream;
+  Index: Integer;
+  Item: string;
+  Outcome: TTestResult;
 begin
   Result := 0;
-  F := TFileStream.Create(Dir + 'r' + Token, fmCreate or fmShareDenyNone);
+  NewStream := TFileStream.Create(Dir + 'r' + Token, fmCreate or fmShareDenyNone);
   try
     SetParallelToken(Token);
-    UseParallelDatabases(Token, O.Recreate);
+    UseParallelDatabases(Token, Options.Recreate);
     TakeBaseline;
     repeat
-      I := NextIndex(Dir);
-      if I > High(Plan) then Break;
-      for M in Plan[I].Methods do
+      Index := NextIndex(Dir);
+      if Index > High(Plan) then Break;
+      for Item in Plan[Index].Methods do
       begin
         if FileExists(Dir + StopFile) then Exit;
-        WriteRecord(F, ['k', 'start', 'c', I, 'm', M]);
-        R := RunTest(Plan[I].Suite, M, O.Leaks);
-        WriteRecord(F, ['k', 'test', 'c', I, 'm', M, 's', Ord(R.Status), 'e', R.ErrorClass, 't', Clean(R.Message),
-          'l', R.Location, 'o', R.Origin, 'u', R.Micros, 'a', R.Assertions]);
-        if R.Status = tsFailed then Result := 1;
-        if R.Stop or (O.StopOnFailure and (R.Status = tsFailed)) then
+        WriteRecord(NewStream, ['k', 'start', 'c', Index, 'm', Item]);
+        Outcome := RunTest(Plan[Index].Suite, Item, Options.Leaks);
+        WriteRecord(NewStream, ['k', 'test', 'c', Index, 'm', Item, 's', Ord(Outcome.Status), 'e', Outcome.ErrorClass, 't', Clean(Outcome.Message),
+          'l', Outcome.Location, 'o', Outcome.Origin, 'u', Outcome.Micros, 'a', Outcome.Assertions]);
+        if Outcome.Status = tsFailed then Result := 1;
+        if Outcome.Stop or (Options.StopOnFailure and (Outcome.Status = tsFailed)) then
         begin
           TFileStream.Create(Dir + StopFile, fmCreate).Free;
           Exit;
         end;
       end;
-      WriteRecord(F, ['k', 'end', 'c', I]);
+      WriteRecord(NewStream, ['k', 'end', 'c', Index]);
     until False;
   finally
-    F.Free;
+    NewStream.Free;
   end;
 end;
 
 type
   TWorker = record
-    P: TProcess;
-    F: TFileStream;
+    Process: TProcess;
+    Stream: TFileStream;
     Rest: string;       { incomplete line }
     Cls: Integer;       { class in progress, or -1 }
     Method: string;     { test in progress }
     Results: TTestResults;
   end;
 
-function RunParallel(const Plan: TPlan; const O: TRunOptions; Report: TReport): Integer;
+function RunParallel(const Plan: TPlan; const Options: TRunOptions; Report: TReport): Integer;
 var
-  W: array of TWorker;
-  Dir, S: string;
+  Workers: array of TWorker;
+  Dir, Arg: string;
   I, Alive: Integer;
   Seen: array of Boolean;
   Args: TStringArray;
 
-  procedure Close(var X: TWorker);
+  procedure Close(var Worker: TWorker);
   begin
-    if X.Cls >= 0 then Report.ShowClass(Plan[X.Cls].Suite.Title, X.Results);
-    X.Cls := -1;
-    X.Method := '';
-    X.Results := nil;
+    if Worker.Cls >= 0 then Report.ShowClass(Plan[Worker.Cls].Suite.Title, Worker.Results);
+    Worker.Cls := -1;
+    Worker.Method := '';
+    Worker.Results := nil;
   end;
 
-  procedure AddResult(var X: TWorker; const R: TTestResult);
+  procedure AddResult(var Worker: TWorker; const Outcome: TTestResult);
   begin
-    SetLength(X.Results, Length(X.Results) + 1);
-    X.Results[High(X.Results)] := R;
+    SetLength(Worker.Results, Length(Worker.Results) + 1);
+    Worker.Results[High(Worker.Results)] := Outcome;
   end;
 
-  procedure Line(var X: TWorker; const Text: string);
+  procedure Line(var Worker: TWorker; const Text: string);
   var
-    J: TJson;
-    R: TTestResult;
-    N: Int64;
+    Json: TJson;
+    Outcome: TTestResult;
+    ClassRef: Int64;
 
     function Number(const Key: string): Int64;
     begin
-      if not J.Find(Key).TryInt(Result) then Result := 0;
+      if not Json.Find(Key).TryInt(Result) then Result := 0;
     end;
 
   begin
     BeginScope;
     try
-      J := ParseJson(Text);
-      N := Number('c');
-      case J.Find('k').AsString of
+      Json := ParseJson(Text);
+      ClassRef := Number('c');
+      case Json.Find('k').AsString of
         'start':
           begin
-            X.Cls := N;
-            Seen[N] := True;
-            X.Method := J.Find('m').AsString;
+            Worker.Cls := ClassRef;
+            Seen[ClassRef] := True;
+            Worker.Method := Json.Find('m').AsString;
           end;
         'test':
           begin
-            R := Default(TTestResult);
-            R.Method := J.Find('m').AsString;
-            R.Status := TTestStatus(Number('s'));
-            R.ErrorClass := J.Find('e').AsString;
-            R.Message := J.Find('t').AsString;
-            R.Location := J.Find('l').AsString;
-            R.Origin := J.Find('o').AsString;
-            R.Micros := Number('u');
-            R.Assertions := Number('a');
-            AddResult(X, R);
-            X.Method := '';
+            Outcome := Default(TTestResult);
+            Outcome.Method := Json.Find('m').AsString;
+            Outcome.Status := TTestStatus(Number('s'));
+            Outcome.ErrorClass := Json.Find('e').AsString;
+            Outcome.Message := Json.Find('t').AsString;
+            Outcome.Location := Json.Find('l').AsString;
+            Outcome.Origin := Json.Find('o').AsString;
+            Outcome.Micros := Number('u');
+            Outcome.Assertions := Number('a');
+            AddResult(Worker, Outcome);
+            Worker.Method := '';
           end;
-        'end': Close(X);
+        'end': Close(Worker);
       end;
     finally
       EndScope;
     end;
   end;
 
-  procedure Read_(var X: TWorker);
+  procedure Read_(var Worker: TWorker);
   var
     Buf: array[0..16383] of Char;
-    N, P: Integer;
+    Count, Position: Integer;
     Part: string;
   begin
-    if X.F = nil then
+    if Worker.Stream = nil then
     begin
       if not FileExists(Dir + 'r' + IntToStr(I + 1)) then Exit;
-      X.F := TFileStream.Create(Dir + 'r' + IntToStr(I + 1), fmOpenRead or fmShareDenyNone);
+      Worker.Stream := TFileStream.Create(Dir + 'r' + IntToStr(I + 1), fmOpenRead or fmShareDenyNone);
     end;
     repeat
-      N := X.F.Read(Buf, SizeOf(Buf));
-      if N <= 0 then Break;
-      SetString(Part, Buf, N);
-      X.Rest := X.Rest + Part;
+      Count := Worker.Stream.Read(Buf, SizeOf(Buf));
+      if Count <= 0 then Break;
+      SetString(Part, Buf, Count);
+      Worker.Rest := Worker.Rest + Part;
     until False;
-    P := Pos(#10, X.Rest);
-    while P > 0 do
+    Position := Pos(#10, Worker.Rest);
+    while Position > 0 do
     begin
-      Line(X, Copy(X.Rest, 1, P - 1));
-      System.Delete(X.Rest, 1, P);
-      P := Pos(#10, X.Rest);
+      Line(Worker, Copy(Worker.Rest, 1, Position - 1));
+      System.Delete(Worker.Rest, 1, Position);
+      Position := Pos(#10, Worker.Rest);
     end;
   end;
 
   { the process ended: if it was in the middle of a test, that test is to blame }
-  procedure Ended(var X: TWorker);
+  procedure Ended(var Worker: TWorker);
   var
-    R: TTestResult;
+    Outcome: TTestResult;
   begin
     { ExitStatus is the one from wait: the low 7 bits tell which signal killed it }
-    if (X.Method <> '') or ((X.P.ExitCode <> 0) and (X.P.ExitCode <> 1)) or (X.P.ExitStatus and 127 <> 0) then
+    if (Worker.Method <> '') or ((Worker.Process.ExitCode <> 0) and (Worker.Process.ExitCode <> 1)) or (Worker.Process.ExitStatus and 127 <> 0) then
     begin
-      R := Default(TTestResult);
-      R.Method := X.Method;
-      R.Status := tsFailed;
-      R.Message := 'Test process ' + IntToStr(I + 1) + ' ended halfway (code ' + IntToStr(X.P.ExitCode) +
-        ', signal ' + IntToStr(X.P.ExitStatus and 127) + '). The remaining tests of this class did not run.';
-      if X.Cls < 0 then
+      Outcome := Default(TTestResult);
+      Outcome.Method := Worker.Method;
+      Outcome.Status := tsFailed;
+      Outcome.Message := 'Test process ' + IntToStr(I + 1) + ' ended halfway (code ' + IntToStr(Worker.Process.ExitCode) +
+        ', signal ' + IntToStr(Worker.Process.ExitStatus and 127) + '). The remaining tests of this class did not run.';
+      if Worker.Cls < 0 then
       begin
-        R.Method := 'Process' + IntToStr(I + 1);
-        Report.ShowClass('Tests', [R]);
+        Outcome.Method := 'Process' + IntToStr(I + 1);
+        Report.ShowClass('Tests', [Outcome]);
       end
       else
-        AddResult(X, R);
+        AddResult(Worker, Outcome);
     end;
-    Close(X);
+    Close(Worker);
   end;
 
   procedure NeverRan;
   var
-    R: TTestResult;
+    Outcome: TTestResult;
     K: Integer;
   begin
     if FileExists(Dir + StopFile) then Exit;
     for K := 0 to High(Plan) do
     begin
       if Seen[K] then Continue;
-      R := Default(TTestResult);
-      R.Method := Plan[K].Methods[0];
-      R.Status := tsFailed;
-      R.Message := 'No process got to run this class.';
-      Report.ShowClass(Plan[K].Suite.Title, [R]);
+      Outcome := Default(TTestResult);
+      Outcome.Method := Plan[K].Methods[0];
+      Outcome.Status := tsFailed;
+      Outcome.Message := 'No process got to run this class.';
+      Report.ShowClass(Plan[K].Suite.Title, [Outcome]);
     end;
   end;
 
 begin
   Dir := IncludeTrailingPathDelimiter(GetTempDir) + 'fw-test-' + IntToStr(GetProcessID) + '-' + LowerCase(Clermont.Support.Str.Random(12)) + '/';
   if fpMkdir(Dir, &700) <> 0 then raise EConsole.Create('Could not create ' + Dir);
-  W := nil;
+  Workers := nil;
   Seen := nil;
   SetLength(Seen, Length(Plan));
-  SetLength(W, O.Processes);
+  SetLength(Workers, Options.Processes);
   try
     Args := nil;
-    for S in CommandLine do
-      if (Copy(S, 1, 10) <> '--parallel') then
+    for Arg in CommandLine do
+      if (Copy(Arg, 1, 10) <> '--parallel') then
       begin
         SetLength(Args, Length(Args) + 1);
-        Args[High(Args)] := S;
+        Args[High(Args)] := Arg;
       end;
-    for I := 0 to High(W) do
+    for I := 0 to High(Workers) do
     begin
-      W[I].Cls := -1;
-      W[I].P := TProcess.Create(nil);
-      W[I].P.Executable := ParamStr(0);
-      for S in Args do W[I].P.Parameters.Add(S);
-      W[I].P.Parameters.Add('--worker=' + Dir);
-      W[I].P.Parameters.Add('--token=' + IntToStr(I + 1));
-      W[I].P.Execute;
+      Workers[I].Cls := -1;
+      Workers[I].Process := TProcess.Create(nil);
+      Workers[I].Process.Executable := ParamStr(0);
+      for Arg in Args do Workers[I].Process.Parameters.Add(Arg);
+      Workers[I].Process.Parameters.Add('--worker=' + Dir);
+      Workers[I].Process.Parameters.Add('--token=' + IntToStr(I + 1));
+      Workers[I].Process.Execute;
     end;
     repeat
       Alive := 0;
-      for I := 0 to High(W) do
+      for I := 0 to High(Workers) do
       begin
-        if W[I].P = nil then Continue;
+        if Workers[I].Process = nil then Continue;
         { in this order: what it wrote before exiting still has to be read }
-        if W[I].P.Running then Inc(Alive) else W[I].P.WaitOnExit;
-        if W[I].P.Running then
-          Read_(W[I])
+        if Workers[I].Process.Running then Inc(Alive) else Workers[I].Process.WaitOnExit;
+        if Workers[I].Process.Running then
+          Read_(Workers[I])
         else
         begin
-          Read_(W[I]);
-          Ended(W[I]);
-          FreeAndNil(W[I].P);
+          Read_(Workers[I]);
+          Ended(Workers[I]);
+          FreeAndNil(Workers[I].Process);
         end;
       end;
       if Alive > 0 then Sleep(20);
     until Alive = 0;
     { those that exited between the count and the read }
-    for I := 0 to High(W) do
-      if W[I].P <> nil then
+    for I := 0 to High(Workers) do
+      if Workers[I].Process <> nil then
       begin
-        W[I].P.WaitOnExit;
-        Read_(W[I]);
-        Ended(W[I]);
-        FreeAndNil(W[I].P);
+        Workers[I].Process.WaitOnExit;
+        Read_(Workers[I]);
+        Ended(Workers[I]);
+        FreeAndNil(Workers[I].Process);
       end;
     NeverRan;
   finally
-    for I := 0 to High(W) do
+    for I := 0 to High(Workers) do
     begin
-      if W[I].P <> nil then
+      if Workers[I].Process <> nil then
       begin
-        W[I].P.Terminate(1);
-        W[I].P.Free;
+        Workers[I].Process.Terminate(1);
+        Workers[I].Process.Free;
       end;
-      W[I].F.Free;
+      Workers[I].Stream.Free;
       DeleteFile(Dir + 'r' + IntToStr(I + 1));
     end;
     DeleteFile(Dir + QueueFile);
     DeleteFile(Dir + StopFile);
     RemoveDir(ExcludeTrailingPathDelimiter(Dir));
   end;
-  Result := Report.Finish(O.Processes);
+  Result := Report.Finish(Options.Processes);
 end;
 
 { ---------- input ---------- }
 
-procedure RunHere(const Plan: TPlan; const O: TRunOptions; Report: TReport);
+procedure RunHere(const Plan: TPlan; const Options: TRunOptions; Report: TReport);
 var
   I, K: Integer;
   Results: TTestResults;
@@ -1048,8 +1048,8 @@ begin
     for K := 0 to High(Plan[I].Methods) do
     begin
       SetLength(Results, K + 1);
-      Results[K] := RunTest(Plan[I].Suite, Plan[I].Methods[K], O.Leaks);
-      Stop := Results[K].Stop or (O.StopOnFailure and (Results[K].Status = tsFailed));
+      Results[K] := RunTest(Plan[I].Suite, Plan[I].Methods[K], Options.Leaks);
+      Stop := Results[K].Stop or (Options.StopOnFailure and (Results[K].Status = tsFailed));
       if Stop then Break;
     end;
     Report.ShowClass(Plan[I].Suite.Title, Results);
@@ -1073,7 +1073,7 @@ function RunTests(const Options: TRunOptions; Target: TConsoleOutput): Integer;
 var
   Plan: TPlan;
   Report: TReport;
-  O: TRunOptions;
+  Settings: TRunOptions;
 begin
   App.Boot;
   Prepare;
@@ -1087,11 +1087,11 @@ begin
   end;
   Report := TReport.Create(Target);
   try
-    O := Options;
-    if O.Processes > Length(Plan) then O.Processes := Length(Plan);
-    if O.Processes > 0 then Exit(RunParallel(Plan, O, Report));
+    Settings := Options;
+    if Settings.Processes > Length(Plan) then Settings.Processes := Length(Plan);
+    if Settings.Processes > 0 then Exit(RunParallel(Plan, Settings, Report));
     TakeBaseline;
-    RunHere(Plan, O, Report);
+    RunHere(Plan, Settings, Report);
     Result := Report.Finish(0);
   finally
     Report.Free;
@@ -1111,29 +1111,29 @@ end;
 
 function TTestCommand.Handle: Integer;
 var
-  O: TRunOptions;
+  Options: TRunOptions;
   Plan: TPlan;
 begin
-  O := Default(TRunOptions);
-  O.Filter := Option('filter');
-  O.Suites := Option('testsuite');
-  O.Paths := ArgumentList('path');
-  O.StopOnFailure := HasOption('stop-on-failure');
-  O.Recreate := HasOption('recreate-databases');
-  O.Leaks := HasOption('leaks') {$ifdef CLERMONT_DEBUG} or True{$endif};
+  Options := Default(TRunOptions);
+  Options.Filter := Option('filter');
+  Options.Suites := Option('testsuite');
+  Options.Paths := ArgumentList('path');
+  Options.StopOnFailure := HasOption('stop-on-failure');
+  Options.Recreate := HasOption('recreate-databases');
+  Options.Leaks := HasOption('leaks') {$ifdef CLERMONT_DEBUG} or True{$endif};
   if HasOption('parallel') then
   begin
-    O.Processes := OptionInt('processes', SystemInfo.dwNumberOfProcessors);
-    if O.Processes < 1 then Fail('--processes must be greater than zero');
+    Options.Processes := OptionInt('processes', SystemInfo.dwNumberOfProcessors);
+    if Options.Processes < 1 then Fail('--processes must be greater than zero');
   end;
   if HasOption('worker') then
   begin
-    O.Processes := 0;
+    Options.Processes := 0;
     Prepare;
-    Plan := BuildPlan(O);
-    Exit(RunWorker(Plan, O, Option('worker'), Option('token')));
+    Plan := BuildPlan(Options);
+    Exit(RunWorker(Plan, Options, Option('worker'), Option('token')));
   end;
-  Result := RunTests(O, Output);
+  Result := RunTests(Options, Output);
 end;
 
 initialization

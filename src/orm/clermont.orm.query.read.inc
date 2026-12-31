@@ -28,8 +28,8 @@ end;
 procedure TModelQuery.RunIncludes(List: TManagedList; From: Integer);
 var
   Part: TManagedList;
-  I, Depth, Deepest, N: Integer;
-  C: Char;
+  I, Depth, Deepest, Total: Integer;
+  Character: Char;
 begin
   if (FIncludes = nil) or (List.Count = From) then Exit;
   Part := List;
@@ -45,11 +45,11 @@ begin
   begin
     for I := 0 to High(FIncludes) do
     begin
-      N := 0;
-      for C in FIncludes[I].Path do
-        if C = '.' then Inc(N);
-      if N > Deepest then Deepest := N;
-      if N = Depth then LoadPath(Part, FInfo, FIncludes[I], False);
+      Total := 0;
+      for Character in FIncludes[I].Path do
+        if Character = '.' then Inc(Total);
+      if Total > Deepest then Deepest := Total;
+      if Total = Depth then LoadPath(Part, FInfo, FIncludes[I], False);
     end;
     Inc(Depth);
   end;
@@ -61,12 +61,12 @@ var
   From: Integer;
 begin
   From := List.Count;
-  Saved := S.Cols;
+  Saved := State.Cols;
   try
     if FCrossed then AddPivotCols(FRel);
     Hydrate(Self, List);
   finally
-    S.Cols := Saved;
+    State.Cols := Saved;
   end;
   RunIncludes(List, From);
 end;
@@ -75,7 +75,7 @@ end;
 procedure TModelQuery.FetchMatching(const Match: string; const Keys: TDbValues; List: TManagedList);
 var
   Page: TModelQuery;
-  P: TDbValues;
+  Params: TDbValues;
   Order: string;
   From: Integer;
 begin
@@ -83,80 +83,80 @@ begin
   ApplyScopes;
   DoWhereInExpr('AND', Match, Keys, False);
   { with no order set, by key: stable lists }
-  if (S.Order = '') and (FInfo.FKey >= 0) then
+  if (State.Order = '') and (FInfo.FKey >= 0) then
     DoOrderRaw(MarkTable + '.' + FInfo.Props[FInfo.FKey].Quoted, []);
-  if (S.Limit < 0) and (S.Offset = 0) then
+  if (State.Limit < 0) and (State.Offset = 0) then
   begin
     Hydrate(Self, List);
     RunIncludes(List, From);
     Exit;
   end;
-  Order := S.Order;
-  if S.Cols = '' then S.Cols := DefaultCols;
-  S.Cols := S.Cols + ', ROW_NUMBER() OVER (PARTITION BY ' + Match + ' ORDER BY ' + Order + ') AS ' + FDb.Dialect.Quote(RowCol);
-  AddParams(S.ColsP, S.OrderP);
+  Order := State.Order;
+  if State.Cols = '' then State.Cols := DefaultCols;
+  State.Cols := State.Cols + ', ROW_NUMBER() OVER (PARTITION BY ' + Match + ' ORDER BY ' + Order + ') AS ' + FDb.Dialect.Quote(RowCol);
+  AddParams(State.ColsP, State.OrderP);
   Page := TModelQuery.CreateFor(FInfo.Cls);
   Page.FTrashed := tmWith; { already filtered inside }
   Page.FNoScopes := True;
   Page.FBools := FBools;
   Page.FRel := FRel;
-  Page.S.Cols := '*';
-  Page.Cond('AND', FDb.Dialect.Quote(RowCol) + ' > ' + IntToStr(S.Offset));
-  if S.Limit >= 0 then Page.Cond('AND', FDb.Dialect.Quote(RowCol) + ' <= ' + IntToStr(S.Offset + S.Limit));
+  Page.State.Cols := '*';
+  Page.Cond('AND', FDb.Dialect.Quote(RowCol) + ' > ' + IntToStr(State.Offset));
+  if State.Limit >= 0 then Page.Cond('AND', FDb.Dialect.Quote(RowCol) + ' <= ' + IntToStr(State.Offset + State.Limit));
   Page.DoOrderRaw(FDb.Dialect.Quote(RowCol), []);
-  S.Order := '';
-  S.OrderP := nil;
-  S.Limit := -1;
-  S.Offset := 0;
-  Page.S.QTable := '(' + Page.Embed(Self, P) + ')';
-  Page.S.QAlias := FDb.Dialect.Quote('fw_page');
-  Page.S.FromP := P;
+  State.Order := '';
+  State.OrderP := nil;
+  State.Limit := -1;
+  State.Offset := 0;
+  Page.State.QTable := '(' + Page.Embed(Self, Params) + ')';
+  Page.State.QAlias := FDb.Dialect.Quote('fw_page');
+  Page.State.FromP := Params;
   Hydrate(Page, List);
   RunIncludes(List, From);
 end;
 
 function TModelQuery.FetchFirst(MustExist: Boolean): TModelBase;
 var
-  L: TManagedList;
+  List: TManagedList;
   Old: Int64;
 begin
-  Old := S.Limit;
-  S.Limit := 1;
-  L := TManagedList.Create;
+  Old := State.Limit;
+  State.Limit := 1;
+  List := TManagedList.Create;
   try
-    FetchInto(L);
+    FetchInto(List);
   finally
-    S.Limit := Old;
+    State.Limit := Old;
   end;
   Result := nil;
-  if L.Count > 0 then Result := TModelBase(L[0])
+  if List.Count > 0 then Result := TModelBase(List[0])
   else if MustExist then NoRows;
 end;
 
 function TModelQuery.FetchKey(const Key: TDbValue; MustExist: Boolean): TModelBase;
 var
   Sink: TModelSink;
-  L: TManagedList;
+  List: TManagedList;
   One_: TModelQuery;
 begin
   { common case: find by key and nothing else, with the SQL already built }
-  if (S.Where = '') and (S.Joins = '') and (S.Cols = '') and (S.Lock = 0) and (S.Group = '') and (S.Unions = '') and
+  if (State.Where = '') and (State.Joins = '') and (State.Cols = '') and (State.Lock = 0) and (State.Group = '') and (State.Unions = '') and
      (FTrashed = tmWithout) and (FIncludes = nil) and (FInfo.FScopes = nil) and not Key.IsNull and (Key.Kind <> dkRaw) and
-     (FInfo.FKey >= 0) and (FRel = nil) and (S.Offset = 0) and (S.QAlias = '') then
+     (FInfo.FKey >= 0) and (FRel = nil) and (State.Offset = 0) and (State.QAlias = '') then
   begin
-    L := TManagedList.Create;
+    List := TManagedList.Create;
     Sink := TModelSink.Create;
     try
       Sink.Info := FInfo;
-      Sink.List := L;
+      Sink.List := List;
       FDb.Fetch(FInfo.FFindSql, [Key], Sink);
     finally
       Sink.Free;
     end;
     Result := nil;
-    if L.Count > 0 then
+    if List.Count > 0 then
     begin
-      Result := TModelBase(L[0]);
+      Result := TModelBase(List[0]);
       if FInfo.FHasRetrieved or (FInfo.FObservers <> nil) or (ModelEventHook <> nil) then
         Result.Fire(evRetrieved);
     end
@@ -171,31 +171,31 @@ end;
 
 function TModelQuery.FetchSole: TModelBase;
 var
-  L: TManagedList;
+  List: TManagedList;
   Old: Int64;
 begin
-  Old := S.Limit;
-  S.Limit := 2;
-  L := TManagedList.Create;
+  Old := State.Limit;
+  State.Limit := 2;
+  List := TManagedList.Create;
   try
-    FetchInto(L);
+    FetchInto(List);
   finally
-    S.Limit := Old;
+    State.Limit := Old;
   end;
-  if L.Count = 0 then NoRows;
-  if L.Count > 1 then raise EMultipleRecordsFound.Create('More than one record found');
-  Result := TModelBase(L[0]);
+  if List.Count = 0 then NoRows;
+  if List.Count > 1 then raise EMultipleRecordsFound.Create('More than one record found');
+  Result := TModelBase(List[0]);
 end;
 
-function PageSize(M: TModelInfo; N: Integer): Integer;
+function PageSize(Info: TModelInfo; Count: Integer): Integer;
 begin
-  if N > 0 then Result := N else Result := M.FPerPage;
+  if Count > 0 then Result := Count else Result := Info.FPerPage;
 end;
 
 { with no order set, pages could repeat records }
 procedure TModelQuery.StableOrder;
 begin
-  if (S.Order = '') and (FInfo.FKey >= 0) and (S.Group = '') and (S.Unions = '') and not S.Distinct then DoOrder(KeyCol, False);
+  if (State.Order = '') and (FInfo.FKey >= 0) and (State.Group = '') and (State.Unions = '') and not State.Distinct then DoOrder(KeyCol, False);
 end;
 
 function TModelQuery.MakePage(PerPage: Integer; Page: Int64; List: TManagedList; out Total: Int64): Int64;
@@ -222,7 +222,7 @@ begin
   Rows.ApplyScopes;
   Rows.StableOrder;
   Rows.DoForPage(Page, PerPage);
-  Rows.S.Limit := PerPage + 1; { one extra just to know whether there is another page }
+  Rows.State.Limit := PerPage + 1; { one extra just to know whether there is another page }
   Rows.FetchInto(List);
   Result := List.Count > PerPage;
   if Result then List.Truncate(PerPage);
@@ -231,27 +231,27 @@ end;
 procedure TModelQuery.MakeCursor(PerPage: Integer; const Cursor: string; List: TManagedList; out Prev, Next: string);
 var
   Rows: TModelQuery;
-  C: TCursor;
+  Scan: TCursor;
   Names: TStringArray;
   I: Integer;
   More_: Boolean;
 
   function Encode(Item: TModelBase; ToNext: Boolean): string;
   var
-    V: TDbValues;
+    Params: TDbValues;
     K: Integer;
-    N: string;
+    Name: string;
   begin
-    SetLength(V, Length(Names));
+    SetLength(Params, Length(Names));
     for K := 0 to High(Names) do
     begin
-      N := Names[K];
-      if (FRel <> nil) and (Item.Pivot <> nil) and (Pos(FRel.FTable + '.', N) = 1) then
-        V[K] := Item.Pivot[Copy(N, Length(FRel.FTable) + 2, MaxInt)]
+      Name := Names[K];
+      if (FRel <> nil) and (Item.Pivot <> nil) and (Pos(FRel.FTable + '.', Name) = 1) then
+        Params[K] := Item.Pivot[Copy(Name, Length(FRel.FTable) + 2, MaxInt)]
       else
-        V[K] := Item.GetAttribute(Copy(N, LastDelimiter('.', N) + 1, MaxInt));
+        Params[K] := Item.GetAttribute(Copy(Name, LastDelimiter('.', Name) + 1, MaxInt));
     end;
-    Result := EncodeCursor(Names, V, ToNext);
+    Result := EncodeCursor(Names, Params, ToNext);
   end;
 
 begin
@@ -259,27 +259,27 @@ begin
   Rows := TModelQuery(CloneCore);
   Rows.ApplyScopes;
   SetLength(Names, Rows.OrderedCols);
-  for I := 0 to High(Names) do Names[I] := Rows.S.OrderCols[I].Col;
-  C := DecodeCursor(Cursor);
+  for I := 0 to High(Names) do Names[I] := Rows.State.OrderCols[I].Col;
+  Scan := DecodeCursor(Cursor);
   for I := 0 to High(Names) do
-    if (C.Values <> nil) and (C.Values.Find(Names[I]) = nil) then C.Values := nil;
-  if C.Values <> nil then Rows.CursorWhere(C) else C.PointsToNext := True;
-  Rows.S.Limit := PerPage + 1;
+    if (Scan.Values <> nil) and (Scan.Values.Find(Names[I]) = nil) then Scan.Values := nil;
+  if Scan.Values <> nil then Rows.CursorWhere(Scan) else Scan.PointsToNext := True;
+  Rows.State.Limit := PerPage + 1;
   Rows.FetchInto(List);
   More_ := List.Count > PerPage;
   if More_ then List.Truncate(PerPage);
-  if not C.PointsToNext then List.Reverse;
+  if not Scan.PointsToNext then List.Reverse;
   Prev := '';
   Next := '';
   if List.Count = 0 then Exit;
-  if (C.Values <> nil) and (C.PointsToNext or More_) then Prev := Encode(TModelBase(List[0]), False);
-  if More_ or not C.PointsToNext then Next := Encode(TModelBase(List[List.Count - 1]), True);
+  if (Scan.Values <> nil) and (Scan.PointsToNext or More_) then Prev := Encode(TModelBase(List[0]), False);
+  if More_ or not Scan.PointsToNext then Next := Encode(TModelBase(List[List.Count - 1]), True);
 end;
 
 function TModelQuery.EachReader(Size: Integer; const Col: string; Desc, ById: Boolean): TChunkReader;
 begin
   if Col <> '' then Result := TChunkReader.Create(Self, Size, Col, Desc)
-  else if ById or (S.Order = '') then Result := TChunkReader.Create(Self, Size, KeyCol, Desc)
+  else if ById or (State.Order = '') then Result := TChunkReader.Create(Self, Size, KeyCol, Desc)
   else Result := TChunkReader.Create(Self, Size, '', False);
 end;
 
@@ -309,19 +309,19 @@ end;
 function TModelQuery.ToJson: string;
 var
   Sink: TModelTextSink;
-  L: TModelCollection;
-  A: TAccessor;
+  Collection: TModelCollection;
+  Accessor: TAccessor;
   Objects: Boolean;
 begin
   { relations, accessors, encryption and events need the objects }
   Objects := (FIncludes <> nil) or FCrossed or FInfo.FEncrypted or FInfo.FNeedsObject;
-  for A in FInfo.Accessors do Objects := Objects or A.Append;
+  for Accessor in FInfo.Accessors do Objects := Objects or Accessor.Append;
   if Objects then
   begin
-    L := TModelCollection.Create;
-    L.FItemClass := FInfo.Cls;
-    FetchInto(L);
-    Exit(ObjectToJson(L));
+    Collection := TModelCollection.Create;
+    Collection.FItemClass := FInfo.Cls;
+    FetchInto(Collection);
+    Exit(ObjectToJson(Collection));
   end;
   Sink := TModelTextSink.Create;
   try

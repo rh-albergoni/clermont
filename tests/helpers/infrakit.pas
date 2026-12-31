@@ -12,17 +12,17 @@ type
   TProc = procedure;
   TWorkProc = procedure(Index: Integer);
 
-procedure Ok(C: Boolean; const Name: string);
+procedure Ok(Condition: Boolean; const Name: string);
 procedure Same(const Got, Expected, Name: string);
 procedure SameInt(Got, Expected: Int64; const Name: string);
 { the exception must be of the given class; Part = piece of the message }
-procedure Raises(P: TProc; C: ExceptClass; const Name: string; const Part: string = '');
-{ runs P(0..N-1) in threads, each with its own scope; False if any failed }
-function InThreads(N: Integer; P: TWorkProc): Boolean;
+procedure Raises(Proc: TProc; Value: ExceptClass; const Name: string; const Part: string = '');
+{ runs WorkProc(0..N-1) in threads, each with its own scope; False if any failed }
+function InThreads(Count: Integer; WorkProc: TWorkProc): Boolean;
 { output of the command; '' if it fails }
 function Capture(const Exe: string; const Args: array of string): string;
 function Spawn(const Exe: string; const Args: array of string): TProcess;
-procedure Stop(var P: TProcess);
+procedure Stop(var Process: TProcess);
 { waits for the port to accept connections }
 function WaitPort(Port: Word; TimeoutMs: Integer = 5000): Boolean;
 { descriptors this process has open }
@@ -55,11 +55,11 @@ type
     procedure Execute; override;
   end;
 
-procedure Ok(C: Boolean; const Name: string);
+procedure Ok(Condition: Boolean; const Name: string);
 begin
   EnterCriticalSection(Lock);
   Inc(Total);
-  if C then WriteLn('ok    ', Name)
+  if Condition then WriteLn('ok    ', Name)
   else
   begin
     WriteLn('FAILURE ', Name);
@@ -79,14 +79,14 @@ begin
   Same(IntToStr(Got), IntToStr(Expected), Name);
 end;
 
-procedure Raises(P: TProc; C: ExceptClass; const Name, Part: string);
+procedure Raises(Proc: TProc; Value: ExceptClass; const Name, Part: string);
 begin
   try
-    P();
+    Proc();
     Ok(False, Name + ' | did not raise an exception');
   except
     on E: Exception do
-      Ok((E is C) and ((Part = '') or (Pos(Part, E.Message) > 0)), Name + ' (' + E.ClassName + ': ' + E.Message + ')');
+      Ok((E is Value) and ((Part = '') or (Pos(Part, E.Message) > 0)), Name + ' (' + E.ClassName + ': ' + E.Message + ')');
   end;
 end;
 
@@ -105,30 +105,30 @@ begin
   ReleaseThreadScope;
 end;
 
-function InThreads(N: Integer; P: TWorkProc): Boolean;
+function InThreads(Count: Integer; WorkProc: TWorkProc): Boolean;
 var
-  T: array of TWork;
+  Threads: array of TWork;
   I: Integer;
 begin
   Result := True;
-  T := nil;
-  SetLength(T, N);
-  for I := 0 to N - 1 do
+  Threads := nil;
+  SetLength(Threads, Count);
+  for I := 0 to Count - 1 do
   begin
-    T[I] := TWork.Create(True);
-    T[I].Proc := P;
-    T[I].Index := I;
+    Threads[I] := TWork.Create(True);
+    Threads[I].Proc := WorkProc;
+    Threads[I].Index := I;
   end;
-  for I := 0 to N - 1 do T[I].Start;
-  for I := 0 to N - 1 do
+  for I := 0 to Count - 1 do Threads[I].Start;
+  for I := 0 to Count - 1 do
   begin
-    T[I].WaitFor;
-    if T[I].Error <> '' then
+    Threads[I].WaitFor;
+    if Threads[I].Error <> '' then
     begin
-      WriteLn('  thread ', I, ': ', T[I].Error);
+      WriteLn('  thread ', I, ': ', Threads[I].Error);
       Result := False;
     end;
-    T[I].Free;
+    Threads[I].Free;
   end;
 end;
 
@@ -148,32 +148,32 @@ begin
   Result.Execute;
 end;
 
-procedure Stop(var P: TProcess);
+procedure Stop(var Process: TProcess);
 begin
-  if P = nil then Exit;
-  if P.Running then
+  if Process = nil then Exit;
+  if Process.Running then
   begin
-    fpKill(P.ProcessID, SIGTERM);
-    P.WaitOnExit(3000);
-    if P.Running then P.Terminate(1);
+    fpKill(Process.ProcessID, SIGTERM);
+    Process.WaitOnExit(3000);
+    if Process.Running then Process.Terminate(1);
   end;
-  FreeAndNil(P);
+  FreeAndNil(Process);
 end;
 
 function WaitPort(Port: Word; TimeoutMs: Integer): Boolean;
 var
-  S: cint;
-  A: TInetSockAddr;
+  Value: cint;
+  SockAddr: TInetSockAddr;
   Limit: QWord;
 begin
   Limit := GetTickCount64 + QWord(TimeoutMs);
   repeat
-    S := fpSocket(AF_INET, SOCK_STREAM, 0);
-    A.sin_family := AF_INET;
-    A.sin_port := htons(Port);
-    A.sin_addr := StrToNetAddr('127.0.0.1');
-    Result := fpConnect(S, @A, SizeOf(A)) = 0;
-    fpClose(S);
+    Value := fpSocket(AF_INET, SOCK_STREAM, 0);
+    SockAddr.sin_family := AF_INET;
+    SockAddr.sin_port := htons(Port);
+    SockAddr.sin_addr := StrToNetAddr('127.0.0.1');
+    Result := fpConnect(Value, @SockAddr, SizeOf(SockAddr)) = 0;
+    fpClose(Value);
     if Result then Exit;
     Sleep(30);
   until GetTickCount64 > Limit;
@@ -181,14 +181,14 @@ end;
 
 function OpenFiles: Integer;
 var
-  R: TSearchRec;
+  Entry: TSearchRec;
 begin
   Result := 0;
-  if FindFirst('/proc/self/fd/*', faAnyFile or faSymLink, R) = 0 then
+  if FindFirst('/proc/self/fd/*', faAnyFile or faSymLink, Entry) = 0 then
     repeat
-      if (R.Name <> '.') and (R.Name <> '..') then Inc(Result);
-    until FindNext(R) <> 0;
-  FindClose(R);
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then Inc(Result);
+    until FindNext(Entry) <> 0;
+  FindClose(Entry);
 end;
 
 function FixturesDir: string;
@@ -213,10 +213,10 @@ end;
 
 function NowNanos: Int64;
 var
-  T: TTimeSpec;
+  Time: TTimeSpec;
 begin
-  clock_gettime(CLOCK_MONOTONIC, @T);
-  Result := Int64(T.tv_sec) * 1000000000 + T.tv_nsec;
+  clock_gettime(CLOCK_MONOTONIC, @Time);
+  Result := Int64(Time.tv_sec) * 1000000000 + Time.tv_nsec;
 end;
 
 function NanosPer(Began, Count: Int64): Double;

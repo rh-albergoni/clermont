@@ -35,11 +35,11 @@ type
   end;
 
 { the seeder unit registers itself in its initialization }
-procedure RegisterSeeder(C: TSeederClass);
+procedure RegisterSeeder(Seeder: TSeederClass);
 { accepts UserSeeder or TUserSeeder; nil if there is none }
 function FindSeeder(const Name: string): TSeederClass;
 { like db:seed: a seeder and everything it calls }
-procedure RunSeeder(C: TSeederClass);
+procedure RunSeeder(Seeder: TSeederClass);
 
 implementation
 
@@ -52,11 +52,11 @@ var
 threadvar
   Called: array of TSeederClass;
 
-procedure RegisterSeeder(C: TSeederClass);
+procedure RegisterSeeder(Seeder: TSeederClass);
 begin
-  if FindSeeder(C.ClassName) <> nil then raise ESeeder.Create('Duplicate seeder: ' + C.ClassName);
+  if FindSeeder(Seeder.ClassName) <> nil then raise ESeeder.Create('Duplicate seeder: ' + Seeder.ClassName);
   SetLength(List, Length(List) + 1);
-  List[High(List)] := C;
+  List[High(List)] := Seeder;
 end;
 
 function FindSeeder(const Name: string): TSeederClass;
@@ -95,24 +95,24 @@ end;
 procedure TSeeder.Call(const Classes: array of TSeederClass; Silent: Boolean);
 var
   I: Integer;
-  S: TSeeder;
+  Seeder: TSeeder;
   Began: Int64;
 begin
   for I := 0 to High(Classes) do
   begin
-    S := Classes[I].Create;
+    Seeder := Classes[I].Create;
     try
-      if not Silent then CliTwoColumns(S.ClassName, Paint('RUNNING', pcYellow, True));
+      if not Silent then CliTwoColumns(Seeder.ClassName, Paint('RUNNING', pcYellow, True));
       Began := MicrosecondsNow;
-      S.Invoke;
+      Seeder.Invoke;
       if not Silent then
       begin
-        CliTwoColumns(S.ClassName, Paint(IntToStr((MicrosecondsNow - Began) div 1000) + ' ms', pcGray) + ' ' +
+        CliTwoColumns(Seeder.ClassName, Paint(IntToStr((MicrosecondsNow - Began) div 1000) + ' ms', pcGray) + ' ' +
           Paint('DONE', pcGreen, True));
         CliLine;
       end;
     finally
-      S.Free;
+      Seeder.Free;
     end;
     SetLength(Called, Length(Called) + 1);
     Called[High(Called)] := Classes[I];
@@ -137,18 +137,18 @@ begin
   end;
 end;
 
-procedure RunSeeder(C: TSeederClass);
+procedure RunSeeder(Seeder: TSeederClass);
 var
-  S: TSeeder;
+  NewSeeder: TSeeder;
 begin
   Called := nil;
   if ModelAdapter <> nil then ModelAdapter.Unguard(True);
   try
-    S := C.Create;
+    NewSeeder := Seeder.Create;
     try
-      S.Invoke;
+      NewSeeder.Invoke;
     finally
-      S.Free;
+      NewSeeder.Free;
     end;
   finally
     Called := nil;

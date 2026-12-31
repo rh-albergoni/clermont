@@ -24,9 +24,9 @@ begin
   Result.FItemClass := FItemClass;
 end;
 
-function TModelCollection.Model(I: Integer): TModelBase;
+function TModelCollection.Model(Index: Integer): TModelBase;
 begin
-  Result := TModelBase(GetItem(I));
+  Result := TModelBase(GetItem(Index));
 end;
 
 procedure TModelCollection.DoLoad(const Relations: array of string; Constraint: TModelQuery; Missing: Boolean);
@@ -97,52 +97,52 @@ end;
 
 function TModelCollection.Sum(const Col: string): Double;
 var
-  V: TDbValue;
+  Value: TDbValue;
 begin
   Result := 0;
-  for V in Pluck(Col) do Result := Result + V.AsFloat;
+  for Value in Pluck(Col) do Result := Result + Value.AsFloat;
 end;
 
 function TModelCollection.SumMoney(const Col: string): Currency;
 var
-  V: TDbValue;
+  Value: TDbValue;
 begin
   Result := 0;
-  for V in Pluck(Col) do Result := Result + V.AsMoney;
+  for Value in Pluck(Col) do Result := Result + Value.AsMoney;
 end;
 
 function TModelCollection.Avg(const Col: string): Double;
 var
-  V: TDbValue;
-  N: Integer;
+  Value: TDbValue;
+  Total: Integer;
 begin
   Result := 0;
-  N := 0;
-  for V in Pluck(Col) do
-    if not V.IsNull then
+  Total := 0;
+  for Value in Pluck(Col) do
+    if not Value.IsNull then
     begin
-      Result := Result + V.AsFloat;
-      Inc(N);
+      Result := Result + Value.AsFloat;
+      Inc(Total);
     end;
-  if N > 0 then Result := Result / N;
+  if Total > 0 then Result := Result / Total;
 end;
 
 function TModelCollection.Min(const Col: string): TDbValue;
 var
-  V: TDbValue;
+  Value: TDbValue;
 begin
   Result := DbNull;
-  for V in Pluck(Col) do
-    if not V.IsNull and (Result.IsNull or (CompareDbValues(V, Result) < 0)) then Result := V;
+  for Value in Pluck(Col) do
+    if not Value.IsNull and (Result.IsNull or (CompareDbValues(Value, Result) < 0)) then Result := Value;
 end;
 
 function TModelCollection.Max(const Col: string): TDbValue;
 var
-  V: TDbValue;
+  Value: TDbValue;
 begin
   Result := DbNull;
-  for V in Pluck(Col) do
-    if not V.IsNull and (Result.IsNull or (CompareDbValues(V, Result) > 0)) then Result := V;
+  for Value in Pluck(Col) do
+    if not Value.IsNull and (Result.IsNull or (CompareDbValues(Value, Result) > 0)) then Result := Value;
 end;
 
 function TModelCollection.Contains(Model_: TModelBase): Boolean;
@@ -163,12 +163,12 @@ begin
   Result := False;
 end;
 
-function TModelCollection.Contains(const Col: string; const V: TDbValue): Boolean;
+function TModelCollection.Contains(const Col: string; const Value: TDbValue): Boolean;
 var
   I: Integer;
 begin
   for I := 0 to Count - 1 do
-    if CompareDbValues(Model(I).GetAttribute(Col), V) = 0 then Exit(True);
+    if CompareDbValues(Model(I).GetAttribute(Col), Value) = 0 then Exit(True);
   Result := False;
 end;
 
@@ -182,23 +182,23 @@ begin
   Result := ParseJson(ObjectToJson(Self));
 end;
 
-procedure TModelCollection.DoWhere(Out_: TModelCollection; const Col, Op: string; const V: TDbValue);
+procedure TModelCollection.DoWhere(Out_: TModelCollection; const Col, Op: string; const Value: TDbValue);
 var
-  I, C: Integer;
-  X: TDbValue;
+  I, Code: Integer;
+  Attribute: TDbValue;
   Hit: Boolean;
 begin
   for I := 0 to Count - 1 do
   begin
-    X := Model(I).GetAttribute(Col);
-    C := CompareDbValues(X, V);
+    Attribute := Model(I).GetAttribute(Col);
+    Code := CompareDbValues(Attribute, Value);
     case Op of
-      '=': Hit := C = 0;
-      '<>', '!=': Hit := C <> 0;
-      '<': Hit := (C < 0) and not X.IsNull;
-      '<=': Hit := (C <= 0) and not X.IsNull;
-      '>': Hit := C > 0;
-      '>=': Hit := C >= 0;
+      '=': Hit := Code = 0;
+      '<>', '!=': Hit := Code <> 0;
+      '<': Hit := (Code < 0) and not Attribute.IsNull;
+      '<=': Hit := (Code <= 0) and not Attribute.IsNull;
+      '>': Hit := Code > 0;
+      '>=': Hit := Code >= 0;
     else
       raise EModel.Create('Invalid collection operator: ' + Op);
     end;
@@ -206,17 +206,17 @@ begin
   end;
 end;
 
-procedure TModelCollection.DoWhereIn(Out_: TModelCollection; const Col: string; const V: array of TDbValue; Negate: Boolean);
+procedure TModelCollection.DoWhereIn(Out_: TModelCollection; const Col: string; const Values: array of TDbValue; Negate: Boolean);
 var
   I, J: Integer;
-  X: TDbValue;
+  Attribute: TDbValue;
   Hit: Boolean;
 begin
   for I := 0 to Count - 1 do
   begin
-    X := Model(I).GetAttribute(Col);
+    Attribute := Model(I).GetAttribute(Col);
     Hit := False;
-    for J := 0 to High(V) do Hit := Hit or (CompareDbValues(X, V[J]) = 0);
+    for J := 0 to High(Values) do Hit := Hit or (CompareDbValues(Attribute, Values[J]) = 0);
     if Hit <> Negate then Out_.Add(Model(I));
   end;
 end;
@@ -229,77 +229,77 @@ type
     Obj: TObject;
   end;
 var
-  A, B: array of TPair;
-  I, J, K, W, L, M, R: Integer;
-  C: Integer;
+  Left, Right: array of TPair;
+  I, Index, K, Width, Size, Total, Remainder: Integer;
+  Code: Integer;
 begin
   if Count < 2 then Exit;
-  SetLength(A, Count);
-  SetLength(B, Count);
+  SetLength(Left, Count);
+  SetLength(Right, Count);
   for I := 0 to Count - 1 do
   begin
-    A[I].Obj := FItems[I];
-    A[I].Value := Model(I).GetAttribute(Col);
+    Left[I].Obj := FItems[I];
+    Left[I].Value := Model(I).GetAttribute(Col);
   end;
-  W := 1;
-  while W < Count do
+  Width := 1;
+  while Width < Count do
   begin
-    L := 0;
-    while L < Count do
+    Size := 0;
+    while Size < Count do
     begin
-      M := L + W;
-      if M > Count then M := Count;
-      R := L + 2 * W;
-      if R > Count then R := Count;
-      I := L;
-      J := M;
-      for K := L to R - 1 do
+      Total := Size + Width;
+      if Total > Count then Total := Count;
+      Remainder := Size + 2 * Width;
+      if Remainder > Count then Remainder := Count;
+      I := Size;
+      Index := Total;
+      for K := Size to Remainder - 1 do
       begin
-        if I >= M then C := 1
-        else if J >= R then C := -1
+        if I >= Total then Code := 1
+        else if Index >= Remainder then Code := -1
         else
         begin
-          C := CompareDbValues(A[I].Value, A[J].Value);
-          if Desc then C := -C;
+          Code := CompareDbValues(Left[I].Value, Left[Index].Value);
+          if Desc then Code := -Code;
         end;
-        if C <= 0 then
+        if Code <= 0 then
         begin
-          B[K] := A[I];
+          Right[K] := Left[I];
           Inc(I);
         end
         else
         begin
-          B[K] := A[J];
-          Inc(J);
+          Right[K] := Left[Index];
+          Inc(Index);
         end;
       end;
-      Inc(L, 2 * W);
+      Inc(Size, 2 * Width);
     end;
-    A := Copy(B);
-    W := W * 2;
+    Left := Copy(Right);
+    Width := Width * 2;
   end;
-  for I := 0 to High(A) do FItems[I] := A[I].Obj;
+  for I := 0 to High(Left) do FItems[I] := Left[I].Obj;
 end;
 
 procedure TModelCollection.DoUnique(Out_: TModelCollection; const Col: string);
 var
   Map: TKeyMap;
-  K: TKey;
-  I, N: Integer;
+  Key: TKey;
+  I, Slot: Integer;
 begin
   Map.Init(Count, True);
   for I := 0 to Count - 1 do
   begin
-    if Col = '' then K := KeyFrom(Model(I).KeyValue, True) else K := KeyFrom(Model(I).GetAttribute(Col), True);
-    N := Map.Slot(K);
-    if Map.Vals[N] <> nil then Continue;
-    Map.Keys[N] := K;
-    Map.Vals[N] := Model(I);
+    if Col = '' then Key := KeyFrom(Model(I).KeyValue, True) else Key := KeyFrom(Model(I).GetAttribute(Col), True);
+    Slot := Map.Slot(Key);
+    if Map.Vals[Slot] <> nil then Continue;
+    Map.Keys[Slot] := Key;
+    Map.Vals[Slot] := Model(I);
     Out_.Add(Model(I));
   end;
 end;
 
-procedure TModelCollection.DoSlice(Out_: TModelCollection; From, N: Integer);
+procedure TModelCollection.DoSlice(Out_: TModelCollection; From, Value: Integer);
 var
   I: Integer;
 begin
@@ -307,24 +307,24 @@ begin
   if From < 0 then From := 0;
   for I := From to Count - 1 do
   begin
-    if I - From >= N then Break;
+    if I - From >= Value then Break;
     Out_.Add(Model(I));
   end;
 end;
 
 procedure TModelCollection.DoKeys(Out_: TModelCollection; const Keys: array of TDbValue; Negate: Boolean);
 var
-  I, N: Integer;
+  I, Slot: Integer;
   Map: TKeyMap;
-  K: TKey;
+  Key: TKey;
 begin
   Map.Init(Length(Keys), True);
   for I := 0 to High(Keys) do
   begin
-    K := KeyFrom(Keys[I], True);
-    N := Map.Slot(K);
-    Map.Keys[N] := K;
-    Map.Vals[N] := Self; { only marks the slot }
+    Key := KeyFrom(Keys[I], True);
+    Slot := Map.Slot(Key);
+    Map.Keys[Slot] := Key;
+    Map.Vals[Slot] := Self; { only marks the slot }
   end;
   for I := 0 to Count - 1 do
     if (Map.Vals[Map.Slot(KeyFrom(Model(I).KeyValue, True))] <> nil) <> Negate then Out_.Add(Model(I));
@@ -347,29 +347,29 @@ end;
 
 procedure TModelCollection.DoGroup(Map: TModelMap; const Col: string; Single_: Boolean);
 var
-  I, N, At: Integer;
-  V: TDbValue;
-  K: TKey;
+  I, Value, At: Integer;
+  Attribute: TDbValue;
+  Key: TKey;
   Seen: TKeyMap;
 begin
   Seen.Init(Count, True);
   for I := 0 to Count - 1 do
   begin
-    V := Model(I).GetAttribute(Col);
-    K := KeyFrom(V, True);
-    At := Seen.Slot(K);
+    Attribute := Model(I).GetAttribute(Col);
+    Key := KeyFrom(Attribute, True);
+    At := Seen.Slot(Key);
     { stores position + 1 in place of the object }
     if Seen.Vals[At] = nil then
     begin
-      Seen.Keys[At] := K;
-      Seen.Vals[At] := TObject(PtrUInt(Map.Append(V) + 1));
+      Seen.Keys[At] := Key;
+      Seen.Vals[At] := TObject(PtrUInt(Map.Append(Attribute) + 1));
     end;
-    N := PtrUInt(Seen.Vals[At]) - 1;
-    if Single_ then Map.FItems[N] := Model(I)
+    Value := PtrUInt(Seen.Vals[At]) - 1;
+    if Single_ then Map.FItems[Value] := Model(I)
     else
     begin
-      if Map.FItems[N] = nil then Map.FItems[N] := NewLike;
-      TModelCollection(Map.FItems[N]).Add(Model(I));
+      if Map.FItems[Value] = nil then Map.FItems[Value] := NewLike;
+      TModelCollection(Map.FItems[Value]).Add(Model(I));
     end;
   end;
 end;
@@ -384,28 +384,28 @@ end;
 procedure TModelCollection.DoFresh(Out_: TModelCollection);
 var
   Again: TModelQuery;
-  L: TModelCollection;
+  Collection: TModelCollection;
   Map: TKeyMap;
-  K: TKey;
-  I, N: Integer;
+  Key: TKey;
+  I, Slot: Integer;
 begin
   if Count = 0 then Exit;
   Again := ItemClass.UnguardedQuery;
   Again.DoWhereKeys(ModelKeys, False);
-  L := NewLike;
-  Again.FetchInto(L);
-  Map.Init(L.Count, True);
-  for I := 0 to L.Count - 1 do
+  Collection := NewLike;
+  Again.FetchInto(Collection);
+  Map.Init(Collection.Count, True);
+  for I := 0 to Collection.Count - 1 do
   begin
-    K := KeyFrom(L.Model(I).KeyValue, True);
-    N := Map.Slot(K);
-    Map.Keys[N] := K;
-    Map.Vals[N] := L.Model(I);
+    Key := KeyFrom(Collection.Model(I).KeyValue, True);
+    Slot := Map.Slot(Key);
+    Map.Keys[Slot] := Key;
+    Map.Vals[Slot] := Collection.Model(I);
   end;
   for I := 0 to Count - 1 do
   begin
-    N := Map.Slot(KeyFrom(Model(I).KeyValue, True));
-    if Map.Vals[N] <> nil then Out_.Add(Map.Vals[N]);
+    Slot := Map.Slot(KeyFrom(Model(I).KeyValue, True));
+    if Map.Vals[Slot] <> nil then Out_.Add(Map.Vals[Slot]);
   end;
 end;
 
@@ -413,11 +413,11 @@ end;
 
 function TModelMap.IndexOf(const Key: TDbValue): Integer;
 var
-  T: string;
+  Text: string;
 begin
-  T := Key.AsText;
+  Text := Key.AsText;
   for Result := 0 to High(FKeys) do
-    if FKeys[Result].AsText = T then Exit;
+    if FKeys[Result].AsText = Text then Exit;
   Result := -1;
 end;
 
@@ -439,18 +439,18 @@ begin
   Result := IndexOf(Key) >= 0;
 end;
 
-function TModelMap.WriteJson(var W: TJsonWriter; Depth: Integer): Boolean;
+function TModelMap.WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean;
 var
   I: Integer;
 begin
   Result := True;
-  W.Ch('{');
+  Writer.Ch('{');
   for I := 0 to High(FKeys) do
   begin
-    if I > 0 then W.Ch(',');
-    W.Text(FKeys[I].AsText);
-    W.Ch(':');
-    W.Obj(FItems[I], Depth + 1);
+    if I > 0 then Writer.Ch(',');
+    Writer.Text(FKeys[I].AsText);
+    Writer.Ch(':');
+    Writer.Obj(FItems[I], Depth + 1);
   end;
-  W.Ch('}');
+  Writer.Ch('}');
 end;

@@ -1,4 +1,4 @@
-{ HTTP client: Http.WithToken(T).Post(Url, ['name', 'Anna']).Json
+{ HTTP client: Http.WithToken(Token).Post(Url, ['name', 'Anna']).Json
   Reuses connections (including TLS). The certificate is always checked, unless WithoutVerifying is used. }
 unit Clermont.HttpClient;
 
@@ -157,7 +157,7 @@ type
     FPool: TRequestPool;
     FPoolName: string;
     function Expand(const Url: string): string;
-    procedure Prepare(const Method, Url, Json, Form: string; HasData: Boolean; out R: TRawRequest);
+    procedure Prepare(const Method, Url, Json, Form: string; HasData: Boolean; out RawRequest: TRawRequest);
     function Run(const Method, Url, Json, Form: string; HasData: Boolean): TClientResponse;
     function ShouldRetry(E: Exception): Boolean;
   public
@@ -249,7 +249,7 @@ type
     function Recorded(Index: Integer): TClientRequest;
   end;
 
-  { P := Http.Pool; P.Add.Get(A); P.Add('b').WithToken(T).Get(B); P.Send(5); P[0].Ok; P.Named('b').Json }
+  { Pool := Http.Pool; Pool.Add.Get(Url1); Pool.Add('b').WithToken(Token).Get(Url2); Pool.Send(5); Pool[0].Ok; Pool.Named('b').Json }
   TRequestPool = class(TManaged)
   private
     FJobs: array of record
@@ -262,7 +262,7 @@ type
     end;
     FCount, FNext: Integer;
     FSent: Boolean;
-    function GetItem(I: Integer): TClientResponse;
+    function GetItem(Index: Integer): TClientResponse;
     procedure Work;
   public
     { request to build; Get/Post on it only queue it (and return nil) }
@@ -278,12 +278,12 @@ function Http: TPendingRequest;
 
 function NewRawRequest(const Method, Url: string): TRawRequest;
 { False = there was no response (see Error). Goes through the fake responses }
-function SendRaw(const R: TRawRequest; out A: TRawResponse): Boolean;
+function SendRaw(const RawRequest: TRawRequest; out Response: TRawResponse): Boolean;
 { value of a header in a text made of lines; '' if there is none }
 function FindHeader(const Headers, Name: string): string;
 { RFC 3986: only letters, digits and -._~ go through }
-function UrlEncode(const S: string): string;
-function UrlDecode(const S: string): string;
+function UrlEncode(const Text: string): string;
+function UrlDecode(const Text: string): string;
 { a=1&b[c]=2 }
 function BuildQuery(const Pairs: array of const): string; overload;
 function BuildQuery(Data: TJson): string; overload;
@@ -358,78 +358,78 @@ end;
 
 { ---------- text ---------- }
 
-function UrlEncode(const S: string): string;
+function UrlEncode(const Text: string): string;
 const
   Hex: array[0..15] of Char = '0123456789ABCDEF';
 var
-  I, N: Integer;
+  I, Count: Integer;
 begin
   Result := '';
-  SetLength(Result, Length(S) * 3);
-  N := 0;
-  for I := 1 to Length(S) do
-    if S[I] in ['A'..'Z', 'a'..'z', '0'..'9', '-', '.', '_', '~'] then
+  SetLength(Result, Length(Text) * 3);
+  Count := 0;
+  for I := 1 to Length(Text) do
+    if Text[I] in ['A'..'Z', 'a'..'z', '0'..'9', '-', '.', '_', '~'] then
     begin
-      Inc(N);
-      Result[N] := S[I];
+      Inc(Count);
+      Result[Count] := Text[I];
     end
     else
     begin
-      Result[N + 1] := '%';
-      Result[N + 2] := Hex[Ord(S[I]) shr 4];
-      Result[N + 3] := Hex[Ord(S[I]) and 15];
-      Inc(N, 3);
+      Result[Count + 1] := '%';
+      Result[Count + 2] := Hex[Ord(Text[I]) shr 4];
+      Result[Count + 3] := Hex[Ord(Text[I]) and 15];
+      Inc(Count, 3);
     end;
-  SetLength(Result, N);
+  SetLength(Result, Count);
 end;
 
-function UrlDecode(const S: string): string;
+function UrlDecode(const Text: string): string;
 var
-  I, V: Integer;
+  Index, Value: Integer;
 begin
   Result := '';
-  I := 1;
-  while I <= Length(S) do
+  Index := 1;
+  while Index <= Length(Text) do
   begin
-    if (S[I] = '%') and (I + 2 <= Length(S)) and (S[I + 1] in ['0'..'9', 'a'..'f', 'A'..'F']) and
-      TryStrToInt('$' + Copy(S, I + 1, 2), V) then
+    if (Text[Index] = '%') and (Index + 2 <= Length(Text)) and (Text[Index + 1] in ['0'..'9', 'a'..'f', 'A'..'F']) and
+      TryStrToInt('$' + Copy(Text, Index + 1, 2), Value) then
     begin
-      Result := Result + Chr(V);
-      Inc(I, 2);
+      Result := Result + Chr(Value);
+      Inc(Index, 2);
     end
-    else if S[I] = '+' then Result := Result + ' '
-    else Result := Result + S[I];
-    Inc(I);
+    else if Text[Index] = '+' then Result := Result + ' '
+    else Result := Result + Text[Index];
+    Inc(Index);
   end;
 end;
 
-procedure AddQuery(var R: string; const Name, Value: string);
+procedure AddQuery(var Raw: string; const Name, Value: string);
 begin
-  if R <> '' then R := R + '&';
-  R := R + Name + '=' + UrlEncode(Value);
+  if Raw <> '' then Raw := Raw + '&';
+  Raw := Raw + Name + '=' + UrlEncode(Value);
 end;
 
-procedure QueryInto(var R: string; Data: TJson; const Prefix: string);
+procedure QueryInto(var Raw: string; Data: TJson; const Prefix: string);
 var
-  C: TJson;
-  I: Integer;
+  Child: TJson;
+  Index: Integer;
   Name: string;
 begin
-  C := Data.First;
-  I := 0;
-  while C <> nil do
+  Child := Data.First;
+  Index := 0;
+  while Child <> nil do
   begin
-    if Data.Kind = jkArray then Name := IntToStr(I) else Name := UrlEncode(C.Key);
+    if Data.Kind = jkArray then Name := IntToStr(Index) else Name := UrlEncode(Child.Key);
     if Prefix <> '' then Name := Prefix + '%5B' + Name + '%5D';
-    case C.Kind of
+    case Child.Kind of
       jkNull: ; { nulls are skipped }
-      jkObject, jkArray: QueryInto(R, C, Name);
-      jkBool: if C.AsBool then AddQuery(R, Name, '1') else AddQuery(R, Name, '0');
+      jkObject, jkArray: QueryInto(Raw, Child, Name);
+      jkBool: if Child.AsBool then AddQuery(Raw, Name, '1') else AddQuery(Raw, Name, '0');
     else
-      AddQuery(R, Name, C.AsString);
+      AddQuery(Raw, Name, Child.AsString);
     end;
-    C := C.Next;
-    Inc(I);
+    Child := Child.Next;
+    Inc(Index);
   end;
 end;
 
@@ -441,46 +441,46 @@ end;
 
 function BuildQuery(const Pairs: array of const): string;
 var
-  I: Integer;
+  Index: Integer;
   Name: string;
 begin
   Result := '';
   if Odd(Length(Pairs)) then raise EHttpClient.Create('Provide pairs: name, value');
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    Name := UrlEncode(VarRecToText(Pairs[I]));
-    case Pairs[I + 1].VType of
+    Name := UrlEncode(VarRecToText(Pairs[Index]));
+    case Pairs[Index + 1].VType of
       vtPointer: ;
-      vtBoolean: if Pairs[I + 1].VBoolean then AddQuery(Result, Name, '1') else AddQuery(Result, Name, '0');
+      vtBoolean: if Pairs[Index + 1].VBoolean then AddQuery(Result, Name, '1') else AddQuery(Result, Name, '0');
       vtObject:
-        if Pairs[I + 1].VObject is TJson then QueryInto(Result, TJson(Pairs[I + 1].VObject), Name)
+        if Pairs[Index + 1].VObject is TJson then QueryInto(Result, TJson(Pairs[Index + 1].VObject), Name)
         else raise EHttpClient.Create('Value not accepted in the query');
     else
-      AddQuery(Result, Name, VarRecToText(Pairs[I + 1]));
+      AddQuery(Result, Name, VarRecToText(Pairs[Index + 1]));
     end;
-    Inc(I, 2);
+    Inc(Index, 2);
   end;
 end;
 
 { line with this name: start and end positions (without the #13#10); 0 if there is none }
 function LocateHeader(const Headers, Name: string; out Stop: Integer): Integer;
 var
-  P, E: Integer;
+  Position, Finish: Integer;
 begin
-  P := 1;
-  while P <= Length(Headers) do
+  Position := 1;
+  while Position <= Length(Headers) do
   begin
-    E := P;
-    while (E <= Length(Headers)) and not (Headers[E] in [#13, #10]) do Inc(E);
-    if (E - P > Length(Name)) and (Headers[P + Length(Name)] = ':') and
-      (CompareText(Copy(Headers, P, Length(Name)), Name) = 0) then
+    Finish := Position;
+    while (Finish <= Length(Headers)) and not (Headers[Finish] in [#13, #10]) do Inc(Finish);
+    if (Finish - Position > Length(Name)) and (Headers[Position + Length(Name)] = ':') and
+      (CompareText(Copy(Headers, Position, Length(Name)), Name) = 0) then
     begin
-      Stop := E;
-      Exit(P);
+      Stop := Finish;
+      Exit(Position);
     end;
-    P := E;
-    while (P <= Length(Headers)) and (Headers[P] in [#13, #10]) do Inc(P);
+    Position := Finish;
+    while (Position <= Length(Headers)) and (Headers[Position] in [#13, #10]) do Inc(Position);
   end;
   Stop := 0;
   Result := 0;
@@ -488,22 +488,22 @@ end;
 
 function FindHeader(const Headers, Name: string): string;
 var
-  P, E: Integer;
+  Position, Finish: Integer;
 begin
-  P := LocateHeader(Headers, Name, E);
-  if P = 0 then Result := ''
-  else Result := Trim(Copy(Headers, P + Length(Name) + 1, E - P - Length(Name) - 1));
+  Position := LocateHeader(Headers, Name, Finish);
+  if Position = 0 then Result := ''
+  else Result := Trim(Copy(Headers, Position + Length(Name) + 1, Finish - Position - Length(Name) - 1));
 end;
 
 procedure DropHeader(var Headers: string; const Name: string);
 var
-  P, E: Integer;
+  Position, Finish: Integer;
 begin
   repeat
-    P := LocateHeader(Headers, Name, E);
-    if P = 0 then Break;
-    while (E <= Length(Headers)) and (Headers[E] in [#13, #10]) do Inc(E);
-    Delete(Headers, P, E - P);
+    Position := LocateHeader(Headers, Name, Finish);
+    if Position = 0 then Break;
+    while (Finish <= Length(Headers)) and (Headers[Finish] in [#13, #10]) do Inc(Finish);
+    Delete(Headers, Position, Finish - Position);
   until False;
   while (Headers <> '') and (Headers[Length(Headers)] in [#13, #10]) do SetLength(Headers, Length(Headers) - 1);
 end;
@@ -516,15 +516,15 @@ end;
 
 procedure PutHeader(var Headers: string; const Name, Value: string);
 var
-  C: Char;
+  Character: Char;
 begin
   if Name = '' then raise EHttpClient.Create('Header without a name');
-  for C in Name do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '!', '#'..'''', '*', '+', '-', '.', '^', '_', '`', '|', '~']) then
+  for Character in Name do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '!', '#'..'''', '*', '+', '-', '.', '^', '_', '`', '|', '~']) then
       raise EHttpClient.Create('Invalid header name');
   { keeps an outside value from creating other headers }
-  for C in Value do
-    if C in [#0..#8, #10..#31, #127] then raise EHttpClient.Create('Invalid value in header ' + Name);
+  for Character in Value do
+    if Character in [#0..#8, #10..#31, #127] then raise EHttpClient.Create('Invalid value in header ' + Name);
   DropHeader(Headers, Name);
   if Headers <> '' then Headers := Headers + #13#10;
   Headers := Headers + Name + ': ' + Value;
@@ -569,13 +569,13 @@ end;
 
 function TakeIdle(const Key: string): TGuardedSocket;
 var
-  I, N: Integer;
+  I, Count: Integer;
   Old: array of TGuardedSocket;
 begin
   Result := nil;
   Old := nil;
   EnterCriticalSection(IdleLock);
-  N := 0;
+  Count := 0;
   for I := 0 to High(Idle) do
     if GetTickCount64 - Idle[I].Since > IdleSeconds * 1000 then
     begin
@@ -584,10 +584,10 @@ begin
     end
     else
     begin
-      Idle[N] := Idle[I];
-      Inc(N);
+      Idle[Count] := Idle[I];
+      Inc(Count);
     end;
-  SetLength(Idle, N);
+  SetLength(Idle, Count);
   for I := High(Idle) downto 0 do
     if Idle[I].Key = Key then
     begin
@@ -602,7 +602,7 @@ begin
   if (Result <> nil) and not (Result.SockIsDefined and SocketAlive(Result.RawSocket, Result.Secure <> nil)) then FreeAndNil(Result);
 end;
 
-procedure GiveBack(const Key: string; S: TGuardedSocket);
+procedure GiveBack(const Key: string; GuardedSocket: TGuardedSocket);
 var
   I, Same: Integer;
 begin
@@ -614,15 +614,15 @@ begin
   begin
     SetLength(Idle, Length(Idle) + 1);
     Idle[High(Idle)].Key := Key;
-    Idle[High(Idle)].Sock := S;
+    Idle[High(Idle)].Sock := GuardedSocket;
     Idle[High(Idle)].Since := GetTickCount64;
-    S := nil;
+    GuardedSocket := nil;
   end;
   LeaveCriticalSection(IdleLock);
-  S.Free;
+  GuardedSocket.Free;
 end;
 
-function ParseUrl(const Url: string; out U: TUri; out Error: string): Boolean;
+function ParseUrl(const Url: string; out Uri: TUri; out Error: string): Boolean;
 var
   I: Integer;
 begin
@@ -635,182 +635,182 @@ begin
     Error := 'the URL must start with http:// or https://';
     Exit;
   end;
-  if not U.From(Url) or (U.Layer <> nlTcp) then Exit;
-  I := Pos('#', U.Address);
-  if I > 0 then U.Address := Copy(U.Address, 1, I - 1);
+  if not Uri.From(Url) or (Uri.Layer <> nlTcp) then Exit;
+  I := Pos('#', Uri.Address);
+  if I > 0 then Uri.Address := Copy(Uri.Address, 1, I - 1);
   Error := '';
   Result := True;
 end;
 
-function DoOnce(const R: TRawRequest; const U: TUri; Deadline: QWord; out A: TRawResponse): Boolean;
+function DoOnce(const RawRequest: TRawRequest; const Uri: TUri; Deadline: QWord; out Response: TRawResponse): Boolean;
 var
   Key, Headers, Mime, Agent: string;
-  S: TGuardedSocket;
-  O: THttpRequestExtendedOptions;
-  B: TBodyStream;
+  GuardedSocket: TGuardedSocket;
+  ExtendedOptions: THttpRequestExtendedOptions;
+  BodyStream: TBodyStream;
   Reused, Good: Boolean;
   Left: Int64;
   Who: string;
 begin
-  A := Default(TRawResponse);
-  A.Url := R.Url;
-  Who := U.Server + ':' + U.Port;
-  Key := BoolToStr(U.Https, 'https', 'http') + '|' + Who + '|' + BoolToStr(R.Insecure, 'i', '') + '|' + R.CaFile + '|' +
-    R.CertFile + '|' + R.KeyFile + '|' + R.Proxy;
-  Headers := R.Headers;
+  Response := Default(TRawResponse);
+  Response.Url := RawRequest.Url;
+  Who := Uri.Server + ':' + Uri.Port;
+  Key := BoolToStr(Uri.Https, 'https', 'http') + '|' + Who + '|' + BoolToStr(RawRequest.Insecure, 'i', '') + '|' + RawRequest.CaFile + '|' +
+    RawRequest.CertFile + '|' + RawRequest.KeyFile + '|' + RawRequest.Proxy;
+  Headers := RawRequest.Headers;
   Mime := TakeHeader(Headers, 'Content-Type');
   Agent := TakeHeader(Headers, 'User-Agent');
   if Agent = '' then Agent := 'FwHttp/1.0';
-  B := TBodyStream.Create;
-  S := nil;
+  BodyStream := TBodyStream.Create;
+  GuardedSocket := nil;
   try
-    B.FMax := R.MaxBody;
-    B.FDeadline := Deadline;
+    BodyStream.FMax := RawRequest.MaxBody;
+    BodyStream.FDeadline := Deadline;
     repeat
-      S := TakeIdle(Key);
-      Reused := S <> nil;
+      GuardedSocket := TakeIdle(Key);
+      Reused := GuardedSocket <> nil;
       Left := Int64(Deadline) - Int64(GetTickCount64);
       if Left <= 0 then
       begin
-        A.Error := 'Timed out calling ' + Who;
+        Response.Error := 'Timed out calling ' + Who;
         Exit(False);
       end;
-      if S = nil then
+      if GuardedSocket = nil then
       begin
-        O.InitDefault;
-        O.TLS.IgnoreCertificateErrors := R.Insecure;
-        O.TLS.CACertificatesFile := R.CaFile;
-        O.TLS.CertificateFile := R.CertFile;
-        O.TLS.PrivateKeyFile := R.KeyFile;
-        O.Proxy := R.Proxy;
-        O.ConnectTimeoutMS := R.ConnectTimeoutMs;
-        if (Left < O.ConnectTimeoutMS) or (O.ConnectTimeoutMS <= 0) then O.ConnectTimeoutMS := Left;
-        O.SendTimeoutMS := Left;
-        O.ReceiveTimeoutMS := Left;
-        O.RedirectMax := 0;
+        ExtendedOptions.InitDefault;
+        ExtendedOptions.TLS.IgnoreCertificateErrors := RawRequest.Insecure;
+        ExtendedOptions.TLS.CACertificatesFile := RawRequest.CaFile;
+        ExtendedOptions.TLS.CertificateFile := RawRequest.CertFile;
+        ExtendedOptions.TLS.PrivateKeyFile := RawRequest.KeyFile;
+        ExtendedOptions.Proxy := RawRequest.Proxy;
+        ExtendedOptions.ConnectTimeoutMS := RawRequest.ConnectTimeoutMs;
+        if (Left < ExtendedOptions.ConnectTimeoutMS) or (ExtendedOptions.ConnectTimeoutMS <= 0) then ExtendedOptions.ConnectTimeoutMS := Left;
+        ExtendedOptions.SendTimeoutMS := Left;
+        ExtendedOptions.ReceiveTimeoutMS := Left;
+        ExtendedOptions.RedirectMax := 0;
         { never repeat on our own after sending: that is up to Retry }
-        O.RequestOptions := [hcoNoRetryAfterSend, hcoNoAuthRetry, hcoHeadersUnfiltered];
+        ExtendedOptions.RequestOptions := [hcoNoRetryAfterSend, hcoNoAuthRetry, hcoHeadersUnfiltered];
         try
-          S := TGuardedSocket.OpenOptions(U, O);
+          GuardedSocket := TGuardedSocket.OpenOptions(Uri, ExtendedOptions);
         except
           on E: Exception do
           begin
-            A.Error := 'Failed to connect to ' + Who + ': ' + E.Message;
+            Response.Error := 'Failed to connect to ' + Who + ': ' + E.Message;
             Exit(False);
           end;
         end;
         Left := Int64(Deadline) - Int64(GetTickCount64);
         if Left < 1 then Left := 1;
       end;
-      S.SendTimeout := Left;
-      S.ReceiveTimeout := Left;
-      S.UserAgent := Agent;
-      B.FLen := 0;
-      S.FMax := R.MaxBody;
-      S.FStart := S.BytesIn;
-      S.FDeadline := Deadline;
+      GuardedSocket.SendTimeout := Left;
+      GuardedSocket.ReceiveTimeout := Left;
+      GuardedSocket.UserAgent := Agent;
+      BodyStream.FLen := 0;
+      GuardedSocket.FMax := RawRequest.MaxBody;
+      GuardedSocket.FStart := GuardedSocket.BytesIn;
+      GuardedSocket.FDeadline := Deadline;
       try
-        A.Status := S.Request(U.Address, R.Method, 30000, Headers, R.Body, Mime, False, nil, B);
+        Response.Status := GuardedSocket.Request(Uri.Address, RawRequest.Method, 30000, Headers, RawRequest.Body, Mime, False, nil, BodyStream);
       except
         on E: Exception do
         begin
-          A.Error := S.FWhy;
-          if A.Error = '' then A.Error := E.Message;
-          A.Error := 'Bad response from ' + Who + ': ' + A.Error;
-          FreeAndNil(S);
-          A.Status := 0;
+          Response.Error := GuardedSocket.FWhy;
+          if Response.Error = '' then Response.Error := E.Message;
+          Response.Error := 'Bad response from ' + Who + ': ' + Response.Error;
+          FreeAndNil(GuardedSocket);
+          Response.Status := 0;
           Exit(False);
         end;
       end;
       { a response cut short may look complete; and mORMot returns 505 for things that are not even HTTP }
-      if (S.FWhy <> '') or ((A.Status = 505) and (Copy(S.Http.CommandResp, 1, 7) <> 'HTTP/1.')) then
+      if (GuardedSocket.FWhy <> '') or ((Response.Status = 505) and (Copy(GuardedSocket.Http.CommandResp, 1, 7) <> 'HTTP/1.')) then
       begin
-        A.Error := S.FWhy;
-        if A.Error = '' then A.Error := 'not an HTTP response';
-        A.Error := 'Bad response from ' + Who + ': ' + A.Error;
-        FreeAndNil(S);
-        A.Status := 0;
+        Response.Error := GuardedSocket.FWhy;
+        if Response.Error = '' then Response.Error := 'not an HTTP response';
+        Response.Error := 'Bad response from ' + Who + ': ' + Response.Error;
+        FreeAndNil(GuardedSocket);
+        Response.Status := 0;
         Exit(False);
       end;
-      Good := (A.Status >= 200) and (A.Status < 600);
+      Good := (Response.Status >= 200) and (Response.Status < 600);
       if Good then Break;
-      FreeAndNil(S);
-      A.Status := 0;
+      FreeAndNil(GuardedSocket);
+      Response.Status := 0;
       { the kept connection died just now. If the method can be repeated, open another one; only once }
-      if Reused and (B.FLen = 0) and ((R.Method = 'GET') or (R.Method = 'HEAD') or (R.Method = 'OPTIONS')) and
+      if Reused and (BodyStream.FLen = 0) and ((RawRequest.Method = 'GET') or (RawRequest.Method = 'HEAD') or (RawRequest.Method = 'OPTIONS')) and
         (GetTickCount64 + 50 < Deadline) then Continue;
-      if GetTickCount64 >= Deadline then A.Error := 'Timed out waiting for the response from ' + Who
-      else A.Error := 'The connection to ' + Who + ' dropped before the response';
+      if GetTickCount64 >= Deadline then Response.Error := 'Timed out waiting for the response from ' + Who
+      else Response.Error := 'The connection to ' + Who + ' dropped before the response';
       Exit(False);
     until False;
-    SetString(A.Body, PChar(B.FText), B.FLen);
-    A.Headers := S.Headers;
+    SetString(Response.Body, PChar(BodyStream.FText), BodyStream.FLen);
+    Response.Headers := GuardedSocket.Headers;
     { a leftover byte would be read as the response to the next request }
-    if S.SockIsDefined and not (hfConnectionClose in S.Http.HeaderFlags) and (S.SockInPending(-1) = 0) then
+    if GuardedSocket.SockIsDefined and not (hfConnectionClose in GuardedSocket.Http.HeaderFlags) and (GuardedSocket.SockInPending(-1) = 0) then
     begin
-      S.FDeadline := 0;
-      GiveBack(Key, S);
-      S := nil;
+      GuardedSocket.FDeadline := 0;
+      GiveBack(Key, GuardedSocket);
+      GuardedSocket := nil;
     end;
     Result := True;
   finally
-    S.Free;
-    B.Free;
+    GuardedSocket.Free;
+    BodyStream.Free;
   end;
 end;
 
-function DoSend(const Request: TRawRequest; out A: TRawResponse): Boolean;
+function DoSend(const Request: TRawRequest; out Response: TRawResponse): Boolean;
 var
-  R: TRawRequest;
-  U, N: TUri;
+  RawRequest: TRawRequest;
+  Uri, CurrentUri: TUri;
   Deadline: QWord;
   Hops: Integer;
   Where: string;
   Address: RawUtf8;
 begin
-  R := Request;
-  A := Default(TRawResponse);
-  A.Url := R.Url;
-  if R.TimeoutMs <= 0 then R.TimeoutMs := 30000;
-  Deadline := GetTickCount64 + QWord(R.TimeoutMs);
-  if not ParseUrl(R.Url, U, A.Error) then Exit(False);
-  if U.User <> '' then
+  RawRequest := Request;
+  Response := Default(TRawResponse);
+  Response.Url := RawRequest.Url;
+  if RawRequest.TimeoutMs <= 0 then RawRequest.TimeoutMs := 30000;
+  Deadline := GetTickCount64 + QWord(RawRequest.TimeoutMs);
+  if not ParseUrl(RawRequest.Url, Uri, Response.Error) then Exit(False);
+  if Uri.User <> '' then
   begin
-    if FindHeader(R.Headers, 'Authorization') = '' then
-      PutHeader(R.Headers, 'Authorization', 'Basic ' + Str.ToBase64(UrlDecode(U.User) + ':' + UrlDecode(U.Password)));
-    R.Url := BoolToStr(U.Https, 'https://', 'http://') + U.Server + ':' + U.Port + '/' + U.Address;
+    if FindHeader(RawRequest.Headers, 'Authorization') = '' then
+      PutHeader(RawRequest.Headers, 'Authorization', 'Basic ' + Str.ToBase64(UrlDecode(Uri.User) + ':' + UrlDecode(Uri.Password)));
+    RawRequest.Url := BoolToStr(Uri.Https, 'https://', 'http://') + Uri.Server + ':' + Uri.Port + '/' + Uri.Address;
   end;
   Hops := 0;
   repeat
-    Result := DoOnce(R, U, Deadline, A);
-    A.Url := R.Url;
-    if not Result or not ((A.Status >= 301) and (A.Status <= 303) or (A.Status = 307) or (A.Status = 308)) then Exit;
-    Where := FindHeader(A.Headers, 'Location');
-    if (Where = '') or (Hops >= R.MaxRedirects) then Exit;
+    Result := DoOnce(RawRequest, Uri, Deadline, Response);
+    Response.Url := RawRequest.Url;
+    if not Result or not ((Response.Status >= 301) and (Response.Status <= 303) or (Response.Status = 307) or (Response.Status = 308)) then Exit;
+    Where := FindHeader(Response.Headers, 'Location');
+    if (Where = '') or (Hops >= RawRequest.MaxRedirects) then Exit;
     Inc(Hops);
-    Address := '/' + U.Address;
-    N.Clear;
-    if not N.FromLocation(Address, U.Server, U.Port, U.Https, Where) or not (N.UriScheme in [usHttp, usHttps]) or
-      (N.Layer <> nlTcp) then Exit;
+    Address := '/' + Uri.Address;
+    CurrentUri.Clear;
+    if not CurrentUri.FromLocation(Address, Uri.Server, Uri.Port, Uri.Https, Where) or not (CurrentUri.UriScheme in [usHttp, usHttps]) or
+      (CurrentUri.Layer <> nlTcp) then Exit;
     { never goes from https to http }
-    if U.Https and not N.Https then Exit;
-    if not N.Same(U.Server, U.Port, U.Https) then
+    if Uri.Https and not CurrentUri.Https then Exit;
+    if not CurrentUri.Same(Uri.Server, Uri.Port, Uri.Https) then
     begin
       { another server does not get the credentials }
-      DropHeader(R.Headers, 'Authorization');
-      DropHeader(R.Headers, 'Cookie');
-      DropHeader(R.Headers, 'X-Api-Key');
+      DropHeader(RawRequest.Headers, 'Authorization');
+      DropHeader(RawRequest.Headers, 'Cookie');
+      DropHeader(RawRequest.Headers, 'X-Api-Key');
     end;
-    if ((A.Status <= 302) and (R.Method = 'POST')) or ((A.Status = 303) and (R.Method <> 'HEAD')) then
+    if ((Response.Status <= 302) and (RawRequest.Method = 'POST')) or ((Response.Status = 303) and (RawRequest.Method <> 'HEAD')) then
     begin
-      R.Method := 'GET';
-      R.Body := '';
-      DropHeader(R.Headers, 'Content-Type');
+      RawRequest.Method := 'GET';
+      RawRequest.Body := '';
+      DropHeader(RawRequest.Headers, 'Content-Type');
     end;
-    R.Url := BoolToStr(N.Https, 'https://', 'http://') + N.Server;
-    if N.Port <> BoolToStr(N.Https, '443', '80') then R.Url := R.Url + ':' + N.Port;
-    R.Url := R.Url + '/' + N.Address;
-    if not ParseUrl(R.Url, U, A.Error) then Exit(False);
+    RawRequest.Url := BoolToStr(CurrentUri.Https, 'https://', 'http://') + CurrentUri.Server;
+    if CurrentUri.Port <> BoolToStr(CurrentUri.Https, '443', '80') then RawRequest.Url := RawRequest.Url + ':' + CurrentUri.Port;
+    RawRequest.Url := RawRequest.Url + '/' + CurrentUri.Address;
+    if not ParseUrl(RawRequest.Url, Uri, Response.Error) then Exit(False);
   until False;
 end;
 
@@ -823,34 +823,34 @@ begin
   else Result := Str.Matches('*' + Pattern, Url);
 end;
 
-function RequestObject(const R: TRawRequest): TClientRequest;
+function RequestObject(const RawRequest: TRawRequest): TClientRequest;
 begin
   Result := TClientRequest.Create;
-  Result.FRaw := R;
+  Result.FRaw := RawRequest;
 end;
 
 { True = answered by a fake response }
-function AnswerFake(const R: TRawRequest; out A: TRawResponse; out Good: Boolean): Boolean;
+function AnswerFake(const RawRequest: TRawRequest; out Response: TRawResponse; out Good: Boolean): Boolean;
 var
   I, Hit: Integer;
-  F: TFakeResponse;
+  FakeResponse: TFakeResponse;
   Callback: TFakeCallback;
   Method: TFakeCallbackMethod;
   Stray: Boolean;
 begin
   Result := False;
   Good := True;
-  A := Default(TRawResponse);
-  A.Url := R.Url;
+  Response := Default(TRawResponse);
+  Response.Url := RawRequest.Url;
   Callback := nil;
   Method := nil;
-  F := Default(TFakeResponse);
+  FakeResponse := Default(TFakeResponse);
   EnterCriticalSection(FakeLock);
   try
     if not Faking then Exit;
     Hit := -1;
     for I := 0 to High(Stubs) do
-      if UrlMatches(Stubs[I].Pattern, R.Url) then
+      if UrlMatches(Stubs[I].Pattern, RawRequest.Url) then
       begin
         Hit := I;
         Break;
@@ -859,26 +859,26 @@ begin
     begin
       Stray := Prevent;
       for I := 0 to High(Allowed) do
-        if UrlMatches(Allowed[I], R.Url) then Stray := False;
+        if UrlMatches(Allowed[I], RawRequest.Url) then Stray := False;
       if Stray then
-        raise EHttpClient.Create('Request without a fake response: ' + R.Method + ' ' + Str.Before(R.Url, '?'));
+        raise EHttpClient.Create('Request without a fake response: ' + RawRequest.Method + ' ' + Str.Before(RawRequest.Url, '?'));
     end;
     SetLength(Sent, Length(Sent) + 1);
-    Sent[High(Sent)] := R;
+    Sent[High(Sent)] := RawRequest;
     if Hit < 0 then Exit;
     if Stubs[Hit].Sequence <> nil then
     begin
       if Stubs[Hit].Sequence.FNext < Length(Stubs[Hit].Sequence.FItems) then
       begin
-        F := Stubs[Hit].Sequence.FItems[Stubs[Hit].Sequence.FNext];
+        FakeResponse := Stubs[Hit].Sequence.FItems[Stubs[Hit].Sequence.FNext];
         Inc(Stubs[Hit].Sequence.FNext);
       end
-      else if Stubs[Hit].Sequence.FHasEmpty then F := Stubs[Hit].Sequence.FEmpty
+      else if Stubs[Hit].Sequence.FHasEmpty then FakeResponse := Stubs[Hit].Sequence.FEmpty
       else raise EHttpClient.Create('The fake response sequence is empty: ' + Stubs[Hit].Pattern);
     end
     else
     begin
-      F := Stubs[Hit].Response;
+      FakeResponse := Stubs[Hit].Response;
       Callback := Stubs[Hit].Callback;
       Method := Stubs[Hit].Method;
     end;
@@ -890,26 +890,26 @@ begin
   begin
     BeginScope;
     try
-      if Assigned(Callback) then F := Callback(RequestObject(R)) else F := Method(RequestObject(R));
+      if Assigned(Callback) then FakeResponse := Callback(RequestObject(RawRequest)) else FakeResponse := Method(RequestObject(RawRequest));
     finally
       EndScope;
     end;
   end;
-  Good := not F.Fail;
-  if F.Fail then
+  Good := not FakeResponse.Fail;
+  if FakeResponse.Fail then
   begin
-    A.Error := 'Simulated connection failure';
+    Response.Error := 'Simulated connection failure';
     Exit;
   end;
-  A.Status := F.Status;
-  A.Body := F.Body;
-  A.Headers := F.Headers;
+  Response.Status := FakeResponse.Status;
+  Response.Body := FakeResponse.Body;
+  Response.Headers := FakeResponse.Headers;
 end;
 
-function SendRaw(const R: TRawRequest; out A: TRawResponse): Boolean;
+function SendRaw(const RawRequest: TRawRequest; out Response: TRawResponse): Boolean;
 begin
-  if Faking and AnswerFake(R, A, Result) then Exit;
-  Result := DoSend(R, A);
+  if Faking and AnswerFake(RawRequest, Response, Result) then Exit;
+  Result := DoSend(RawRequest, Response);
 end;
 
 function NewRawRequest(const Method, Url: string): TRawRequest;
@@ -946,9 +946,9 @@ end;
 
 function TClientRequest.HasHeader(const Name, Value: string): Boolean;
 var
-  E: Integer;
+  Finish: Integer;
 begin
-  Result := LocateHeader(FRaw.Headers, Name, E) > 0;
+  Result := LocateHeader(FRaw.Headers, Name, Finish) > 0;
   if Result and (Value <> '') then Result := Header(Name) = Value;
 end;
 
@@ -970,7 +970,7 @@ end;
 
 procedure TClientRequest.ReadData;
 var
-  Part, K: string;
+  Part, Key: string;
 begin
   if Pos('json', LowerCase(Header('Content-Type'))) > 0 then
     FData := ParseJson(FRaw.Body)
@@ -979,10 +979,10 @@ begin
     FData := TJson.New(jkObject);
     for Part in FRaw.Body.Split(['&']) do
     begin
-      K := UrlDecode(Str.Before(Part, '='));
-      K := StringReplace(StringReplace(K, '][', '.', [rfReplaceAll]), '[', '.', [rfReplaceAll]);
-      K := StringReplace(K, ']', '', [rfReplaceAll]);
-      if K <> '' then Arr.Put(FData, K, UrlDecode(Copy(Part, Pos('=', Part) + 1, MaxInt)));
+      Key := UrlDecode(Str.Before(Part, '='));
+      Key := StringReplace(StringReplace(Key, '][', '.', [rfReplaceAll]), '[', '.', [rfReplaceAll]);
+      Key := StringReplace(Key, ']', '', [rfReplaceAll]);
+      if Key <> '' then Arr.Put(FData, Key, UrlDecode(Copy(Part, Pos('=', Part) + 1, MaxInt)));
     end;
   end;
 end;
@@ -1135,19 +1135,19 @@ begin
   Result := FRaw.Error;
 end;
 
-function RequestError(R: TClientResponse): Exception;
+function RequestError(Response: TClientResponse): Exception;
 var
   E: EHttpRequest;
-  M: string;
+  Text: string;
 begin
-  if R.ConnectionFailed then Exit(EHttpConnection.Create(R.Error));
-  M := 'The HTTP request returned ' + IntToStr(R.Status);
+  if Response.ConnectionFailed then Exit(EHttpConnection.Create(Response.Error));
+  Text := 'The HTTP request returned ' + IntToStr(Response.Status);
   { short excerpt, on a single line }
-  if R.Body <> '' then M := M + ': ' + EscapeControls(Str.Limit(ValidUtf8(Copy(R.Body, 1, 500)), 120));
-  E := EHttpRequest.Create(M);
-  E.Status := R.Status;
-  E.Body := R.Body;
-  E.Response := R;
+  if Response.Body <> '' then Text := Text + ': ' + EscapeControls(Str.Limit(ValidUtf8(Copy(Response.Body, 1, 500)), 120));
+  E := EHttpRequest.Create(Text);
+  E.Status := Response.Status;
+  E.Body := Response.Body;
+  E.Response := Response;
   Result := E;
 end;
 
@@ -1217,29 +1217,29 @@ end;
 
 { ---------- TPendingRequest ---------- }
 
-function ToFloat(const S: string): Double;
+function ToFloat(const Text: string): Double;
 var
   Code: Integer;
 begin
-  Val(S, Result, Code);
+  Val(Text, Result, Code);
   if Code <> 0 then raise EHttpClient.Create('Invalid number in the options');
 end;
 
 { only builds the form when it is going to be used }
-function BuildForm(F: TBodyFormat; const Pairs: array of const): string; overload;
+function BuildForm(BodyFormat: TBodyFormat; const Pairs: array of const): string; overload;
 begin
-  if F in [bfForm, bfMultipart] then Result := BuildQuery(Pairs) else Result := '';
+  if BodyFormat in [bfForm, bfMultipart] then Result := BuildQuery(Pairs) else Result := '';
 end;
 
-function BuildForm(F: TBodyFormat; Data: TJson): string; overload;
+function BuildForm(BodyFormat: TBodyFormat; Data: TJson): string; overload;
 begin
-  if F in [bfForm, bfMultipart] then Result := BuildQuery(Data) else Result := '';
+  if BodyFormat in [bfForm, bfMultipart] then Result := BuildQuery(Data) else Result := '';
 end;
 
 constructor TPendingRequest.Create;
 begin
   FRaw := NewRawRequest('', '');
-  { a huge third-party response must not exhaust the API memory. Change it with WithOptions(['max_body', N]); 0 = no limit }
+  { a huge third-party response must not exhaust the API memory. Change it with WithOptions(['max_body', Bytes]); 0 = no limit }
   FRaw.MaxBody := 64 * 1024 * 1024;
   FTries := 1;
   FRetryThrow := True;
@@ -1255,14 +1255,14 @@ end;
 
 function TPendingRequest.WithHeaders(const Pairs: array of string): TPendingRequest;
 var
-  I: Integer;
+  Index: Integer;
 begin
   if Odd(Length(Pairs)) then raise EHttpClient.Create('Provide pairs: name, value');
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    WithHeader(Pairs[I], Pairs[I + 1]);
-    Inc(I, 2);
+    WithHeader(Pairs[Index], Pairs[Index + 1]);
+    Inc(Index, 2);
   end;
   Result := Self;
 end;
@@ -1387,11 +1387,11 @@ end;
 
 function TPendingRequest.WithQueryParameters(const Pairs: array of const): TPendingRequest;
 var
-  Q: string;
+  Query: string;
 begin
-  Q := BuildQuery(Pairs);
-  if (FQuery <> '') and (Q <> '') then FQuery := FQuery + '&';
-  FQuery := FQuery + Q;
+  Query := BuildQuery(Pairs);
+  if (FQuery <> '') and (Query <> '') then FQuery := FQuery + '&';
+  FQuery := FQuery + Query;
   Result := Self;
 end;
 
@@ -1424,33 +1424,33 @@ end;
 
 function TPendingRequest.WithOptions(const Pairs: array of const): TPendingRequest;
 var
-  I: Integer;
-  V: string;
+  Index: Integer;
+  FileName: string;
   Off: Boolean;
 begin
   if Odd(Length(Pairs)) then raise EHttpClient.Create('Provide pairs: option, value');
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    V := VarRecToText(Pairs[I + 1]);
-    Off := (Pairs[I + 1].VType = vtBoolean) and not Pairs[I + 1].VBoolean;
-    case VarRecToText(Pairs[I]) of
+    FileName := VarRecToText(Pairs[Index + 1]);
+    Off := (Pairs[Index + 1].VType = vtBoolean) and not Pairs[Index + 1].VBoolean;
+    case VarRecToText(Pairs[Index]) of
       'verify':
         begin
           FRaw.Insecure := Off;
-          if Pairs[I + 1].VType <> vtBoolean then FRaw.CaFile := V;
+          if Pairs[Index + 1].VType <> vtBoolean then FRaw.CaFile := FileName;
         end;
-      'proxy': if Off or (V = '') then FRaw.Proxy := 'none' else FRaw.Proxy := V;
+      'proxy': if Off or (FileName = '') then FRaw.Proxy := 'none' else FRaw.Proxy := FileName;
       'allow_redirects': if Off then FRaw.MaxRedirects := 0;
-      'timeout': FRaw.TimeoutMs := Round(ToFloat(V) * 1000);
-      'connect_timeout': FRaw.ConnectTimeoutMs := Round(ToFloat(V) * 1000);
-      'cert': FRaw.CertFile := V;
-      'ssl_key': FRaw.KeyFile := V;
-      'max_body': FRaw.MaxBody := StrToInt64(V);
+      'timeout': FRaw.TimeoutMs := Round(ToFloat(FileName) * 1000);
+      'connect_timeout': FRaw.ConnectTimeoutMs := Round(ToFloat(FileName) * 1000);
+      'cert': FRaw.CertFile := FileName;
+      'ssl_key': FRaw.KeyFile := FileName;
+      'max_body': FRaw.MaxBody := StrToInt64(FileName);
     else
-      raise EHttpClient.Create('Unknown option: ' + VarRecToText(Pairs[I]));
+      raise EHttpClient.Create('Unknown option: ' + VarRecToText(Pairs[Index]));
     end;
-    Inc(I, 2);
+    Inc(Index, 2);
   end;
   Result := Self;
 end;
@@ -1463,15 +1463,15 @@ end;
 
 function TPendingRequest.Expand(const Url: string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
   Result := Url;
-  I := 0;
-  while I < High(FUrlParams) do
+  Index := 0;
+  while Index < High(FUrlParams) do
   begin
-    Result := StringReplace(Result, '{+' + FUrlParams[I] + '}', FUrlParams[I + 1], [rfReplaceAll]);
-    Result := StringReplace(Result, '{' + FUrlParams[I] + '}', UrlEncode(FUrlParams[I + 1]), [rfReplaceAll]);
-    Inc(I, 2);
+    Result := StringReplace(Result, '{+' + FUrlParams[Index] + '}', FUrlParams[Index + 1], [rfReplaceAll]);
+    Result := StringReplace(Result, '{' + FUrlParams[Index] + '}', UrlEncode(FUrlParams[Index + 1]), [rfReplaceAll]);
+    Inc(Index, 2);
   end;
   if (FBase <> '') and not Str.StartsWith(LowerCase(Copy(Result, 1, 8)), ['http://', 'https://']) then
   begin
@@ -1483,59 +1483,59 @@ begin
 end;
 
 { quotes and line breaks in the name must not close the part header }
-function PartName(const S: string): string;
+function PartName(const Text: string): string;
 begin
-  Result := StringReplace(S, '"', '%22', [rfReplaceAll]);
+  Result := StringReplace(Text, '"', '%22', [rfReplaceAll]);
   Result := StringReplace(Result, #13, '%0D', [rfReplaceAll]);
   Result := StringReplace(Result, #10, '%0A', [rfReplaceAll]);
 end;
 
-procedure TPendingRequest.Prepare(const Method, Url, Json, Form: string; HasData: Boolean; out R: TRawRequest);
+procedure TPendingRequest.Prepare(const Method, Url, Json, Form: string; HasData: Boolean; out RawRequest: TRawRequest);
 var
-  Boundary, B, Part: string;
+  Boundary, Base, Part: string;
   I: Integer;
-  F: TBodyFormat;
+  BodyFormat: TBodyFormat;
 begin
-  R := FRaw;
-  R.Method := Method;
-  R.Url := Expand(Url);
-  F := FFormat;
-  if (F <> bfRaw) and not HasData and (FParts = nil) then Exit;
-  case F of
+  RawRequest := FRaw;
+  RawRequest.Method := Method;
+  RawRequest.Url := Expand(Url);
+  BodyFormat := FFormat;
+  if (BodyFormat <> bfRaw) and not HasData and (FParts = nil) then Exit;
+  case BodyFormat of
     bfRaw:
       begin
-        R.Body := FRawBody;
-        if FindHeader(R.Headers, 'Content-Type') = '' then PutHeader(R.Headers, 'Content-Type', FRawType);
+        RawRequest.Body := FRawBody;
+        if FindHeader(RawRequest.Headers, 'Content-Type') = '' then PutHeader(RawRequest.Headers, 'Content-Type', FRawType);
       end;
     bfJson:
       begin
-        R.Body := Json;
-        if FindHeader(R.Headers, 'Content-Type') = '' then PutHeader(R.Headers, 'Content-Type', 'application/json');
+        RawRequest.Body := Json;
+        if FindHeader(RawRequest.Headers, 'Content-Type') = '' then PutHeader(RawRequest.Headers, 'Content-Type', 'application/json');
       end;
     bfForm:
       begin
-        R.Body := Form;
-        PutHeader(R.Headers, 'Content-Type', 'application/x-www-form-urlencoded');
+        RawRequest.Body := Form;
+        PutHeader(RawRequest.Headers, 'Content-Type', 'application/x-www-form-urlencoded');
       end;
     bfMultipart:
       begin
         Boundary := 'fw' + Str.Random(30);
-        B := '';
+        Base := '';
         if Form <> '' then
           for Part in Form.Split(['&']) do
-            B := B + '--' + Boundary + #13#10'Content-Disposition: form-data; name="' + PartName(UrlDecode(Str.Before(Part, '='))) +
+            Base := Base + '--' + Boundary + #13#10'Content-Disposition: form-data; name="' + PartName(UrlDecode(Str.Before(Part, '='))) +
               '"'#13#10#13#10 + UrlDecode(Copy(Part, Pos('=', Part) + 1, MaxInt)) + #13#10;
         for I := 0 to High(FParts) do
         begin
-          B := B + '--' + Boundary + #13#10'Content-Disposition: form-data; name="' + PartName(FParts[I].Name) + '"';
-          if FParts[I].FileName <> '' then B := B + '; filename="' + PartName(FParts[I].FileName) + '"';
+          Base := Base + '--' + Boundary + #13#10'Content-Disposition: form-data; name="' + PartName(FParts[I].Name) + '"';
+          if FParts[I].FileName <> '' then Base := Base + '; filename="' + PartName(FParts[I].FileName) + '"';
           Part := FParts[I].Mime;
           if (Part = '') and (FParts[I].FileName <> '') then Part := 'application/octet-stream';
-          if Part <> '' then B := B + #13#10'Content-Type: ' + PartName(Part);
-          B := B + #13#10#13#10 + FParts[I].Content + #13#10;
+          if Part <> '' then Base := Base + #13#10'Content-Type: ' + PartName(Part);
+          Base := Base + #13#10#13#10 + FParts[I].Content + #13#10;
         end;
-        R.Body := B + '--' + Boundary + '--'#13#10;
-        PutHeader(R.Headers, 'Content-Type', 'multipart/form-data; boundary=' + Boundary);
+        RawRequest.Body := Base + '--' + Boundary + '--'#13#10;
+        PutHeader(RawRequest.Headers, 'Content-Type', 'multipart/form-data; boundary=' + Boundary);
       end;
   end;
 end;
@@ -1556,9 +1556,9 @@ end;
 
 function TPendingRequest.Run(const Method, Url, Json, Form: string; HasData: Boolean): TClientResponse;
 var
-  R: TRawRequest;
-  A: TRawResponse;
-  I, N: Integer;
+  RawRequest: TRawRequest;
+  Answer: TRawResponse;
+  I, Count: Integer;
   E: Exception;
   Again: Boolean;
 begin
@@ -1566,23 +1566,23 @@ begin
   begin
     if Assigned(FWhen) or Assigned(FWhenMethod) then
       raise EHttpClient.Create('In a Pool, Retry does not accept a condition');
-    Prepare(Method, Url, Json, Form, HasData, R);
-    N := FPool.FCount;
-    if N = Length(FPool.FJobs) then SetLength(FPool.FJobs, N * 2 + 8);
-    FPool.FJobs[N].Name := FPoolName;
-    FPool.FJobs[N].Raw := R;
-    FPool.FJobs[N].Tries := FTries;
-    SetLength(FPool.FJobs[N].Delays, Length(FDelays));
-    for I := 0 to High(FDelays) do FPool.FJobs[N].Delays[I] := FDelays[I];
+    Prepare(Method, Url, Json, Form, HasData, RawRequest);
+    Count := FPool.FCount;
+    if Count = Length(FPool.FJobs) then SetLength(FPool.FJobs, Count * 2 + 8);
+    FPool.FJobs[Count].Name := FPoolName;
+    FPool.FJobs[Count].Raw := RawRequest;
+    FPool.FJobs[Count].Tries := FTries;
+    SetLength(FPool.FJobs[Count].Delays, Length(FDelays));
+    for I := 0 to High(FDelays) do FPool.FJobs[Count].Delays[I] := FDelays[I];
     Inc(FPool.FCount);
     Exit(nil);
   end;
   I := 1;
   repeat
     { built on every attempt: the Retry condition may have changed the token }
-    Prepare(Method, Url, Json, Form, HasData, R);
-    SendRaw(R, A);
-    Result := TClientResponse.Create(A);
+    Prepare(Method, Url, Json, Form, HasData, RawRequest);
+    SendRaw(RawRequest, Answer);
+    Result := TClientResponse.Create(Answer);
     if not Result.Failed then Exit;
     if I >= FTries then Break;
     E := RequestError(Result);
@@ -1605,11 +1605,11 @@ end;
 
 function TPendingRequest.Get(const Url: string; const Query: array of const): TClientResponse;
 var
-  Q: string;
+  Text: string;
 begin
-  Q := BuildQuery(Query);
-  if Q = '' then Exit(Self.Get(Url));
-  if Pos('?', Url) > 0 then Result := Self.Get(Url + '&' + Q) else Result := Self.Get(Url + '?' + Q);
+  Text := BuildQuery(Query);
+  if Text = '' then Exit(Self.Get(Url));
+  if Pos('?', Url) > 0 then Result := Self.Get(Url + '&' + Text) else Result := Self.Get(Url + '?' + Text);
 end;
 
 function TPendingRequest.Head(const Url: string): TClientResponse;
@@ -1679,11 +1679,11 @@ end;
 
 function TPendingRequest.Send(const Method, Url: string): TClientResponse;
 var
-  C: Char;
+  Character: Char;
 begin
   if Method = '' then raise EHttpClient.Create('Empty HTTP method');
-  for C in Method do
-    if not (C in ['A'..'Z', '-']) then raise EHttpClient.Create('Invalid HTTP method');
+  for Character in Method do
+    if not (Character in ['A'..'Z', '-']) then raise EHttpClient.Create('Invalid HTTP method');
   Result := Run(Method, Url, '', '', False);
 end;
 
@@ -1694,11 +1694,11 @@ end;
 
 { ---- tests ---- }
 
-procedure AddStub(const S: TStub);
+procedure AddStub(const Stub: TStub);
 begin
   EnterCriticalSection(FakeLock);
   SetLength(Stubs, Length(Stubs) + 1);
-  Stubs[High(Stubs)] := S;
+  Stubs[High(Stubs)] := Stub;
   Faking := True;
   LeaveCriticalSection(FakeLock);
 end;
@@ -1710,12 +1710,12 @@ end;
 
 procedure TPendingRequest.Fake(const Pattern: string; const Response: TFakeResponse);
 var
-  S: TStub;
+  Stub: TStub;
 begin
-  S := Default(TStub);
-  S.Pattern := Pattern;
-  S.Response := Response;
-  AddStub(S);
+  Stub := Default(TStub);
+  Stub.Pattern := Pattern;
+  Stub.Response := Response;
+  AddStub(Stub);
 end;
 
 procedure TPendingRequest.Fake(const Pattern, Body: string; Status: Integer);
@@ -1725,33 +1725,33 @@ end;
 
 procedure TPendingRequest.Fake(Callback: TFakeCallback);
 var
-  S: TStub;
+  Stub: TStub;
 begin
-  S := Default(TStub);
-  S.Pattern := '*';
-  S.Callback := Callback;
-  AddStub(S);
+  Stub := Default(TStub);
+  Stub.Pattern := '*';
+  Stub.Callback := Callback;
+  AddStub(Stub);
 end;
 
 procedure TPendingRequest.Fake(Callback: TFakeCallbackMethod);
 var
-  S: TStub;
+  Stub: TStub;
 begin
-  S := Default(TStub);
-  S.Pattern := '*';
-  S.Method := Callback;
-  AddStub(S);
+  Stub := Default(TStub);
+  Stub.Pattern := '*';
+  Stub.Method := Callback;
+  AddStub(Stub);
 end;
 
 function TPendingRequest.FakeSequence(const Pattern: string): TFakeSequence;
 var
-  S: TStub;
+  Stub: TStub;
 begin
-  S := Default(TStub);
-  S.Pattern := Pattern;
-  S.Sequence := TFakeSequence.Create;
-  AddStub(S);
-  Result := S.Sequence;
+  Stub := Default(TStub);
+  Stub.Pattern := Pattern;
+  Stub.Sequence := TFakeSequence.Create;
+  AddStub(Stub);
+  Result := Stub.Sequence;
 end;
 
 function TPendingRequest.Response(const Body: string; Status: Integer; const Headers: string): TFakeResponse;
@@ -1816,16 +1816,16 @@ end;
 
 function TPendingRequest.Recorded(Index: Integer): TClientRequest;
 var
-  R: TRawRequest;
+  RawRequest: TRawRequest;
 begin
   EnterCriticalSection(FakeLock);
   try
     if (Index < 0) or (Index > High(Sent)) then raise ERangeError.Create('No such recorded request');
-    R := Sent[Index];
+    RawRequest := Sent[Index];
   finally
     LeaveCriticalSection(FakeLock);
   end;
-  Result := RequestObject(R);
+  Result := RequestObject(RawRequest);
 end;
 
 procedure Fail(const Msg: string);
@@ -1912,61 +1912,61 @@ end;
 { in several threads: each one touches only its own item, and nothing here uses the caller's scope }
 procedure TRequestPool.Work;
 var
-  I, T: Integer;
+  Index, Ticks: Integer;
   Good: Boolean;
 begin
   repeat
-    I := InterlockedIncrement(FNext) - 1;
-    if I >= FCount then Exit;
-    for T := 1 to FJobs[I].Tries do
+    Index := InterlockedIncrement(FNext) - 1;
+    if Index >= FCount then Exit;
+    for Ticks := 1 to FJobs[Index].Tries do
     begin
       try
-        Good := SendRaw(FJobs[I].Raw, FJobs[I].Answer) and (FJobs[I].Answer.Status < 400);
+        Good := SendRaw(FJobs[Index].Raw, FJobs[Index].Answer) and (FJobs[Index].Answer.Status < 400);
       except
         on E: Exception do
         begin
-          FJobs[I].Answer := Default(TRawResponse);
-          FJobs[I].Answer.Error := E.Message;
+          FJobs[Index].Answer := Default(TRawResponse);
+          FJobs[Index].Answer.Error := E.Message;
           Good := True; { usage error: repeating does not help }
         end;
       end;
-      if Good or (T = FJobs[I].Tries) then Break;
-      Sleep(DelayOf(FJobs[I].Delays, T));
+      if Good or (Ticks = FJobs[Index].Tries) then Break;
+      Sleep(DelayOf(FJobs[Index].Delays, Ticks));
     end;
   until False;
 end;
 
 function TRequestPool.Send(Concurrency: Integer): TRequestPool;
 var
-  W: array of TPoolWorker;
+  PoolWorkers: array of TPoolWorker;
   I: Integer;
 begin
   if FSent then raise EHttpClient.Create('The Pool was already sent');
   FSent := True;
   if Concurrency < 1 then Concurrency := 1;
   if Concurrency > FCount then Concurrency := FCount;
-  W := nil;
-  SetLength(W, Concurrency - Ord(Concurrency > 0));
-  for I := 0 to High(W) do
+  PoolWorkers := nil;
+  SetLength(PoolWorkers, Concurrency - Ord(Concurrency > 0));
+  for I := 0 to High(PoolWorkers) do
   begin
-    W[I] := TPoolWorker.Create(True);
-    W[I].Pool := Self;
-    W[I].Start;
+    PoolWorkers[I] := TPoolWorker.Create(True);
+    PoolWorkers[I].Pool := Self;
+    PoolWorkers[I].Start;
   end;
   Work; { this thread works too }
-  for I := 0 to High(W) do
+  for I := 0 to High(PoolWorkers) do
   begin
-    W[I].WaitFor;
-    W[I].Free;
+    PoolWorkers[I].WaitFor;
+    PoolWorkers[I].Free;
   end;
   for I := 0 to FCount - 1 do FJobs[I].Response := TClientResponse.Create(FJobs[I].Answer);
   Result := Self;
 end;
 
-function TRequestPool.GetItem(I: Integer): TClientResponse;
+function TRequestPool.GetItem(Index: Integer): TClientResponse;
 begin
-  if (I < 0) or (I >= FCount) or not FSent then raise ERangeError.Create('No such response in the Pool');
-  Result := FJobs[I].Response;
+  if (Index < 0) or (Index >= FCount) or not FSent then raise ERangeError.Create('No such response in the Pool');
+  Result := FJobs[Index].Response;
 end;
 
 function TRequestPool.Named(const Name: string): TClientResponse;

@@ -29,25 +29,25 @@ end;
 
 procedure TDatabaseServiceProvider.Register;
 var
-  C: TDbConfig;
+  Settings: TDbConfig;
 begin
   Clermont.Db.Commands.DatabasePath := Clermont.Config.BasePath('database');
   { if the program already called Db.Configure, it is left alone }
   if Db.Configured then Exit;
   { without a configured database the app still starts; the error only shows up if someone uses Db }
   if Config('database.database', Env('DB_DATABASE')) = '' then Exit;
-  C := DefaultDbConfig;
-  C.Driver := Config('database.default', Env('DB_CONNECTION', Env('DB_DRIVER', C.Driver)));
-  C.Host := Config('database.host', Env('DB_HOST', C.Host));
-  C.Port := ConfigInt('database.port', EnvInt('DB_PORT', 0));
-  C.Database := Config('database.database', Env('DB_DATABASE'));
-  C.User := Config('database.username', Env('DB_USERNAME'));
-  C.Password := Config('database.password', Env('DB_PASSWORD'));
-  C.Tls := Config('database.tls', Env('DB_TLS'));
-  C.MaxConns := ConfigInt('database.pool', EnvInt('DB_POOL', C.MaxConns));
-  C.ReadHosts := Config('database.read_host', Env('DB_READ_HOST'));
-  C.Sticky := ConfigBool('database.sticky', EnvBool('DB_STICKY'));
-  Db.Configure(C);
+  Settings := DefaultDbConfig;
+  Settings.Driver := Config('database.default', Env('DB_CONNECTION', Env('DB_DRIVER', Settings.Driver)));
+  Settings.Host := Config('database.host', Env('DB_HOST', Settings.Host));
+  Settings.Port := ConfigInt('database.port', EnvInt('DB_PORT', 0));
+  Settings.Database := Config('database.database', Env('DB_DATABASE'));
+  Settings.User := Config('database.username', Env('DB_USERNAME'));
+  Settings.Password := Config('database.password', Env('DB_PASSWORD'));
+  Settings.Tls := Config('database.tls', Env('DB_TLS'));
+  Settings.MaxConns := ConfigInt('database.pool', EnvInt('DB_POOL', Settings.MaxConns));
+  Settings.ReadHosts := Config('database.read_host', Env('DB_READ_HOST'));
+  Settings.Sticky := ConfigBool('database.sticky', EnvBool('DB_STICKY'));
+  Db.Configure(Settings);
 end;
 
 function FindConnection(const Name: string): TDatabase;
@@ -58,14 +58,14 @@ end;
 { ForeignIdFor(TCustomer) }
 function KeyOfModel(Model: TClass; out Info: TModelKeyInfo): Boolean;
 var
-  M: TModelInfo;
+  ModelInfo: TModelInfo;
 begin
   Result := Model.InheritsFrom(TModelBase);
   if not Result then Exit;
-  M := InfoOf(TModelClass(Model));
-  Info.Table := M.TableName;
-  Info.KeyName := M.KeyColumn;
-  Info.KeyType := M.KeyType;
+  ModelInfo := InfoOf(TModelClass(Model));
+  Info.Table := ModelInfo.TableName;
+  Info.KeyName := ModelInfo.KeyColumn;
+  Info.KeyType := ModelInfo.KeyType;
 end;
 
 { database and JSON dates in the app.timezone time zone (Carbon.SetTimezone); without it, UTC }
@@ -100,29 +100,29 @@ begin
   if Next then Result := Trans('pagination.next') else Result := Trans('pagination.previous');
 end;
 
-function MakeHash(const S: string): string;
+function MakeHash(const Text: string): string;
 begin
-  Result := Hash.Make(S);
+  Result := Hash.Make(Text);
 end;
 
 { A "hash" sent by the client with cost 31 would tie up the CPU on every login: it only counts as already hashed
   when its cost is at most the configured one; anything else is treated as text }
-function IsHash(const S: string): Boolean;
+function IsHash(const Text: string): Boolean;
 var
   Info: THashInfo;
 begin
-  Info := Hash.Info(S);
+  Info := Hash.Info(Text);
   Result := (Info.AlgoName = 'bcrypt') and (Info.Rounds <= Hash.Rounds);
 end;
 
-function Encrypt(const S: string): string;
+function Encrypt(const Text: string): string;
 begin
-  Result := Crypt.Encrypt(S);
+  Result := Crypt.Encrypt(Text);
 end;
 
-function Decrypt(const S: string): string;
+function Decrypt(const Text: string): string;
 begin
-  Result := Crypt.Decrypt(S);
+  Result := Crypt.Decrypt(Text);
 end;
 
 { models in jobs, events and notifications: only the key is sent }
@@ -161,26 +161,26 @@ end;
 
 procedure QueueLoad(Cls: TBindableClass; const Keys: TStringArray; List: TManagedList);
 var
-  Q: TModelQuery;
-  V: array of TDbValue;
-  M: TBindable;
+  ModelQuery: TModelQuery;
+  Values: array of TDbValue;
+  Bindable: TBindable;
   I: Integer;
 begin
   if not Cls.InheritsFrom(TModelBase) then
   begin
     for I := 0 to High(Keys) do
     begin
-      M := Cls.ResolveSoftDeletableRouteBinding(Keys[I], '');
-      if M <> nil then List.Add(M);
+      Bindable := Cls.ResolveSoftDeletableRouteBinding(Keys[I], '');
+      if Bindable <> nil then List.Add(Bindable);
     end;
     Exit;
   end;
-  V := nil;
-  SetLength(V, Length(Keys));
-  for I := 0 to High(Keys) do V[I] := Keys[I];
-  Q := QueueQuery(Cls);
-  Q.DoWhereKeys(V, False);
-  Q.FetchInto(List);
+  Values := nil;
+  SetLength(Values, Length(Keys));
+  for I := 0 to High(Keys) do Values[I] := Keys[I];
+  ModelQuery := QueueQuery(Cls);
+  ModelQuery.DoWhereKeys(Values, False);
+  ModelQuery.FetchInto(List);
 end;
 
 initialization

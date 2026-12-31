@@ -36,7 +36,7 @@ type
     Hash: Cardinal;
     Used: QWord;
     Next: TMyStmt;
-    Types: array of record T: Byte; Flags: Word; end;
+    Types: array of record Kind: Byte; Flags: Word; end;
   end;
 
   TMyConn = class(TDbConn)
@@ -54,27 +54,27 @@ type
     FTick: QWord;
     FCells: array of TDbCell;
     procedure Lost(const Msg: string);
-    procedure Need(N: PtrInt);
+    procedure Need(Count: PtrInt);
     function ReadPacket(out Len: PtrInt): PByte;
-    procedure Put(P: Pointer; Len: PtrInt);
-    procedure PutByte(B: Byte);
-    procedure PutInt(V: QWord; Bytes: Integer);
-    procedure PutLenStr(const S: string);
+    procedure Put(Address: Pointer; Len: PtrInt);
+    procedure PutByte(Code: Byte);
+    procedure PutInt(Value: QWord; Bytes: Integer);
+    procedure PutLenStr(const Text: string);
     procedure Start;
     procedure Send;
-    procedure Fail(P: PByte; Len: PtrInt);
-    procedure Handshake(const C: TDbConfig);
-    function ReadOk(P: PByte; Len: PtrInt; var Res: TDbResult): Word;
-    procedure ReadColumn(S: TMyStmt; Index: Integer; Compare: Boolean);
+    procedure Fail(Cursor: PByte; Len: PtrInt);
+    procedure Handshake(const Settings: TDbConfig);
+    function ReadOk(Cursor: PByte; Len: PtrInt; var Res: TDbResult): Word;
+    procedure ReadColumn(Statement: TMyStmt; Index: Integer; Compare: Boolean);
     procedure SkipEof;
     function Prepare(const Sql: string): TMyStmt;
-    procedure Close(S: TMyStmt);
+    procedure Close(Statement: TMyStmt);
     procedure Evict;
-    procedure DecodeRow(S: TMyStmt; P: PByte);
+    procedure DecodeRow(Statement: TMyStmt; Cursor: PByte);
     procedure DoRun(const Sql: string; const Params: TDbValues; Sink: TDbSink; out Res: TDbResult);
-    procedure ReadResults(S: TMyStmt; Sink: TDbSink; out Res: TDbResult);
+    procedure ReadResults(Statement: TMyStmt; Sink: TDbSink; out Res: TDbResult);
   public
-    constructor Create(const C: TDbConfig);
+    constructor Create(const Settings: TDbConfig);
     destructor Destroy; override;
     procedure Run(const Sql: string; const Params: TDbValues; Sink: TDbSink; out Res: TDbResult); override;
     procedure Exec(const Sql: string); override;
@@ -87,8 +87,8 @@ type
     function Quote(const Name: string): string; override;
     { ==== schema ==== }
     function QuoteAny(const Name: string): string; override;
-    function QuoteText(const S: string): string; override;
-    function CompileTable(T: TTableDef): TStringArray; override;
+    function QuoteText(const Text: string): string; override;
+    function CompileTable(Table: TTableDef): TStringArray; override;
     function TableExistsSql: string; override;
     function TablesSql: string; override;
     function ViewsSql: string; override;
@@ -140,85 +140,85 @@ type
 
 { ---------- login encryption ---------- }
 
-function Sha1Of(const S: RawByteString): RawByteString;
+function Sha1Of(const Text: RawByteString): RawByteString;
 var
-  H: TSha1;
-  D: TSha1Digest;
+  Sha256: TSha1;
+  Digest: TSha1Digest;
 begin
-  H.Full(Pointer(S), Length(S), D);
-  SetString(Result, PAnsiChar(@D), SizeOf(D));
+  Sha256.Full(Pointer(Text), Length(Text), Digest);
+  SetString(Result, PAnsiChar(@Digest), SizeOf(Digest));
 end;
 
-function Sha256Of(const S: RawByteString): RawByteString;
+function Sha256Of(const Text: RawByteString): RawByteString;
 var
-  H: TSha256;
-  D: TSha256Digest;
+  Sha256: TSha256;
+  Digest: TSha256Digest;
 begin
-  H.Full(Pointer(S), Length(S), D);
-  SetString(Result, PAnsiChar(@D), SizeOf(D));
+  Sha256.Full(Pointer(Text), Length(Text), Digest);
+  SetString(Result, PAnsiChar(@Digest), SizeOf(Digest));
 end;
 
-function XorStr(const A, B: RawByteString): RawByteString;
+function XorStr(const Left, Right: RawByteString): RawByteString;
 var
   I: Integer;
 begin
-  SetLength(Result, Length(A));
-  for I := 1 to Length(A) do
-    Result[I] := AnsiChar(Ord(A[I]) xor Ord(B[(I - 1) mod Length(B) + 1]));
+  SetLength(Result, Length(Left));
+  for I := 1 to Length(Left) do
+    Result[I] := AnsiChar(Ord(Left[I]) xor Ord(Right[(I - 1) mod Length(Right) + 1]));
 end;
 
 function Mgf1(const Seed: RawByteString; Len: Integer): RawByteString;
 var
-  I: Integer;
+  Index: Integer;
 begin
   Result := '';
-  I := 0;
+  Index := 0;
   while Length(Result) < Len do
   begin
-    Result := Result + Sha1Of(Seed + AnsiChar(I shr 24) + AnsiChar(I shr 16 and 255) +
-      AnsiChar(I shr 8 and 255) + AnsiChar(I and 255));
-    Inc(I);
+    Result := Result + Sha1Of(Seed + AnsiChar(Index shr 24) + AnsiChar(Index shr 16 and 255) +
+      AnsiChar(Index shr 8 and 255) + AnsiChar(Index and 255));
+    Inc(Index);
   end;
   SetLength(Result, Len);
 end;
 
 function TOaep.Encrypt(const Msg: RawByteString): RawByteString;
 var
-  K: Integer;
+  Index: Integer;
   Db, Seed, Em: RawByteString;
   Num: PBigInt;
 begin
-  K := fModulusLen;
-  if Length(Msg) > K - 42 then
+  Index := fModulusLen;
+  if Length(Msg) > Index - 42 then
     raise EDb.Create(0, '', 'Password too long for the server key');
-  Db := Sha1Of('') + StringOfChar(AnsiChar(#0), K - Length(Msg) - 42) + #1 + Msg;
+  Db := Sha1Of('') + StringOfChar(AnsiChar(#0), Index - Length(Msg) - 42) + #1 + Msg;
   SetLength(Seed, 20);
   RandomBytes(PByte(Seed), 20);
   Db := XorStr(Db, Mgf1(Seed, Length(Db)));
   Seed := XorStr(Seed, Mgf1(Db, 20));
   Em := #0 + Seed + Db;
-  Num := Load(Pointer(Em), K);
+  Num := Load(Pointer(Em), Index);
   CurrentModulo := rmM;
   Num := ModPower(Num, fE, nil);
   Result := Num^.Save(True);
-  while Length(Result) < K do Result := #0 + Result;
+  while Length(Result) < Index do Result := #0 + Result;
 end;
 
 function Scramble(const Plugin, Password, Salt: RawByteString; Tls: Boolean): RawByteString;
 var
-  H: RawByteString;
+  Header: RawByteString;
 begin
   if Plugin = 'mysql_native_password' then
   begin
     if Password = '' then Exit('');
-    H := Sha1Of(Password);
-    Result := XorStr(H, Sha1Of(Salt + Sha1Of(H)));
+    Header := Sha1Of(Password);
+    Result := XorStr(Header, Sha1Of(Salt + Sha1Of(Header)));
   end
   else if Plugin = 'caching_sha2_password' then
   begin
     if Password = '' then Exit('');
-    H := Sha256Of(Password);
-    Result := XorStr(H, Sha256Of(Sha256Of(H) + Salt));
+    Header := Sha256Of(Password);
+    Result := XorStr(Header, Sha256Of(Sha256Of(Header) + Salt));
   end
   else if (Plugin = 'mysql_clear_password') and Tls then
     Result := Password + #0
@@ -230,45 +230,45 @@ end;
 
 { ---------- reading fields ---------- }
 
-function LenInt(var P: PByte): Int64; inline;
+function LenInt(var Cursor: PByte): Int64; inline;
 begin
-  case P^ of
-    0..250: begin Result := P^; Inc(P); end;
-    252: begin Result := PWord(P + 1)^; Inc(P, 3); end;
-    253: begin Result := PWord(P + 1)^ or (Cardinal((P + 3)^) shl 16); Inc(P, 4); end;
-    254: begin Result := PInt64(P + 1)^; Inc(P, 9); end;
+  case Cursor^ of
+    0..250: begin Result := Cursor^; Inc(Cursor); end;
+    252: begin Result := PWord(Cursor + 1)^; Inc(Cursor, 3); end;
+    253: begin Result := PWord(Cursor + 1)^ or (Cardinal((Cursor + 3)^) shl 16); Inc(Cursor, 4); end;
+    254: begin Result := PInt64(Cursor + 1)^; Inc(Cursor, 9); end;
   else
     Result := 0;
-    Inc(P);
+    Inc(Cursor);
   end;
 end;
 
-function ZStr(var P: PByte; Stop: PByte): RawByteString;
+function ZStr(var Cursor: PByte; Stop: PByte): RawByteString;
 var
-  S: PByte;
+  Scan: PByte;
 begin
-  S := P;
-  while (P < Stop) and (P^ <> 0) do Inc(P);
-  SetString(Result, PAnsiChar(S), P - S);
-  if P < Stop then Inc(P);
+  Scan := Cursor;
+  while (Cursor < Stop) and (Cursor^ <> 0) do Inc(Cursor);
+  SetString(Result, PAnsiChar(Scan), Cursor - Scan);
+  if Cursor < Stop then Inc(Cursor);
 end;
 
 { ---------- TMyConn ---------- }
 
-constructor TMyConn.Create(const C: TDbConfig);
+constructor TMyConn.Create(const Settings: TDbConfig);
 begin
-  FMaxStmts := C.MaxStatements;
+  FMaxStmts := Settings.MaxStatements;
   FCap := 32 * 1024;
   FBuf := GetMem(FCap);
   SetLength(FOut, 4096);
   try
-    FSock := TCrtSocket.Open(C.Host, IntToStr(C.Port), nlTcp, C.TimeoutMs);
+    FSock := TCrtSocket.Open(Settings.Host, IntToStr(Settings.Port), nlTcp, Settings.TimeoutMs);
   except
     on E: Exception do
-      raise EDbLost.Create(2002, 'HY000', Format('Cannot connect to the database at %s:%d (%s)', [C.Host, C.Port, E.Message]));
+      raise EDbLost.Create(2002, 'HY000', Format('Cannot connect to the database at %s:%d (%s)', [Settings.Host, Settings.Port, E.Message]));
   end;
   FSock.TcpNoDelay := True;
-  Handshake(C);
+  Handshake(Settings);
   { innodb_parallel_read_threads: without this, each COUNT(*) with no WHERE opens 4 InnoDB threads, and under concurrent
     access a paginated list gets about 25 times slower. The versioned comment spares old MySQL and MariaDB }
   Exec('SET NAMES utf8mb4, sql_mode=CONCAT(@@sql_mode,'',STRICT_TRANS_TABLES'')' +
@@ -278,7 +278,7 @@ end;
 destructor TMyConn.Destroy;
 var
   I: Integer;
-  S: TMyStmt;
+  Statement: TMyStmt;
 begin
   if (FSock <> nil) and not Broken then
     try
@@ -290,9 +290,9 @@ begin
   for I := 0 to High(FStmts) do
     while FStmts[I] <> nil do
     begin
-      S := FStmts[I];
-      FStmts[I] := S.Next;
-      S.Free;
+      Statement := FStmts[I];
+      FStmts[I] := Statement.Next;
+      Statement.Free;
     end;
   FSock.Free;
   if FBuf <> nil then FreeMem(FBuf);
@@ -305,24 +305,24 @@ begin
   raise EDbLost.Create(2013, 'HY000', 'Database connection lost: ' + Msg);
 end;
 
-{ makes sure there are N bytes from FPos on }
-procedure TMyConn.Need(N: PtrInt);
+{ makes sure there are Count bytes from FPos on }
+procedure TMyConn.Need(Count: PtrInt);
 var
   Got: Integer;
 begin
-  if FEnd - FPos >= N then Exit;
-  if FCap - FPos < N then
+  if FEnd - FPos >= Count then Exit;
+  if FCap - FPos < Count then
   begin
     Move((FBuf + FPos)^, FBuf^, FEnd - FPos);
     Dec(FEnd, FPos);
     FPos := 0;
-    if FCap < N then
+    if FCap < Count then
     begin
-      FCap := N + N div 2;
+      FCap := Count + Count div 2;
       ReallocMem(FBuf, FCap);
     end;
   end;
-  while FEnd - FPos < N do
+  while FEnd - FPos < Count do
   begin
     Got := FCap - FEnd;
     if not FSock.TrySockRecv(FBuf + FEnd, Got, True) or (Got <= 0) then
@@ -375,68 +375,68 @@ begin
   FOutLen := 4;
 end;
 
-procedure TMyConn.Put(P: Pointer; Len: PtrInt);
+procedure TMyConn.Put(Address: Pointer; Len: PtrInt);
 begin
   if FOutLen + Len > Length(FOut) then
     SetLength(FOut, (FOutLen + Len) * 2);
-  if Len > 0 then Move(P^, (PByte(Pointer(FOut)) + FOutLen)^, Len);
+  if Len > 0 then Move(Address^, (PByte(Pointer(FOut)) + FOutLen)^, Len);
   Inc(FOutLen, Len);
 end;
 
-procedure TMyConn.PutByte(B: Byte);
+procedure TMyConn.PutByte(Code: Byte);
 begin
-  Put(@B, 1);
+  Put(@Code, 1);
 end;
 
-procedure TMyConn.PutInt(V: QWord; Bytes: Integer);
+procedure TMyConn.PutInt(Value: QWord; Bytes: Integer);
 begin
-  Put(@V, Bytes);
+  Put(@Value, Bytes);
 end;
 
-procedure TMyConn.PutLenStr(const S: string);
+procedure TMyConn.PutLenStr(const Text: string);
 begin
-  if Length(S) < 251 then PutByte(Length(S))
-  else if Length(S) < $10000 then begin PutByte(252); PutInt(Length(S), 2); end
-  else if Length(S) < $1000000 then begin PutByte(253); PutInt(Length(S), 3); end
-  else begin PutByte(254); PutInt(Length(S), 8); end;
-  Put(Pointer(S), Length(S));
+  if Length(Text) < 251 then PutByte(Length(Text))
+  else if Length(Text) < $10000 then begin PutByte(252); PutInt(Length(Text), 2); end
+  else if Length(Text) < $1000000 then begin PutByte(253); PutInt(Length(Text), 3); end
+  else begin PutByte(254); PutInt(Length(Text), 8); end;
+  Put(Pointer(Text), Length(Text));
 end;
 
 procedure TMyConn.Send;
 var
-  P: PByte;
+  Cursor: PByte;
   Left, Part: PtrInt;
 begin
-  P := Pointer(FOut);
+  Cursor := Pointer(FOut);
   Left := FOutLen - 4;
   repeat
     { the header of each piece takes the 4 bytes before it, already sent or reserved }
     Part := Left;
     if Part > MaxPacket then Part := MaxPacket;
-    PCardinal(P)^ := Part or (Cardinal(FSeq) shl 24);
+    PCardinal(Cursor)^ := Part or (Cardinal(FSeq) shl 24);
     Inc(FSeq);
-    if not FSock.TrySndLow(P, Part + 4) then Lost('send failed');
-    Inc(P, Part);
+    if not FSock.TrySndLow(Cursor, Part + 4) then Lost('send failed');
+    Inc(Cursor, Part);
     Dec(Left, Part);
   until (Left <= 0) and (Part < MaxPacket);
 end;
 
-procedure TMyConn.Fail(P: PByte; Len: PtrInt);
+procedure TMyConn.Fail(Cursor: PByte; Len: PtrInt);
 var
   Code: Word;
   State, Msg: string;
 begin
-  Code := PWord(P + 1)^;
-  Inc(P, 3);
+  Code := PWord(Cursor + 1)^;
+  Inc(Cursor, 3);
   Dec(Len, 3);
   State := '';
-  if (Len >= 6) and (P^ = Ord('#')) then
+  if (Len >= 6) and (Cursor^ = Ord('#')) then
   begin
-    SetString(State, PChar(P + 1), 5);
-    Inc(P, 6);
+    SetString(State, PChar(Cursor + 1), 5);
+    Inc(Cursor, 6);
     Dec(Len, 6);
   end;
-  SetString(Msg, PChar(P), Len);
+  SetString(Msg, PChar(Cursor), Len);
   Msg := Format('MySQL %d: %s', [Code, Msg]);
   case Code of
     1062, 1586: raise EDbDuplicate.Create(Code, State, Msg);
@@ -452,9 +452,9 @@ begin
   end;
 end;
 
-procedure TMyConn.Handshake(const C: TDbConfig);
+procedure TMyConn.Handshake(const Settings: TDbConfig);
 var
-  P, Stop: PByte;
+  Cursor, Stop: PByte;
   Len: PtrInt;
   Caps, Mine: Cardinal;
   Salt, Plugin, Auth, Pem: RawByteString;
@@ -471,39 +471,39 @@ var
 
 begin
   Broken := True; { until login finishes }
-  P := ReadPacket(Len);
-  Stop := P + Len;
-  if P^ = $FF then Fail(P, Len);
-  if P^ <> 10 then raise EDb.Create(0, '', 'Unsupported MySQL protocol');
-  Inc(P);
-  ZStr(P, Stop);
-  Inc(P, 4);
-  SetString(Salt, PAnsiChar(P), 8);
-  Inc(P, 9);
-  Caps := PWord(P)^;
-  Inc(P, 5);
-  Caps := Caps or (Cardinal(PWord(P)^) shl 16);
-  Inc(P, 13);
-  Salt := Salt + ZStr(P, Stop);
+  Cursor := ReadPacket(Len);
+  Stop := Cursor + Len;
+  if Cursor^ = $FF then Fail(Cursor, Len);
+  if Cursor^ <> 10 then raise EDb.Create(0, '', 'Unsupported MySQL protocol');
+  Inc(Cursor);
+  ZStr(Cursor, Stop);
+  Inc(Cursor, 4);
+  SetString(Salt, PAnsiChar(Cursor), 8);
+  Inc(Cursor, 9);
+  Caps := PWord(Cursor)^;
+  Inc(Cursor, 5);
+  Caps := Caps or (Cardinal(PWord(Cursor)^) shl 16);
+  Inc(Cursor, 13);
+  Salt := Salt + ZStr(Cursor, Stop);
   SetLength(Salt, 20);
-  Plugin := ZStr(P, Stop);
+  Plugin := ZStr(Cursor, Stop);
   if Plugin = '' then Plugin := 'mysql_native_password';
 
   Mine := CLIENT_BASE or CLIENT_AUTH_LENENC or (Caps and CLIENT_DEPRECATE_EOF);
   FEofStyle := Caps and CLIENT_DEPRECATE_EOF = 0;
-  if C.Database <> '' then Mine := Mine or CLIENT_CONNECT_WITH_DB;
-  Tls := C.Tls <> '';
+  if Settings.Database <> '' then Mine := Mine or CLIENT_CONNECT_WITH_DB;
+  Tls := Settings.Tls <> '';
   if Tls then
   begin
-    if (C.Tls <> 'require') and (C.Tls <> 'insecure') then
-      raise EDb.Create(0, '', 'Invalid TLS option: ' + C.Tls);
+    if (Settings.Tls <> 'require') and (Settings.Tls <> 'insecure') then
+      raise EDb.Create(0, '', 'Invalid TLS option: ' + Settings.Tls);
     if Caps and CLIENT_SSL = 0 then
       raise EDb.Create(0, '', 'The MySQL server does not offer TLS');
     Mine := Mine or CLIENT_SSL;
     FOutLen := 4;
     PutHead;
     Send;
-    FSock.TLS.IgnoreCertificateErrors := C.Tls = 'insecure';
+    FSock.TLS.IgnoreCertificateErrors := Settings.Tls = 'insecure';
     try
       FSock.DoTlsAfter(cstaConnect);
     except
@@ -517,31 +517,31 @@ begin
     Plugin := 'caching_sha2_password';
   FOutLen := 4;
   PutHead;
-  Put(PChar(C.User), Length(C.User) + 1);
-  PutLenStr(Scramble(Plugin, C.Password, Salt, Tls));
-  if C.Database <> '' then Put(PChar(C.Database), Length(C.Database) + 1);
+  Put(PChar(Settings.User), Length(Settings.User) + 1);
+  PutLenStr(Scramble(Plugin, Settings.Password, Salt, Tls));
+  if Settings.Database <> '' then Put(PChar(Settings.Database), Length(Settings.Database) + 1);
   Put(PAnsiChar(Plugin), Length(Plugin) + 1);
   Send;
 
   repeat
-    P := ReadPacket(Len);
-    Stop := P + Len;
-    case P^ of
+    Cursor := ReadPacket(Len);
+    Stop := Cursor + Len;
+    case Cursor^ of
       $00: Break;
-      $FF: Fail(P, Len);
+      $FF: Fail(Cursor, Len);
       $FE:
         begin
-          Inc(P);
-          Plugin := ZStr(P, Stop);
-          SetString(Salt, PAnsiChar(P), Stop - P);
+          Inc(Cursor);
+          Plugin := ZStr(Cursor, Stop);
+          SetString(Salt, PAnsiChar(Cursor), Stop - Cursor);
           if Length(Salt) > 20 then SetLength(Salt, 20);
           FOutLen := 4;
-          Auth := Scramble(Plugin, C.Password, Salt, Tls);
+          Auth := Scramble(Plugin, Settings.Password, Salt, Tls);
           Put(Pointer(Auth), Length(Auth));
           Send;
         end;
       $01:
-        if (P + 1)^ = 4 then
+        if (Cursor + 1)^ = 4 then
         begin
           { the server does not have the password cached: it needs the full password, protected }
           if not Tls then
@@ -549,20 +549,20 @@ begin
             FOutLen := 4;
             PutByte(2);
             Send;
-            P := ReadPacket(Len);
-            if P^ = $FF then Fail(P, Len);
-            SetString(Pem, PAnsiChar(P + 1), Len - 1);
+            Cursor := ReadPacket(Len);
+            if Cursor^ = $FF then Fail(Cursor, Len);
+            SetString(Pem, PAnsiChar(Cursor + 1), Len - 1);
             Rsa := TOaep.Create;
             try
               if not Rsa.LoadFromPublicKeyPem(Pem) then
                 raise EDb.Create(0, '', 'Invalid MySQL public key');
-              Auth := Rsa.Encrypt(XorStr(RawByteString(C.Password) + #0, Salt));
+              Auth := Rsa.Encrypt(XorStr(RawByteString(Settings.Password) + #0, Salt));
             finally
               Rsa.Free;
             end;
           end
           else
-            Auth := RawByteString(C.Password) + #0;
+            Auth := RawByteString(Settings.Password) + #0;
           FOutLen := 4;
           Put(Pointer(Auth), Length(Auth));
           Send;
@@ -575,12 +575,12 @@ begin
 end;
 
 { returns the server status }
-function TMyConn.ReadOk(P: PByte; Len: PtrInt; var Res: TDbResult): Word;
+function TMyConn.ReadOk(Cursor: PByte; Len: PtrInt; var Res: TDbResult): Word;
 begin
-  Inc(P);
-  Res.Affected := LenInt(P);
-  Res.LastId := LenInt(P);
-  Result := PWord(P)^;
+  Inc(Cursor);
+  Res.Affected := LenInt(Cursor);
+  Res.LastId := LenInt(Cursor);
+  Result := PWord(Cursor)^;
 end;
 
 procedure TMyConn.SkipEof;
@@ -590,9 +590,9 @@ begin
   if FEofStyle then ReadPacket(Len);
 end;
 
-function KindOf(T: Byte; Flags, Charset: Word): TDbKind;
+function KindOf(Ticks: Byte; Flags, Charset: Word): TDbKind;
 begin
-  case T of
+  case Ticks of
     1, 2, 3, 8, 9, 13: if Flags and $20 <> 0 then Result := dkUInt else Result := dkInt;
     16: Result := dkUInt;
     4, 5: Result := dkFloat;
@@ -606,47 +606,47 @@ begin
   end;
 end;
 
-procedure TMyConn.ReadColumn(S: TMyStmt; Index: Integer; Compare: Boolean);
+procedure TMyConn.ReadColumn(Statement: TMyStmt; Index: Integer; Compare: Boolean);
 var
-  P, Tail: PByte;
+  Cursor, Tail: PByte;
   Len: PtrInt;
-  I, N: Integer;
-  K: TDbKind;
+  I, Count: Integer;
+  DbKind: TDbKind;
 begin
-  P := ReadPacket(Len);
-  if P^ = $FF then Fail(P, Len);
-  Tail := P + Len - 12;
+  Cursor := ReadPacket(Len);
+  if Cursor^ = $FF then Fail(Cursor, Len);
+  Tail := Cursor + Len - 12;
   for I := 1 to 4 do
   begin { catalog, schema, table, original table }
-    N := LenInt(P);
-    Inc(P, N);
+    Count := LenInt(Cursor);
+    Inc(Cursor, Count);
   end;
-  N := LenInt(P);
-  K := KindOf((Tail + 6)^, PWord(Tail + 7)^, PWord(Tail)^);
-  if not Compare or (Length(S.Cols[Index].Name) <> N) or
-     (CompareByte(Pointer(S.Cols[Index].Name)^, P^, N) <> 0) or (S.Cols[Index].Kind <> K) then
+  Count := LenInt(Cursor);
+  DbKind := KindOf((Tail + 6)^, PWord(Tail + 7)^, PWord(Tail)^);
+  if not Compare or (Length(Statement.Cols[Index].Name) <> Count) or
+     (CompareByte(Pointer(Statement.Cols[Index].Name)^, Cursor^, Count) <> 0) or (Statement.Cols[Index].Kind <> DbKind) then
   begin
-    if Compare then S.ColumnsChanged;
-    SetString(S.Cols[Index].Name, PChar(P), N);
-    S.Cols[Index].Kind := K;
+    if Compare then Statement.ColumnsChanged;
+    SetString(Statement.Cols[Index].Name, PChar(Cursor), Count);
+    Statement.Cols[Index].Kind := DbKind;
   end;
-  S.Types[Index].T := (Tail + 6)^;
-  S.Types[Index].Flags := PWord(Tail + 7)^;
+  Statement.Types[Index].Kind := (Tail + 6)^;
+  Statement.Types[Index].Flags := PWord(Tail + 7)^;
 end;
 
 function TMyConn.Prepare(const Sql: string): TMyStmt;
 var
-  P: PByte;
+  Cursor: PByte;
   Len: PtrInt;
-  H: Cardinal;
+  Hash: Cardinal;
   I, Cols: Integer;
 begin
-  H := crc32c(0, Pointer(Sql), Length(Sql));
+  Hash := crc32c(0, Pointer(Sql), Length(Sql));
   Inc(FTick);
-  Result := FStmts[H and High(FStmts)];
+  Result := FStmts[Hash and High(FStmts)];
   while Result <> nil do
   begin
-    if (Result.Hash = H) and (Result.Sql = Sql) then
+    if (Result.Hash = Hash) and (Result.Sql = Sql) then
     begin
       Result.Used := FTick;
       Exit;
@@ -658,15 +658,15 @@ begin
   PutByte($16);
   Put(Pointer(Sql), Length(Sql));
   Send;
-  P := ReadPacket(Len);
-  if P^ = $FF then Fail(P, Len);
+  Cursor := ReadPacket(Len);
+  if Cursor^ = $FF then Fail(Cursor, Len);
   Result := TMyStmt.Create;
   try
-    Result.Id := PCardinal(P + 1)^;
-    Cols := PWord(P + 5)^;
-    Result.Params := PWord(P + 7)^;
+    Result.Id := PCardinal(Cursor + 1)^;
+    Cols := PWord(Cursor + 5)^;
+    Result.Params := PWord(Cursor + 7)^;
     Result.Sql := Sql;
-    Result.Hash := H;
+    Result.Hash := Hash;
     Result.Used := FTick;
     if Result.Params > 0 then
     begin
@@ -685,24 +685,24 @@ begin
     Result.Free;
     raise;
   end;
-  Result.Next := FStmts[H and High(FStmts)];
-  FStmts[H and High(FStmts)] := Result;
+  Result.Next := FStmts[Hash and High(FStmts)];
+  FStmts[Hash and High(FStmts)] := Result;
   Inc(FStmtCount);
 end;
 
 { removes it from the cache and closes it on the server }
-procedure TMyConn.Close(S: TMyStmt);
+procedure TMyConn.Close(Statement: TMyStmt);
 var
-  L: ^TMyStmt;
+  Stmts: ^TMyStmt;
 begin
-  L := @FStmts[S.Hash and High(FStmts)];
-  while L^ <> S do L := @L^.Next;
-  L^ := S.Next;
+  Stmts := @FStmts[Statement.Hash and High(FStmts)];
+  while Stmts^ <> Statement do Stmts := @Stmts^.Next;
+  Stmts^ := Statement.Next;
   Dec(FStmtCount);
   Start;
   PutByte($19);
-  PutInt(S.Id, 4);
-  S.Free;
+  PutInt(Statement.Id, 4);
+  Statement.Free;
   Send;
 end;
 
@@ -710,124 +710,124 @@ end;
 procedure TMyConn.Evict;
 var
   I: Integer;
-  S, Old: TMyStmt;
+  Statement, Old: TMyStmt;
 begin
   Old := nil;
   for I := 0 to High(FStmts) do
   begin
-    S := FStmts[I];
-    while S <> nil do
+    Statement := FStmts[I];
+    while Statement <> nil do
     begin
-      if (Old = nil) or (S.Used < Old.Used) then Old := S;
-      S := S.Next;
+      if (Old = nil) or (Statement.Used < Old.Used) then Old := Statement;
+      Statement := Statement.Next;
     end;
   end;
   if Old <> nil then Close(Old);
 end;
 
-function MakeDate(Y, M, D: Integer): Double;
+function MakeDate(Year, Month, Day: Integer): Double;
 begin
   { 0000-00-00 and the like become zero, which is "no date" in Pascal }
-  if (Y < 1) or (Y > 9999) or (M < 1) or (M > 12) or (D < 1) or (D > MonthDays[IsLeapYear(Y), M]) then Exit(0);
+  if (Year < 1) or (Year > 9999) or (Month < 1) or (Month > 12) or (Day < 1) or (Day > MonthDays[IsLeapYear(Year), Month]) then Exit(0);
   { days since 12/30/1899, with the year starting in March }
-  if M > 2 then Dec(M, 3)
+  if Month > 2 then Dec(Month, 3)
   else
   begin
-    Inc(M, 9);
-    Dec(Y);
+    Inc(Month, 9);
+    Dec(Year);
   end;
-  Result := 365 * Y + Y div 4 - Y div 100 + Y div 400 + (153 * M + 2) div 5 + D - 693900;
+  Result := 365 * Year + Year div 4 - Year div 100 + Year div 400 + (153 * Month + 2) div 5 + Day - 693900;
 end;
 
-procedure TMyConn.DecodeRow(S: TMyStmt; P: PByte);
+procedure TMyConn.DecodeRow(Statement: TMyStmt; Cursor: PByte);
 var
-  I, N: Integer;
-  Bits, B: PByte;
-  C: PDbCell;
-  T: Double;
+  I, Size: Integer;
+  Bits, Scan: PByte;
+  Cell: PDbCell;
+  Number: Double;
 begin
-  Inc(P);
-  Bits := P;
-  N := Length(S.Cols);
-  Inc(P, (N + 9) shr 3);
-  C := Pointer(FCells);
-  for I := 0 to N - 1 do
+  Inc(Cursor);
+  Bits := Cursor;
+  Size := Length(Statement.Cols);
+  Inc(Cursor, (Size + 9) shr 3);
+  Cell := Pointer(FCells);
+  for I := 0 to Size - 1 do
   begin
     if (Bits + (I + 2) shr 3)^ and (1 shl ((I + 2) and 7)) <> 0 then
     begin
-      C^.Kind := dkNull;
-      C^.I := 0;
-      C^.Len := 0;
-      Inc(C);
+      Cell^.Kind := dkNull;
+      Cell^.Int := 0;
+      Cell^.Len := 0;
+      Inc(Cell);
       Continue;
     end;
-    C^.Kind := S.Cols[I].Kind;
-    case S.Types[I].T of
+    Cell^.Kind := Statement.Cols[I].Kind;
+    case Statement.Types[I].Kind of
       1: begin
-           if C^.Kind = dkUInt then C^.I := P^ else C^.I := PShortInt(P)^;
-           Inc(P);
+           if Cell^.Kind = dkUInt then Cell^.Int := Cursor^ else Cell^.Int := PShortInt(Cursor)^;
+           Inc(Cursor);
          end;
       2, 13:
          begin
-           if C^.Kind = dkUInt then C^.I := PWord(P)^ else C^.I := PSmallInt(P)^;
-           Inc(P, 2);
+           if Cell^.Kind = dkUInt then Cell^.Int := PWord(Cursor)^ else Cell^.Int := PSmallInt(Cursor)^;
+           Inc(Cursor, 2);
          end;
       3, 9:
          begin
-           if C^.Kind = dkUInt then C^.I := PCardinal(P)^ else C^.I := PLongint(P)^;
-           Inc(P, 4);
+           if Cell^.Kind = dkUInt then Cell^.Int := PCardinal(Cursor)^ else Cell^.Int := PLongint(Cursor)^;
+           Inc(Cursor, 4);
          end;
-      8: begin C^.I := PInt64(P)^; Inc(P, 8); end;
-      4: begin C^.D := PSingle(P)^; Inc(P, 4); end;
-      5: begin C^.D := PDouble(P)^; Inc(P, 8); end;
+      8: begin Cell^.Int := PInt64(Cursor)^; Inc(Cursor, 8); end;
+      4: begin Cell^.Float := PSingle(Cursor)^; Inc(Cursor, 4); end;
+      5: begin Cell^.Float := PDouble(Cursor)^; Inc(Cursor, 8); end;
       7, 10, 12:
          begin
-           C^.D := 0;
-           B := P + 1;
-           if P^ >= 4 then C^.D := MakeDate(PWord(B)^, (B + 2)^, (B + 3)^);
-           if P^ >= 7 then
+           Cell^.Float := 0;
+           Scan := Cursor + 1;
+           if Cursor^ >= 4 then Cell^.Float := MakeDate(PWord(Scan)^, (Scan + 2)^, (Scan + 3)^);
+           if Cursor^ >= 7 then
            begin
-             T := ((B + 4)^ * 3600 + (B + 5)^ * 60 + (B + 6)^) / 86400;
-             if P^ >= 11 then T := T + PCardinal(B + 7)^ / 86400000000.0;
-             if C^.D < 0 then C^.D := C^.D - T else C^.D := C^.D + T;
+             Number := ((Scan + 4)^ * 3600 + (Scan + 5)^ * 60 + (Scan + 6)^) / 86400;
+             if Cursor^ >= 11 then Number := Number + PCardinal(Scan + 7)^ / 86400000000.0;
+             if Cell^.Float < 0 then Cell^.Float := Cell^.Float - Number else Cell^.Float := Cell^.Float + Number;
            end;
-           Inc(P, P^ + 1);
+           Inc(Cursor, Cursor^ + 1);
          end;
       11:
          begin
-           C^.D := 0;
-           B := P + 1;
-           if P^ >= 8 then
+           Cell^.Float := 0;
+           Scan := Cursor + 1;
+           if Cursor^ >= 8 then
            begin
-             C^.D := PCardinal(B + 1)^ + ((B + 5)^ * 3600 + (B + 6)^ * 60 + (B + 7)^) / 86400;
-             if B^ <> 0 then C^.D := -C^.D;
+             Cell^.Float := PCardinal(Scan + 1)^ + ((Scan + 5)^ * 3600 + (Scan + 6)^ * 60 + (Scan + 7)^) / 86400;
+             if Scan^ <> 0 then Cell^.Float := -Cell^.Float;
            end;
-           Inc(P, P^ + 1);
+           Inc(Cursor, Cursor^ + 1);
          end;
       16:
          begin { BIT: most significant byte first }
-           N := LenInt(P);
-           C^.I := 0;
-           while N > 0 do
+           Size := LenInt(Cursor);
+           Cell^.Int := 0;
+           while Size > 0 do
            begin
-             C^.I := (C^.I shl 8) or P^;
-             Inc(P);
-             Dec(N);
+             Cell^.Int := (Cell^.Int shl 8) or Cursor^;
+             Inc(Cursor);
+             Dec(Size);
            end;
-           N := Length(S.Cols);
+           Size := Length(Statement.Cols);
          end;
     else
-      C^.Len := LenInt(P);
-      C^.P := PChar(P);
-      Inc(P, C^.Len);
+      Cell^.Len := LenInt(Cursor);
+      Cell^.Data := PChar(Cursor);
+      Inc(Cursor, Cell^.Len);
     end;
-    Inc(C);
+    Inc(Cell);
   end;
 end;
 
-procedure TMyConn.ReadResults(S: TMyStmt; Sink: TDbSink; out Res: TDbResult);
+procedure TMyConn.ReadResults(Statement: TMyStmt; Sink: TDbSink; out Res: TDbResult);
 var
-  P: PByte;
+  Cursor: PByte;
   Len: PtrInt;
   I, Cols: Integer;
   Status: Word;
@@ -838,44 +838,44 @@ begin
   Res.LastId := 0;
   First := True;
   repeat
-    P := ReadPacket(Len);
-    if P^ = $FF then Fail(P, Len);
-    if P^ = 0 then
+    Cursor := ReadPacket(Len);
+    if Cursor^ = $FF then Fail(Cursor, Len);
+    if Cursor^ = 0 then
     begin
-      if First then Status := ReadOk(P, Len, Res) else Status := ReadOk(P, Len, Dummy);
+      if First then Status := ReadOk(Cursor, Len, Res) else Status := ReadOk(Cursor, Len, Dummy);
     end
     else
     begin
       Broken := True; { if anything fails in the middle of the rows, the connection is no longer usable }
-      Cols := LenInt(P);
-      if Cols <> Length(S.Cols) then
+      Cols := LenInt(Cursor);
+      if Cols <> Length(Statement.Cols) then
       begin
-        S.ColumnsChanged;
-        SetLength(S.Cols, Cols);
-        SetLength(S.Types, Cols);
-        for I := 0 to Cols - 1 do ReadColumn(S, I, False);
+        Statement.ColumnsChanged;
+        SetLength(Statement.Cols, Cols);
+        SetLength(Statement.Types, Cols);
+        for I := 0 to Cols - 1 do ReadColumn(Statement, I, False);
       end
       else
-        for I := 0 to Cols - 1 do ReadColumn(S, I, True);
+        for I := 0 to Cols - 1 do ReadColumn(Statement, I, True);
       SkipEof;
       if Length(FCells) < Cols then SetLength(FCells, Cols);
-      if First and (Sink <> nil) then Sink.Start(S);
+      if First and (Sink <> nil) then Sink.Start(Statement);
       repeat
-        P := ReadPacket(Len);
-        if P^ = $FF then
+        Cursor := ReadPacket(Len);
+        if Cursor^ = $FF then
         begin
           Broken := False;
-          Fail(P, Len);
+          Fail(Cursor, Len);
         end;
-        if (P^ = $FE) and (Len < MaxPacket) then Break;
+        if (Cursor^ = $FE) and (Len < MaxPacket) then Break;
         if First and (Sink <> nil) then
         begin
-          DecodeRow(S, P);
+          DecodeRow(Statement, Cursor);
           Sink.Row(Pointer(FCells));
         end;
       until False;
-      if FEofStyle then Status := PWord(P + 3)^
-      else Status := ReadOk(P, Len, Dummy);
+      if FEofStyle then Status := PWord(Cursor + 3)^
+      else Status := ReadOk(Cursor, Len, Dummy);
       Broken := False;
     end;
     First := False;
@@ -889,26 +889,26 @@ const
 var
   St: TMyStmt;
   I, First: Integer;
-  V: ^TDbValue;
+  Item: ^TDbValue;
   Null: Byte;
 
   procedure PutDate(Value: TDateTime);
   var
-    Y, M, D: Word;
-    Days, S: Integer;
+    Year, Month, Day: Word;
+    Days, Size: Integer;
     Micros: Int64;
   begin
     SplitDateTime(Value, Days, Micros, True);
-    DecodeDate(Days, Y, M, D);
-    S := Micros div 1000000;
+    DecodeDate(Days, Year, Month, Day);
+    Size := Micros div 1000000;
     Micros := Micros mod 1000000;
     if Micros = 0 then PutByte(7) else PutByte(11);
-    PutInt(Y, 2);
-    PutByte(M);
-    PutByte(D);
-    PutByte(S div 3600);
-    PutByte(S div 60 mod 60);
-    PutByte(S mod 60);
+    PutInt(Year, 2);
+    PutByte(Month);
+    PutByte(Day);
+    PutByte(Size div 3600);
+    PutByte(Size div 60 mod 60);
+    PutByte(Size mod 60);
     if Micros <> 0 then PutInt(Micros, 4);
   end;
 
@@ -937,17 +937,17 @@ begin
     for I := 0 to St.Params - 1 do PutInt(WireType[Params[I].Kind], 2);
     for I := 0 to St.Params - 1 do
     begin
-      V := @Params[I];
-      case V^.Kind of
+      Item := @Params[I];
+      case Item^.Kind of
         dkNull: ;
-        dkInt, dkUInt: PutInt(V^.I, 8);
-        dkBool: PutByte(V^.I);
-        dkFloat: Put(@V^.D, 8);
-        dkDate, dkDateTime: PutDate(V^.D);
-        dkTime: PutLenStr(V^.AsText);
+        dkInt, dkUInt: PutInt(Item^.Int, 8);
+        dkBool: PutByte(Item^.Int);
+        dkFloat: Put(@Item^.Float, 8);
+        dkDate, dkDateTime: PutDate(Item^.Float);
+        dkTime: PutLenStr(Item^.AsText);
         dkRaw: raise EDb.Create(0, '', 'Db.Raw cannot be a parameter of handwritten SQL');
       else
-        PutLenStr(V^.S);
+        PutLenStr(Item^.Text);
       end;
     end;
   end;
@@ -984,18 +984,18 @@ end;
 
 procedure TMyConn.Exec(const Sql: string);
 var
-  S: TMyStmt;
+  Statement: TMyStmt;
   Res: TDbResult;
 begin
-  S := TMyStmt.Create;
+  Statement := TMyStmt.Create;
   try
     Start;
     PutByte(3);
     Put(Pointer(Sql), Length(Sql));
     Send;
-    ReadResults(S, nil, Res);
+    ReadResults(Statement, nil, Res);
   finally
-    S.Free;
+    Statement.Free;
   end;
 end;
 
@@ -1031,46 +1031,46 @@ type
   public
     procedure Flush;
     { a statement of its own, with ALGORITHM and LOCK }
-    procedure Alone(const Part: string; C: TTableCommand);
-    procedure Part(const S: string; C: TTableCommand);
-    procedure Column(C: TColumnDef; const Definition: string);
-    procedure Index(const Name: string; const Cols: TStringArray; const S: string; C: TTableCommand);
-    procedure Foreign(F: TForeignDef; const S: string);
-    procedure Change(C: TChangeDef);
+    procedure Alone(const Part: string; TableCommand: TTableCommand);
+    procedure Part(const Text: string; TableCommand: TTableCommand);
+    procedure Column(AColumn: TColumnDef; const Definition: string);
+    procedure Index(const Name: string; const Cols: TStringArray; const Text: string; TableCommand: TTableCommand);
+    procedure Foreign(AForeign: TForeignDef; const Text: string);
+    procedure Change(AChange: TChangeDef);
   end;
 
-procedure Push(var A: TStringArray; const S: string);
+procedure Push(var Items: TStringArray; const Text: string);
 begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Text;
 end;
 
-function Has(const A: TStringArray; const S: string): Boolean;
+function Has(const Items: TStringArray; const Text: string): Boolean;
 var
   I: Integer;
 begin
-  for I := 0 to High(A) do
-    if SameText(A[I], S) then Exit(True);
+  for I := 0 to High(Items) do
+    if SameText(Items[I], Text) then Exit(True);
   Result := False;
 end;
 
-function HasOptions(C: TTableCommand): Boolean;
+function HasOptions(TableCommand: TTableCommand): Boolean;
 begin
-  Result := (C.LockMode <> '') or (C.AlterAlgorithm <> '');
+  Result := (TableCommand.LockMode <> '') or (TableCommand.AlterAlgorithm <> '');
 end;
 
 { charset, collation, engine and modes go unquoted: only letters, numbers and _ }
-function Word_(const S: string): string;
+function Word_(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
-  for C in S do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
-      raise EDb.Create(0, '', 'Invalid option: ' + S);
-  Result := S;
+  for Character in Text do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+      raise EDb.Create(0, '', 'Invalid option: ' + Text);
+  Result := Text;
 end;
 
-function MyColumns(D: TDbDialect; const Cols: TStringArray): string;
+function MyColumns(Dialect: TDbDialect; const Cols: TStringArray): string;
 var
   I: Integer;
 begin
@@ -1078,12 +1078,12 @@ begin
   for I := 0 to High(Cols) do
   begin
     if I > 0 then Result := Result + ', ';
-    Result := Result + D.Ident(Cols[I]);
+    Result := Result + Dialect.Ident(Cols[I]);
   end;
   if Result = '' then raise EDb.Create(0, '', 'Index without columns');
 end;
 
-function MyList(D: TDbDialect; const Values: TStringArray): string;
+function MyList(Dialect: TDbDialect; const Values: TStringArray): string;
 var
   I: Integer;
 begin
@@ -1091,33 +1091,33 @@ begin
   for I := 0 to High(Values) do
   begin
     if I > 0 then Result := Result + ', ';
-    Result := Result + D.QuoteText(Values[I]);
+    Result := Result + Dialect.QuoteText(Values[I]);
   end;
 end;
 
-function MyType(D: TDbDialect; C: TColumnDef): string;
+function MyType(Dialect: TDbDialect; Column: TColumnDef): string;
 
-  function Precision(const S: string): string;
+  function Precision(const Text: string): string;
   begin
-    Result := S;
-    if C.Size > 0 then Result := Result + '(' + IntToStr(C.Size) + ')';
+    Result := Text;
+    if Column.Size > 0 then Result := Result + '(' + IntToStr(Column.Size) + ')';
   end;
 
 begin
   Result := '';
-  case C.Kind of
+  case Column.Kind of
     ctBigInteger: Result := 'bigint';
     ctInteger: Result := 'int';
     ctMediumInteger: Result := 'mediumint';
     ctSmallInteger: Result := 'smallint';
     ctTinyInteger: Result := 'tinyint';
-    ctStr: Result := 'varchar(' + IntToStr(C.Size) + ')';
-    ctChar: Result := 'char(' + IntToStr(C.Size) + ')';
+    ctStr: Result := 'varchar(' + IntToStr(Column.Size) + ')';
+    ctChar: Result := 'char(' + IntToStr(Column.Size) + ')';
     ctText: Result := 'text';
     ctTinyText: Result := 'tinytext';
     ctMediumText: Result := 'mediumtext';
     ctLongText: Result := 'longtext';
-    ctDecimal: Result := 'decimal(' + IntToStr(C.Size) + ', ' + IntToStr(C.Decimals) + ')';
+    ctDecimal: Result := 'decimal(' + IntToStr(Column.Size) + ', ' + IntToStr(Column.Decimals) + ')';
     ctDouble: Result := 'double';
     ctFloat: Result := Precision('float');
     ctBoolean: Result := 'tinyint(1)';
@@ -1128,124 +1128,124 @@ begin
     ctYear: Result := 'year';
     ctJson: Result := 'json';
     ctBinary:
-      if C.Size = 0 then Result := 'blob'
-      else if C.IsFixed then Result := 'binary(' + IntToStr(C.Size) + ')'
-      else Result := 'varbinary(' + IntToStr(C.Size) + ')';
+      if Column.Size = 0 then Result := 'blob'
+      else if Column.IsFixed then Result := 'binary(' + IntToStr(Column.Size) + ')'
+      else Result := 'varbinary(' + IntToStr(Column.Size) + ')';
     ctLongBinary: Result := 'longblob';
-    ctEnum: Result := 'enum(' + MyList(D, C.Values) + ')';
-    ctSet: Result := 'set(' + MyList(D, C.Values) + ')';
+    ctEnum: Result := 'enum(' + MyList(Dialect, Column.Values) + ')';
+    ctSet: Result := 'set(' + MyList(Dialect, Column.Values) + ')';
     ctUuid: Result := 'char(36)';
     ctUlid: Result := 'char(26)';
     ctIpAddress: Result := 'varchar(45)';
     ctMacAddress: Result := 'varchar(17)';
     ctGeometry:
       begin
-        Result := LowerCase(Word_(C.RawType));
+        Result := LowerCase(Word_(Column.RawType));
         if Result = '' then Result := 'geometry';
-        if C.Size > 0 then Result := Result + ' srid ' + IntToStr(C.Size);
+        if Column.Size > 0 then Result := Result + ' srid ' + IntToStr(Column.Size);
       end;
-    ctRaw: Result := C.RawType;
+    ctRaw: Result := Column.RawType;
   end;
 end;
 
 { bytes that are not valid text }
-function HexText(const S: string): string;
+function HexText(const Text: string): string;
 var
   I: Integer;
 begin
   Result := 'X''';
-  for I := 1 to Length(S) do Result := Result + IntToHex(Ord(S[I]), 2);
+  for I := 1 to Length(Text) do Result := Result + IntToHex(Ord(Text[I]), 2);
   Result := Result + '''';
 end;
 
-function MyDefault(D: TDbDialect; C: TColumnDef): string;
+function MyDefault(Dialect: TDbDialect; Column: TColumnDef): string;
 begin
-  if C.CurrentDefault then
-    case C.Kind of
+  if Column.CurrentDefault then
+    case Column.Kind of
       ctDate: Exit('(CURDATE())');
       ctYear: Exit('(YEAR(CURDATE()))');
       ctDateTime, ctTimestamp:
         begin
           Result := 'CURRENT_TIMESTAMP';
-          if C.Size > 0 then Result := Result + '(' + IntToStr(C.Size) + ')';
+          if Column.Size > 0 then Result := Result + '(' + IntToStr(Column.Size) + ')';
           Exit;
         end;
     else
-      raise EDb.Create(0, '', C.Name + ': UseCurrent only works for date, date and time or year');
+      raise EDb.Create(0, '', Column.Name + ': UseCurrent only works for date, date and time or year');
     end;
-  if C.DefaultExpr <> '' then Exit(C.DefaultExpr);
-  case C.DefaultValue.Kind of
+  if Column.DefaultExpr <> '' then Exit(Column.DefaultExpr);
+  case Column.DefaultValue.Kind of
     dkNull: Exit('NULL');
-    dkInt, dkUInt, dkBool, dkDecimal, dkFloat: Result := C.DefaultValue.AsText;
-    dkBlob: Result := HexText(C.DefaultValue.S);
+    dkInt, dkUInt, dkBool, dkDecimal, dkFloat: Result := Column.DefaultValue.AsText;
+    dkBlob: Result := HexText(Column.DefaultValue.Text);
   else
-    Result := D.QuoteText(C.DefaultValue.AsText);
+    Result := Dialect.QuoteText(Column.DefaultValue.AsText);
   end;
   { for these types MySQL only accepts the default as an expression }
-  if (C.Kind in [ctText, ctTinyText, ctMediumText, ctLongText, ctJson, ctLongBinary, ctGeometry]) or
-    ((C.Kind = ctBinary) and (C.Size = 0)) then
+  if (Column.Kind in [ctText, ctTinyText, ctMediumText, ctLongText, ctJson, ctLongBinary, ctGeometry]) or
+    ((Column.Kind = ctBinary) and (Column.Size = 0)) then
     Result := '(' + Result + ')';
 end;
 
-function MyColumn(D: TDbDialect; C: TColumnDef; IsNew: Boolean): string;
+function MyColumn(Dialect: TDbDialect; Column: TColumnDef; IsNew: Boolean): string;
 var
   Computed: Boolean;
 begin
-  Result := D.Ident(C.Name) + ' ' + MyType(D, C);
-  if C.IsUnsigned then Result := Result + ' unsigned';
-  if C.CharsetName <> '' then Result := Result + ' CHARACTER SET ' + Word_(C.CharsetName);
-  if C.CollationName <> '' then Result := Result + ' COLLATE ' + Word_(C.CollationName);
-  Computed := (C.VirtualExpr <> '') or (C.StoredExpr <> '');
-  if C.VirtualExpr <> '' then Result := Result + ' AS (' + C.VirtualExpr + ')'
-  else if C.StoredExpr <> '' then Result := Result + ' AS (' + C.StoredExpr + ') STORED';
-  if C.NullState = tsYes then Result := Result + ' NULL'
-  else if not Computed or (C.NullState = tsNo) then Result := Result + ' NOT NULL';
-  if C.IsInvisible then Result := Result + ' INVISIBLE';
-  if C.HasDefault or C.CurrentDefault then Result := Result + ' DEFAULT ' + MyDefault(D, C);
-  if C.CurrentOnUpdate then
+  Result := Dialect.Ident(Column.Name) + ' ' + MyType(Dialect, Column);
+  if Column.IsUnsigned then Result := Result + ' unsigned';
+  if Column.CharsetName <> '' then Result := Result + ' CHARACTER SET ' + Word_(Column.CharsetName);
+  if Column.CollationName <> '' then Result := Result + ' COLLATE ' + Word_(Column.CollationName);
+  Computed := (Column.VirtualExpr <> '') or (Column.StoredExpr <> '');
+  if Column.VirtualExpr <> '' then Result := Result + ' AS (' + Column.VirtualExpr + ')'
+  else if Column.StoredExpr <> '' then Result := Result + ' AS (' + Column.StoredExpr + ') STORED';
+  if Column.NullState = tsYes then Result := Result + ' NULL'
+  else if not Computed or (Column.NullState = tsNo) then Result := Result + ' NOT NULL';
+  if Column.IsInvisible then Result := Result + ' INVISIBLE';
+  if Column.HasDefault or Column.CurrentDefault then Result := Result + ' DEFAULT ' + MyDefault(Dialect, Column);
+  if Column.CurrentOnUpdate then
   begin
-    if not (C.Kind in [ctDateTime, ctTimestamp]) then
-      raise EDb.Create(0, '', C.Name + ': UseCurrentOnUpdate only works for DateTime and Timestamp');
+    if not (Column.Kind in [ctDateTime, ctTimestamp]) then
+      raise EDb.Create(0, '', Column.Name + ': UseCurrentOnUpdate only works for DateTime and Timestamp');
     Result := Result + ' ON UPDATE CURRENT_TIMESTAMP';
-    if C.Size > 0 then Result := Result + '(' + IntToStr(C.Size) + ')';
+    if Column.Size > 0 then Result := Result + '(' + IntToStr(Column.Size) + ')';
   end;
-  if C.IsAutoIncrement then Result := Result + ' AUTO_INCREMENT';
-  if C.HasComment then Result := Result + ' COMMENT ' + D.QuoteText(C.CommentText);
+  if Column.IsAutoIncrement then Result := Result + ' AUTO_INCREMENT';
+  if Column.HasComment then Result := Result + ' COMMENT ' + Dialect.QuoteText(Column.CommentText);
   if IsNew then Exit;
-  if C.IsFirst then Result := Result + ' FIRST'
-  else if C.AfterCol <> '' then Result := Result + ' AFTER ' + D.Ident(C.AfterCol);
+  if Column.IsFirst then Result := Result + ' FIRST'
+  else if Column.AfterCol <> '' then Result := Result + ' AFTER ' + Dialect.Ident(Column.AfterCol);
 end;
 
-function MyIndex(D: TDbDialect; Kind: TIndexKind; const Name, Method: string; const Cols: TStringArray): string;
+function MyIndex(Dialect: TDbDialect; Kind: TIndexKind; const Name, Method: string; const Cols: TStringArray): string;
 const
   Words: array[TIndexKind] of string = ('PRIMARY KEY', 'UNIQUE INDEX', 'INDEX', 'FULLTEXT INDEX', 'SPATIAL INDEX');
 begin
   Result := Words[Kind];
-  if Kind <> ikPrimary then Result := Result + ' ' + D.Ident(Name);
+  if Kind <> ikPrimary then Result := Result + ' ' + Dialect.Ident(Name);
   if Method <> '' then Result := Result + ' USING ' + UpperCase(Word_(Method));
-  Result := Result + ' (' + MyColumns(D, Cols) + ')';
+  Result := Result + ' (' + MyColumns(Dialect, Cols) + ')';
 end;
 
-function MyForeign(D: TDbDialect; T: TTableDef; F: TForeignDef): string;
+function MyForeign(Dialect: TDbDialect; Table: TTableDef; Foreign: TForeignDef): string;
 var
   I, K: Integer;
-  C: TColumnDef;
+  Column: TColumnDef;
 begin
-  if (F.RefTable = '') or (Length(F.RefColumns) = 0) then
-    raise EDb.Create(0, '', T.TableName + ': foreign key ' + F.Name + ' without References(...).On(...)');
-  if (F.DeleteRule = 'SET NULL') or (F.UpdateRule = 'SET NULL') then
-    for I := 0 to T.Count - 1 do
-      if T.Commands[I] is TColumnDef then
+  if (Foreign.RefTable = '') or (Length(Foreign.RefColumns) = 0) then
+    raise EDb.Create(0, '', Table.TableName + ': foreign key ' + Foreign.Name + ' without References(...).On(...)');
+  if (Foreign.DeleteRule = 'SET NULL') or (Foreign.UpdateRule = 'SET NULL') then
+    for I := 0 to Table.Count - 1 do
+      if Table.Commands[I] is TColumnDef then
       begin
-        C := TColumnDef(T.Commands[I]);
-        for K := 0 to High(F.Columns) do
-          if SameText(C.Name, F.Columns[K]) and (C.NullState <> tsYes) then
-            raise EDb.Create(0, '', T.TableName + '.' + C.Name + ': SET NULL requires Nullable on the column');
+        Column := TColumnDef(Table.Commands[I]);
+        for K := 0 to High(Foreign.Columns) do
+          if SameText(Column.Name, Foreign.Columns[K]) and (Column.NullState <> tsYes) then
+            raise EDb.Create(0, '', Table.TableName + '.' + Column.Name + ': SET NULL requires Nullable on the column');
       end;
-  Result := 'CONSTRAINT ' + D.Ident(F.Name) + ' FOREIGN KEY (' + MyColumns(D, F.Columns) + ') REFERENCES ' +
-    D.Ident(F.RefTable) + ' (' + MyColumns(D, F.RefColumns) + ')';
-  if F.DeleteRule <> '' then Result := Result + ' ON DELETE ' + F.DeleteRule;
-  if F.UpdateRule <> '' then Result := Result + ' ON UPDATE ' + F.UpdateRule;
+  Result := 'CONSTRAINT ' + Dialect.Ident(Foreign.Name) + ' FOREIGN KEY (' + MyColumns(Dialect, Foreign.Columns) + ') REFERENCES ' +
+    Dialect.Ident(Foreign.RefTable) + ' (' + MyColumns(Dialect, Foreign.RefColumns) + ')';
+  if Foreign.DeleteRule <> '' then Result := Result + ' ON DELETE ' + Foreign.DeleteRule;
+  if Foreign.UpdateRule <> '' then Result := Result + ' ON UPDATE ' + Foreign.UpdateRule;
 end;
 
 { TMyAlter }
@@ -1259,45 +1259,45 @@ begin
   FGone := nil;
 end;
 
-procedure TMyAlter.Part(const S: string; C: TTableCommand);
+procedure TMyAlter.Part(const Text: string; TableCommand: TTableCommand);
 begin
-  if (C <> nil) and HasOptions(C) then
+  if (TableCommand <> nil) and HasOptions(TableCommand) then
   begin
-    Alone(S, C);
+    Alone(Text, TableCommand);
     Exit;
   end;
   if FParts <> '' then FParts := FParts + ', ';
-  FParts := FParts + S;
+  FParts := FParts + Text;
 end;
 
-procedure TMyAlter.Alone(const Part: string; C: TTableCommand);
+procedure TMyAlter.Alone(const Part: string; TableCommand: TTableCommand);
 var
-  S: string;
+  Text: string;
 begin
   Flush;
-  S := 'ALTER TABLE ' + FTable + ' ' + Part;
-  if C.AlterAlgorithm <> '' then S := S + ', ALGORITHM=' + UpperCase(Word_(C.AlterAlgorithm));
-  if C.LockMode <> '' then S := S + ', LOCK=' + UpperCase(Word_(C.LockMode));
-  Push(FSql, S);
+  Text := 'ALTER TABLE ' + FTable + ' ' + Part;
+  if TableCommand.AlterAlgorithm <> '' then Text := Text + ', ALGORITHM=' + UpperCase(Word_(TableCommand.AlterAlgorithm));
+  if TableCommand.LockMode <> '' then Text := Text + ', LOCK=' + UpperCase(Word_(TableCommand.LockMode));
+  Push(FSql, Text);
 end;
 
-procedure TMyAlter.Column(C: TColumnDef; const Definition: string);
+procedure TMyAlter.Column(AColumn: TColumnDef; const Definition: string);
 var
   Key: string;
 begin
-  Key := 'c:' + C.Name;
+  Key := 'c:' + AColumn.Name;
   { after a drop, the column may depend on what was dropped (expression, position, foreign key) }
   if Has(FMade, Key) or Has(FGone, Key) or
-    ((FGone <> nil) and (C.IsChange or (C.AfterCol <> '') or (C.StoredExpr <> '') or (C.VirtualExpr <> ''))) then Flush;
-  if C.IsChange then Part('MODIFY COLUMN ' + Definition, C)
-  else Part('ADD COLUMN ' + Definition, C);
-  if HasOptions(C) then Exit;
+    ((FGone <> nil) and (AColumn.IsChange or (AColumn.AfterCol <> '') or (AColumn.StoredExpr <> '') or (AColumn.VirtualExpr <> ''))) then Flush;
+  if AColumn.IsChange then Part('MODIFY COLUMN ' + Definition, AColumn)
+  else Part('ADD COLUMN ' + Definition, AColumn);
+  if HasOptions(AColumn) then Exit;
   Push(FMade, Key);
-  if C.IsChange then Push(FChanged, Key);
-  if C.AfterCol <> '' then Push(FMade, 'c:' + C.AfterCol);
+  if AColumn.IsChange then Push(FChanged, Key);
+  if AColumn.AfterCol <> '' then Push(FMade, 'c:' + AColumn.AfterCol);
 end;
 
-procedure TMyAlter.Index(const Name: string; const Cols: TStringArray; const S: string; C: TTableCommand);
+procedure TMyAlter.Index(const Name: string; const Cols: TStringArray; const Text: string; TableCommand: TTableCommand);
 var
   I: Integer;
   Clash: Boolean;
@@ -1305,81 +1305,81 @@ begin
   Clash := Has(FMade, 'i:' + Name) or Has(FGone, 'i:' + Name);
   for I := 0 to High(Cols) do Clash := Clash or Has(FGone, 'c:' + Cols[I]);
   if Clash then Flush;
-  Part('ADD ' + S, C);
-  if (C <> nil) and HasOptions(C) then Exit;
+  Part('ADD ' + Text, TableCommand);
+  if (TableCommand <> nil) and HasOptions(TableCommand) then Exit;
   Push(FMade, 'i:' + Name);
   for I := 0 to High(Cols) do Push(FMade, 'c:' + Cols[I]);
 end;
 
-procedure TMyAlter.Foreign(F: TForeignDef; const S: string);
+procedure TMyAlter.Foreign(AForeign: TForeignDef; const Text: string);
 var
   I: Integer;
   Clash: Boolean;
 begin
-  Clash := Has(FMade, 'f:' + F.Name) or Has(FGone, 'f:' + F.Name);
-  for I := 0 to High(F.Columns) do
-    Clash := Clash or Has(FGone, 'c:' + F.Columns[I]) or Has(FChanged, 'c:' + F.Columns[I]);
+  Clash := Has(FMade, 'f:' + AForeign.Name) or Has(FGone, 'f:' + AForeign.Name);
+  for I := 0 to High(AForeign.Columns) do
+    Clash := Clash or Has(FGone, 'c:' + AForeign.Columns[I]) or Has(FChanged, 'c:' + AForeign.Columns[I]);
   if Clash then Flush;
-  Part('ADD ' + S, F);
-  if HasOptions(F) then Exit;
-  Push(FMade, 'f:' + F.Name);
-  for I := 0 to High(F.Columns) do Push(FMade, 'c:' + F.Columns[I]);
+  Part('ADD ' + Text, AForeign);
+  if HasOptions(AForeign) then Exit;
+  Push(FMade, 'f:' + AForeign.Name);
+  for I := 0 to High(AForeign.Columns) do Push(FMade, 'c:' + AForeign.Columns[I]);
 end;
 
-procedure TMyAlter.Change(C: TChangeDef);
+procedure TMyAlter.Change(AChange: TChangeDef);
 var
-  Key, S: string;
+  Key, Text: string;
 begin
-  case C.Kind of
+  case AChange.Kind of
     ckRenameColumn:
       begin
-        Alone('RENAME COLUMN ' + FDialect.Ident(C.Name) + ' TO ' + FDialect.Ident(C.NewName), C);
+        Alone('RENAME COLUMN ' + FDialect.Ident(AChange.Name) + ' TO ' + FDialect.Ident(AChange.NewName), AChange);
         Exit;
       end;
     ckRenameIndex:
       begin
-        Alone('RENAME INDEX ' + FDialect.Ident(C.Name) + ' TO ' + FDialect.Ident(C.NewName), C);
+        Alone('RENAME INDEX ' + FDialect.Ident(AChange.Name) + ' TO ' + FDialect.Ident(AChange.NewName), AChange);
         Exit;
       end;
     ckDropColumn:
       begin
-        Key := 'c:' + C.Name;
-        S := 'DROP COLUMN ' + FDialect.Ident(C.Name);
+        Key := 'c:' + AChange.Name;
+        Text := 'DROP COLUMN ' + FDialect.Ident(AChange.Name);
       end;
     ckDropPrimary:
       begin
         Key := 'i:primary';
-        S := 'DROP PRIMARY KEY';
+        Text := 'DROP PRIMARY KEY';
       end;
     ckDropIndex:
       begin
-        Key := 'i:' + C.Name;
-        S := 'DROP INDEX ' + FDialect.Ident(C.Name);
+        Key := 'i:' + AChange.Name;
+        Text := 'DROP INDEX ' + FDialect.Ident(AChange.Name);
       end;
     ckDropForeign:
       begin
-        Key := 'f:' + C.Name;
-        S := 'DROP FOREIGN KEY ' + FDialect.Ident(C.Name);
+        Key := 'f:' + AChange.Name;
+        Text := 'DROP FOREIGN KEY ' + FDialect.Ident(AChange.Name);
       end;
   end;
   if Has(FMade, Key) or Has(FGone, Key) then Flush;
-  Part(S, C);
-  if not HasOptions(C) then Push(FGone, Key);
+  Part(Text, AChange);
+  if not HasOptions(AChange) then Push(FGone, Key);
 end;
 
 { TMyDialect }
 
 { A new table goes out as a single CREATE TABLE, with indexes and keys: it either exists in full or not at all }
-function TMyDialect.CompileTable(T: TTableDef): TStringArray;
+function TMyDialect.CompileTable(Table: TTableDef): TStringArray;
 var
-  A: TMyAlter;
+  Alter: TMyAlter;
   I: Integer;
-  K: TIndexKind;
-  C: TColumnDef;
-  X: TIndexDef;
+  IndexKind: TIndexKind;
+  Column: TColumnDef;
+  Index: TIndexDef;
   Cmd: TTableCommand;
   One: TStringArray;
-  Body, Keys, Primary, S, IndexTitle: string;
+  Body, Keys, Primary, Foreign, IndexTitle: string;
   Start: Int64;
   Explicit: Boolean;
 
@@ -1392,12 +1392,12 @@ var
   function Options: string;
   begin
     Result := '';
-    if T.EngineName <> '' then Result := Result + ' ENGINE=' + Word_(T.EngineName)
-    else if T.IsNew then Result := ' ENGINE=InnoDB';
-    if T.CharsetName <> '' then Result := Result + ' DEFAULT CHARACTER SET ' + Word_(T.CharsetName)
-    else if T.IsNew and (T.CollationName = '') then Result := Result + ' DEFAULT CHARACTER SET utf8mb4';
-    if T.CollationName <> '' then Result := Result + ' COLLATE ' + Word_(T.CollationName);
-    if T.HasComment then Result := Result + ' COMMENT=' + QuoteText(T.CommentText);
+    if Table.EngineName <> '' then Result := Result + ' ENGINE=' + Word_(Table.EngineName)
+    else if Table.IsNew then Result := ' ENGINE=InnoDB';
+    if Table.CharsetName <> '' then Result := Result + ' DEFAULT CHARACTER SET ' + Word_(Table.CharsetName)
+    else if Table.IsNew and (Table.CollationName = '') then Result := Result + ' DEFAULT CHARACTER SET utf8mb4';
+    if Table.CollationName <> '' then Result := Result + ' COLLATE ' + Word_(Table.CollationName);
+    if Table.HasComment then Result := Result + ' COMMENT=' + QuoteText(Table.CommentText);
     if Start > 0 then Result := Result + ' AUTO_INCREMENT=' + IntToStr(Start);
     Result := Trim(Result);
   end;
@@ -1408,110 +1408,110 @@ begin
   Primary := '';
   Start := 0;
   Explicit := False;
-  for I := 0 to T.Count - 1 do
-    if (T.Commands[I] is TIndexDef) and (TIndexDef(T.Commands[I]).Kind = ikPrimary) then Explicit := True;
+  for I := 0 to Table.Count - 1 do
+    if (Table.Commands[I] is TIndexDef) and (TIndexDef(Table.Commands[I]).Kind = ikPrimary) then Explicit := True;
   SetLength(One, 1);
-  A := TMyAlter.Create;
+  Alter := TMyAlter.Create;
   try
-    A.FDialect := Self;
-    A.FTable := Ident(T.TableName);
-    for I := 0 to T.Count - 1 do
+    Alter.FDialect := Self;
+    Alter.FTable := Ident(Table.TableName);
+    for I := 0 to Table.Count - 1 do
     begin
-      Cmd := T.Commands[I];
+      Cmd := Table.Commands[I];
       if Cmd is TColumnDef then
       begin
-        C := TColumnDef(Cmd);
-        One[0] := C.Name;
-        S := MyColumn(Self, C, T.IsNew);
-        if C.IsAutoIncrement and (C.StartValue > 0) then Start := C.StartValue;
-        if T.IsNew then
+        Column := TColumnDef(Cmd);
+        One[0] := Column.Name;
+        Foreign := MyColumn(Self, Column, Table.IsNew);
+        if Column.IsAutoIncrement and (Column.StartValue > 0) then Start := Column.StartValue;
+        if Table.IsNew then
         begin
-          if C.IsChange then
-            raise EDb.Create(0, '', T.TableName + '.' + C.Name + ': Change only works in Schema.Table');
-          Join(Body, S);
-          if (C.IndexState[ikPrimary] = tsYes) or (C.IsAutoIncrement and not Explicit) then
+          if Column.IsChange then
+            raise EDb.Create(0, '', Table.TableName + '.' + Column.Name + ': Change only works in Schema.Table');
+          Join(Body, Foreign);
+          if (Column.IndexState[ikPrimary] = tsYes) or (Column.IsAutoIncrement and not Explicit) then
           begin
             if Primary <> '' then
-              raise EDb.Create(0, '', T.TableName + ': two primary keys; use Primary([''a'', ''b''])');
+              raise EDb.Create(0, '', Table.TableName + ': two primary keys; use Primary([''a'', ''b''])');
             Primary := MyIndex(Self, ikPrimary, '', '', One);
           end;
         end
         else
         begin
           { the new autoincrement column must be created as a key }
-          if C.IsAutoIncrement and not C.IsChange and not Explicit then
+          if Column.IsAutoIncrement and not Column.IsChange and not Explicit then
           begin
-            S := MyColumn(Self, C, True) + ' PRIMARY KEY';
-            if C.IsFirst then S := S + ' FIRST'
-            else if C.AfterCol <> '' then S := S + ' AFTER ' + Ident(C.AfterCol);
+            Foreign := MyColumn(Self, Column, True) + ' PRIMARY KEY';
+            if Column.IsFirst then Foreign := Foreign + ' FIRST'
+            else if Column.AfterCol <> '' then Foreign := Foreign + ' AFTER ' + Ident(Column.AfterCol);
           end;
-          A.Column(C, S);
-          if (C.IndexState[ikPrimary] = tsYes) and (C.IsChange or not C.IsAutoIncrement) then
-            A.Index('primary', One, MyIndex(Self, ikPrimary, '', '', One), nil);
-          if C.IsChange and (C.IndexState[ikPrimary] = tsNo) then A.Part('DROP PRIMARY KEY', nil);
+          Alter.Column(Column, Foreign);
+          if (Column.IndexState[ikPrimary] = tsYes) and (Column.IsChange or not Column.IsAutoIncrement) then
+            Alter.Index('primary', One, MyIndex(Self, ikPrimary, '', '', One), nil);
+          if Column.IsChange and (Column.IndexState[ikPrimary] = tsNo) then Alter.Part('DROP PRIMARY KEY', nil);
         end;
-        for K := ikUnique to High(TIndexKind) do
+        for IndexKind := ikUnique to High(TIndexKind) do
         begin
-          if C.IndexState[K] = tsUnset then Continue;
-          IndexTitle := C.IndexName[K];
+          if Column.IndexState[IndexKind] = tsUnset then Continue;
+          IndexTitle := Column.IndexName[IndexKind];
           if IndexTitle = '' then
-            case K of
-              ikUnique: IndexTitle := T.IndexNameFor(One, 'unique');
-              ikIndex: IndexTitle := T.IndexNameFor(One, 'index');
-              ikFullText: IndexTitle := T.IndexNameFor(One, 'fulltext');
-              ikSpatial: IndexTitle := T.IndexNameFor(One, 'spatialindex');
+            case IndexKind of
+              ikUnique: IndexTitle := Table.IndexNameFor(One, 'unique');
+              ikIndex: IndexTitle := Table.IndexNameFor(One, 'index');
+              ikFullText: IndexTitle := Table.IndexNameFor(One, 'fulltext');
+              ikSpatial: IndexTitle := Table.IndexNameFor(One, 'spatialindex');
             end;
-          if C.IndexState[K] = tsNo then
+          if Column.IndexState[IndexKind] = tsNo then
           begin
-            if C.IsChange then A.Part('DROP INDEX ' + Ident(IndexTitle), nil);
+            if Column.IsChange then Alter.Part('DROP INDEX ' + Ident(IndexTitle), nil);
           end
-          else if T.IsNew then Join(Keys, MyIndex(Self, K, IndexTitle, '', One))
-          else A.Index(IndexTitle, One, MyIndex(Self, K, IndexTitle, '', One), nil);
+          else if Table.IsNew then Join(Keys, MyIndex(Self, IndexKind, IndexTitle, '', One))
+          else Alter.Index(IndexTitle, One, MyIndex(Self, IndexKind, IndexTitle, '', One), nil);
         end;
       end
       else if Cmd is TIndexDef then
       begin
-        X := TIndexDef(Cmd);
-        S := MyIndex(Self, X.Kind, X.Name, X.Method, X.Columns);
-        if not T.IsNew then
+        Index := TIndexDef(Cmd);
+        Foreign := MyIndex(Self, Index.Kind, Index.Name, Index.Method, Index.Columns);
+        if not Table.IsNew then
         begin
-          if X.Kind = ikPrimary then A.Index('primary', X.Columns, S, X) else A.Index(X.Name, X.Columns, S, X);
+          if Index.Kind = ikPrimary then Alter.Index('primary', Index.Columns, Foreign, Index) else Alter.Index(Index.Name, Index.Columns, Foreign, Index);
         end
-        else if X.Kind = ikPrimary then
+        else if Index.Kind = ikPrimary then
         begin
-          if Primary <> '' then raise EDb.Create(0, '', T.TableName + ': two primary keys');
-          Primary := S;
+          if Primary <> '' then raise EDb.Create(0, '', Table.TableName + ': two primary keys');
+          Primary := Foreign;
         end
-        else Join(Keys, S);
+        else Join(Keys, Foreign);
       end
       else if Cmd is TForeignDef then
       begin
-        S := MyForeign(Self, T, TForeignDef(Cmd));
-        if T.IsNew then Join(Keys, S) else A.Foreign(TForeignDef(Cmd), S);
+        Foreign := MyForeign(Self, Table, TForeignDef(Cmd));
+        if Table.IsNew then Join(Keys, Foreign) else Alter.Foreign(TForeignDef(Cmd), Foreign);
       end
-      else if T.IsNew then
-        raise EDb.Create(0, '', T.TableName + ': drop and rename only work in Schema.Table')
+      else if Table.IsNew then
+        raise EDb.Create(0, '', Table.TableName + ': drop and rename only work in Schema.Table')
       else
-        A.Change(TChangeDef(Cmd));
+        Alter.Change(TChangeDef(Cmd));
     end;
-    if T.IsNew then
+    if Table.IsNew then
     begin
-      if Body = '' then raise EDb.Create(0, '', 'Table without columns: ' + T.TableName);
+      if Body = '' then raise EDb.Create(0, '', 'Table without columns: ' + Table.TableName);
       if Primary <> '' then Join(Body, Primary);
       if Keys <> '' then Join(Body, Keys);
-      S := 'CREATE ';
-      if T.IsTemporary then S := S + 'TEMPORARY ';
-      Push(A.FSql, S + 'TABLE ' + A.FTable + ' (' + Body + ') ' + Options);
+      Foreign := 'CREATE ';
+      if Table.IsTemporary then Foreign := Foreign + 'TEMPORARY ';
+      Push(Alter.FSql, Foreign + 'TABLE ' + Alter.FTable + ' (' + Body + ') ' + Options);
     end
     else
     begin
-      S := Options;
-      if S <> '' then A.Part(S, nil);
-      A.Flush;
+      Foreign := Options;
+      if Foreign <> '' then Alter.Part(Foreign, nil);
+      Alter.Flush;
     end;
-    Result := A.FSql;
+    Result := Alter.FSql;
   finally
-    A.Free;
+    Alter.Free;
   end;
 end;
 
@@ -1520,9 +1520,9 @@ begin
   Result := '`' + StringReplace(Name, '`', '``', [rfReplaceAll]) + '`';
 end;
 
-function TMyDialect.QuoteText(const S: string): string;
+function TMyDialect.QuoteText(const Text: string): string;
 begin
-  Result := inherited QuoteText(StringReplace(S, '\', '\\', [rfReplaceAll]));
+  Result := inherited QuoteText(StringReplace(Text, '\', '\\', [rfReplaceAll]));
 end;
 
 function TMyDialect.TableExistsSql: string;
@@ -1603,66 +1603,66 @@ begin
 end;
 
 { DEFINER=`user`@`host`: the user may not exist where the file is loaded }
-function WithoutDefiner(const S: string): string;
+function WithoutDefiner(const Text: string): string;
 var
-  P, Q, I: Integer;
+  Position, Count, I: Integer;
 begin
-  Result := S;
-  P := Pos('DEFINER=`', S);
-  if (P = 0) or (P > 60) then Exit;
-  Q := P + 8;
+  Result := Text;
+  Position := Pos('DEFINER=`', Text);
+  if (Position = 0) or (Position > 60) then Exit;
+  Count := Position + 8;
   for I := 1 to 2 do
   begin
-    Inc(Q); { opens }
-    while (Q <= Length(S)) and (S[Q] <> '`') do Inc(Q);
-    Inc(Q); { closes }
-    if (I = 1) and (Q <= Length(S)) and (S[Q] = '@') then Inc(Q);
+    Inc(Count); { opens }
+    while (Count <= Length(Text)) and (Text[Count] <> '`') do Inc(Count);
+    Inc(Count); { closes }
+    if (I = 1) and (Count <= Length(Text)) and (Text[Count] = '@') then Inc(Count);
   end;
-  while (Q <= Length(S)) and (S[Q] = ' ') do Inc(Q);
-  Result := Copy(S, 1, P - 1) + Copy(S, Q, MaxInt);
+  while (Count <= Length(Text)) and (Text[Count] = ' ') do Inc(Count);
+  Result := Copy(Text, 1, Position - 1) + Copy(Text, Count, MaxInt);
 end;
 
 { ENGINE=InnoDB AUTO_INCREMENT=57: the counter is data, not schema }
-function WithoutCounter(const S: string): string;
+function WithoutCounter(const Text: string): string;
 var
-  P, Q: Integer;
+  Position, Count: Integer;
 begin
-  Result := S;
-  P := Pos(#10') ENGINE=', S);
-  if P = 0 then Exit;
-  Inc(P, 10);
-  while (P <= Length(S)) and (S[P] <> ' ') do Inc(P);
-  if Copy(S, P, 16) <> ' AUTO_INCREMENT=' then Exit;
-  Q := P + 16;
-  while (Q <= Length(S)) and (S[Q] in ['0'..'9']) do Inc(Q);
-  Result := Copy(S, 1, P - 1) + Copy(S, Q, MaxInt);
+  Result := Text;
+  Position := Pos(#10') ENGINE=', Text);
+  if Position = 0 then Exit;
+  Inc(Position, 10);
+  while (Position <= Length(Text)) and (Text[Position] <> ' ') do Inc(Position);
+  if Copy(Text, Position, 16) <> ' AUTO_INCREMENT=' then Exit;
+  Count := Position + 16;
+  while (Count <= Length(Text)) and (Text[Count] in ['0'..'9']) do Inc(Count);
+  Result := Copy(Text, 1, Position - 1) + Copy(Text, Count, MaxInt);
 end;
 
 { does the view reference this table? Name is an alias or a column if it follows AS, a dot or another name }
 function UsesTable(const Sql, Name: string): Boolean;
 var
-  P, Start: Integer;
-  Q, Before: Char;
+  Position, Start: Integer;
+  Character, Before: Char;
 begin
   Result := False;
-  P := 1;
-  while P <= Length(Sql) do
+  Position := 1;
+  while Position <= Length(Sql) do
   begin
-    Q := Sql[P];
-    if not (Q in ['''', '`']) then
+    Character := Sql[Position];
+    if not (Character in ['''', '`']) then
     begin
-      Inc(P);
+      Inc(Position);
       Continue;
     end;
-    Start := P;
+    Start := Position;
     repeat
-      Inc(P);
-      if (P < Length(Sql)) and (Sql[P] = '\') and (Q = '''') then Inc(P, 2);
+      Inc(Position);
+      if (Position < Length(Sql)) and (Sql[Position] = '\') and (Character = '''') then Inc(Position, 2);
       { a doubled quote is part of the name }
-      while (P < Length(Sql)) and (Sql[P] = Q) and (Sql[P + 1] = Q) do Inc(P, 2);
-    until (P > Length(Sql)) or (Sql[P] = Q);
-    Inc(P);
-    if (Q <> '`') or (Copy(Sql, Start, P - Start) <> Name) or (Copy(Sql, P, 1) = '.') then Continue;
+      while (Position < Length(Sql)) and (Sql[Position] = Character) and (Sql[Position + 1] = Character) do Inc(Position, 2);
+    until (Position > Length(Sql)) or (Sql[Position] = Character);
+    Inc(Position);
+    if (Character <> '`') or (Copy(Sql, Start, Position - Start) <> Name) or (Copy(Sql, Position, 1) = '.') then Continue;
     Before := #0;
     if Start > 1 then Before := Sql[Start - 1];
     if Before = '(' then Exit(True);
@@ -1681,9 +1681,9 @@ var
   I, K, Left: Integer;
   Ready, Moved: Boolean;
 
-  procedure Line(const S: string);
+  procedure Line(const Text: string);
   begin
-    DumpSchema := DumpSchema + S + #10;
+    DumpSchema := DumpSchema + Text + #10;
   end;
 
 begin
@@ -1762,14 +1762,14 @@ end;
 
 function TMyDialect.UpsertTail(const QuotedKeys, QuotedCols: array of string): string;
 var
-  C: string;
+  Item: string;
 begin
   { MySQL finds the key on its own, from the unique indexes }
   Result := '';
-  for C in QuotedCols do
+  for Item in QuotedCols do
   begin
     if Result <> '' then Result := Result + ', ';
-    Result := Result + C + ' = VALUES(' + C + ')';
+    Result := Result + Item + ' = VALUES(' + Item + ')';
   end;
   Result := ' ON DUPLICATE KEY UPDATE ' + Result;
 end;

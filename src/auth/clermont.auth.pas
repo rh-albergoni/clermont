@@ -194,10 +194,10 @@ end;
 
 function TUserMethods.TokenCan(const Ability: string): Boolean;
 var
-  T: TPersonalAccessToken;
+  Token: TPersonalAccessToken;
 begin
-  T := CurrentAccessTokenOf(Self);
-  Result := (T <> nil) and T.Can(Ability);
+  Token := CurrentAccessTokenOf(Self);
+  Result := (Token <> nil) and Token.Can(Ability);
 end;
 
 function TUserMethods.TokenCant(const Ability: string): Boolean;
@@ -209,15 +209,15 @@ end;
 
 function ConfirmationKey: string;
 var
-  G: TGuard;
+  Guard: TGuard;
   Key: string;
 begin
-  G := Auth.Guard;
-  if G.Guest then raise EAuthentication.Create;
-  Key := G.CredentialKey;
+  Guard := Auth.Guard;
+  if Guard.Guest then raise EAuthentication.Create;
+  Key := Guard.CredentialKey;
   if Key = '' then
-    raise EAuth.Create('Password confirmation needs a guard with tokens (tokens or jwt); the current one is ' + G.Name);
-  Result := 'auth:confirmed:' + G.Name + ':' + Key;
+    raise EAuth.Create('Password confirmation needs a guard with tokens (tokens or jwt); the current one is ' + Guard.Name);
+  Result := 'auth:confirmed:' + Guard.Name + ':' + Key;
 end;
 
 procedure TooMany(const Key: string);
@@ -232,15 +232,15 @@ end;
 function TAuthConfirmation.ConfirmPassword(const Password: string): Boolean;
 var
   Key, Attempts: string;
-  U: TAuthenticatable;
-  P: TUserProvider;
+  User: TAuthenticatable;
+  Provider: TUserProvider;
 begin
   Key := ConfirmationKey;
-  U := Self.User();
-  P := Self.ProviderOf(U);
-  Attempts := 'confirm-password:' + P.Name + ':' + P.GetAuthIdentifier(U);
+  User := Self.User();
+  Provider := Self.ProviderOf(User);
+  Attempts := 'confirm-password:' + Provider.Name + ':' + Provider.GetAuthIdentifier(User);
   if not RateLimiter.Attempt(Attempts, 5, 60) then TooMany(Attempts);
-  Result := P.ValidateCredentials(U, Password);
+  Result := Provider.ValidateCredentials(User, Password);
   if not Result then Exit;
   RateLimiter.Clear(Attempts);
   Cache.Put(Key, UnixTimeUtc, ConfigInt('auth.password_timeout', 10800));
@@ -248,10 +248,10 @@ end;
 
 function TAuthConfirmation.PasswordConfirmed(Seconds: Int64): Boolean;
 var
-  V: TCacheValue;
+  Value: TCacheValue;
 begin
-  Result := Cache.TryGet(ConfirmationKey, V);
-  if Result and (Seconds > 0) then Result := UnixTimeUtc - V.AsInt < Seconds;
+  Result := Cache.TryGet(ConfirmationKey, Value);
+  if Result and (Seconds > 0) then Result := UnixTimeUtc - Value.AsInt < Seconds;
 end;
 
 { ---------- TLoginRequest ---------- }
@@ -284,35 +284,35 @@ begin
 end;
 
 { lowercase and without accents; anything with no ASCII equivalent stays as is }
-function AccountText(const S: string): string;
+function AccountText(const Text: string): string;
 var
-  I, N: Integer;
+  Index, Count: Integer;
   One, Plain: string;
 begin
   Result := '';
-  I := 1;
-  while I <= Length(S) do
+  Index := 1;
+  while Index <= Length(Text) do
   begin
-    N := 1;
-    while (I + N <= Length(S)) and (Ord(S[I + N]) and $C0 = $80) do Inc(N);
-    One := Copy(S, I, N);
+    Count := 1;
+    while (Index + Count <= Length(Text)) and (Ord(Text[Index + Count]) and $C0 = $80) do Inc(Count);
+    One := Copy(Text, Index, Count);
     Plain := Clermont.Support.Str.Ascii(One);
     if Plain = '' then Plain := One;
     Result := Result + Plain;
-    Inc(I, N);
+    Inc(Index, Count);
   end;
   Result := Clermont.Support.Str.Lower(Result);
 end;
 
 function TLoginRequest.Authenticate: TAuthenticatable;
 var
-  G: TGuard;
+  Guard: TGuard;
   Account, Key, Secret: string;
-  U: TAuthenticatable;
+  Person: TAuthenticatable;
   Lookup: TCredentials;
 begin
-  G := Auth.Guard(GuardName);
-  if G.Provider = nil then raise EAuth.Create('Login without auth.providers.users in the config');
+  Guard := Auth.Guard(GuardName);
+  if Guard.Provider = nil then raise EAuth.Create('Login without auth.providers.users in the config');
   { To the database, "JOSE" and "jose" with an accent are the same account, and each variation would get new attempts:
     they count together. Others that only the database treats as equal (full-width letters, invisible characters) are not
     covered. The count never depends on whether the account exists: if it did, the lockout would reveal which ones do }
@@ -322,24 +322,24 @@ begin
   SetLength(Lookup, 1);
   Lookup[0].Name := Username;
   Lookup[0].Value := Str(Username);
-  U := G.Provider.RetrieveByCredentials(Lookup);
-  if U <> nil then
-    if not G.Provider.HasAttribute(U, Username) then Account := 'id:' + G.Provider.GetAuthIdentifier(U)
+  Person := Guard.Provider.RetrieveByCredentials(Lookup);
+  if Person <> nil then
+    if not Guard.Provider.HasAttribute(Person, Username) then Account := 'id:' + Guard.Provider.GetAuthIdentifier(Person)
     { without the password, Attempt refuses while taking the same time }
-    else if AccountText(G.Provider.GetAttribute(U, Username).AsText) <> Account then Secret := '';
-  Key := 'login:' + G.Provider.Name + ':' + Account + '|' + Ip;
+    else if AccountText(Guard.Provider.GetAttribute(Person, Username).AsText) <> Account then Secret := '';
+  Key := 'login:' + Guard.Provider.Name + ':' + Account + '|' + Ip;
   { counts before checking: simultaneous attempts do not exceed the limit }
   if not RateLimiter.Attempt(Key, MaxAttempts, DecaySeconds) then
   begin
-    Auth.Fire(aeLockout, U, G.Name);
+    Auth.Fire(aeLockout, Person, Guard.Name);
     raise EValidation.WithMessages([Username, StringReplace(
       Trans('auth.throttle'),
       ':seconds', IntToStr(RateLimiter.AvailableIn(Key)), [])]);
   end;
-  if not G.Attempt([Username, Str(Username), 'password', Secret]) then
+  if not Guard.Attempt([Username, Str(Username), 'password', Secret]) then
     raise EValidation.WithMessages([Username, Trans('auth.failed')]);
   RateLimiter.Clear(Key);
-  Result := G.User();
+  Result := Guard.User();
 end;
 
 { ---------- middleware ---------- }
@@ -347,9 +347,9 @@ end;
 { a typo in the guard name shows up at boot, not on the first request }
 procedure CheckGuards(const Params: TStringArray);
 var
-  S: string;
+  Param: string;
 begin
-  for S in Params do Auth.Guard(S);
+  for Param in Params do Auth.Guard(Param);
 end;
 
 class function TAuthenticate.Enabled(const Params: TStringArray): Boolean;
@@ -361,7 +361,7 @@ end;
 class function TAuthenticate.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
   I: Integer;
-  G: TGuard;
+  Guard: TGuard;
 begin
   Result := nil;
   if Params = nil then
@@ -371,10 +371,10 @@ begin
   else
     for I := 0 to High(Params) do
     begin
-      G := Auth.Guard(Params[I]);
-      if G.Check then
+      Guard := Auth.Guard(Params[I]);
+      if Guard.Check then
       begin
-        Auth.ShouldUse(G);
+        Auth.ShouldUse(Guard);
         Exit;
       end;
     end;
@@ -400,14 +400,14 @@ end;
 
 class function TAuthenticateWithBasicAuth.Before(Request: TRequest; const Params: TStringArray): TResponse;
 var
-  G: TGuard;
+  Guard: TGuard;
   Field: string;
 begin
   Field := 'email';
   if Length(Params) > 1 then Field := Params[1];
-  if Params = nil then G := Auth.Guard else G := Auth.Guard(Params[0]);
-  G.Basic(Field);
-  Auth.ShouldUse(G);
+  if Params = nil then Guard := Auth.Guard else Guard := Auth.Guard(Params[0]);
+  Guard.Basic(Field);
+  Auth.ShouldUse(Guard);
   Result := nil;
 end;
 
@@ -425,12 +425,12 @@ end;
 { current_password rule }
 function VerifyCurrentPassword(const APassword, AGuard: string): Boolean;
 var
-  G: TGuard;
-  U: TAuthenticatable;
+  Guard: TGuard;
+  User: TAuthenticatable;
 begin
-  G := Auth.Guard(AGuard);
-  U := G.User();
-  Result := (U <> nil) and Auth.ProviderOf(U).ValidateCredentials(U, APassword);
+  Guard := Auth.Guard(AGuard);
+  User := Guard.User();
+  Result := (User <> nil) and Auth.ProviderOf(User).ValidateCredentials(User, APassword);
 end;
 
 { bcrypt rule: the algorithm ignores anything past 72 bytes and does not accept the zero byte }
@@ -455,20 +455,20 @@ end;
 
 procedure TAuthServiceProvider.Register;
 var
-  M: TMiddlewareConfig;
+  Config: TMiddlewareConfig;
 begin
-  M := Middlewares;
-  M.Alias('auth', TAuthenticate);
-  M.Alias('guest', TRedirectIfAuthenticated);
-  M.Alias('auth.basic', TAuthenticateWithBasicAuth);
-  M.Alias('password.confirm', TRequirePassword);
-  M.Alias('can', TAuthorizeMiddleware);
-  M.Alias('abilities', TCheckAbilities);
-  M.Alias('ability', TCheckForAnyAbility);
+  Config := Middlewares;
+  Config.Alias('auth', TAuthenticate);
+  Config.Alias('guest', TRedirectIfAuthenticated);
+  Config.Alias('auth.basic', TAuthenticateWithBasicAuth);
+  Config.Alias('password.confirm', TRequirePassword);
+  Config.Alias('can', TAuthorizeMiddleware);
+  Config.Alias('abilities', TCheckAbilities);
+  Config.Alias('ability', TCheckForAnyAbility);
   { who it is, then the models, then whether it is allowed: a guest does not find out which ids exist }
-  M.PrependToPriorityList(TSubstituteBindings, TAuthenticateWithBasicAuth);
-  M.PrependToPriorityList(TSubstituteBindings, TAuthenticate);
-  M.AppendToPriorityList(TAuthorizeMiddleware);
+  Config.PrependToPriorityList(TSubstituteBindings, TAuthenticateWithBasicAuth);
+  Config.PrependToPriorityList(TSubstituteBindings, TAuthenticate);
+  Config.AppendToPriorityList(TAuthorizeMiddleware);
   CurrentPasswordVerifier := @VerifyCurrentPassword;
   ApiTokens.Configure;
   Cli.Add(TPruneExpiredCommand);

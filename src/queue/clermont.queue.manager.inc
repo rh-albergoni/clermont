@@ -9,9 +9,9 @@ end;
 
 destructor TQueueManager.Destroy;
 var
-  C: TQueueConnection;
+  Conn: TQueueConnection;
 begin
-  for C in FConnections do C.Free;
+  for Conn in FConnections do Conn.Free;
   FFailed.Free;
   FBatches.Free;
   DoneCriticalSection(FLock);
@@ -32,45 +32,45 @@ end;
 procedure TQueueManager.Configure;
 var
   Names: TStringArray;
-  I, K: Integer;
+  I, Position: Integer;
   Name, Driver: string;
 
-  function Exists(const S: string): Boolean;
+  function Exists(const Text: string): Boolean;
   var
-    N: Integer;
+    Count: Integer;
   begin
-    for N := 0 to High(FConnections) do
-      if FConnections[N].Name = S then Exit(True);
+    for Count := 0 to High(FConnections) do
+      if FConnections[Count].Name = Text then Exit(True);
     Result := False;
   end;
 
   procedure Make(const AName, ADriver: string);
   var
-    N: Integer;
-    C: TQueueConnection;
-    P: string;
+    Count: Integer;
+    Factory: TQueueConnection;
+    Path: string;
   begin
     if Exists(AName) then Exit;
-    C := nil;
-    if ADriver = 'sync' then C := TSyncConnection.Create
-    else if ADriver = 'null' then C := TNullConnection.Create
-    else if ADriver = 'deferred' then C := TDeferredConnection.Create
+    Factory := nil;
+    if ADriver = 'sync' then Factory := TSyncConnection.Create
+    else if ADriver = 'null' then Factory := TNullConnection.Create
+    else if ADriver = 'deferred' then Factory := TDeferredConnection.Create
     else
-      for N := High(Drivers) downto 0 do
-        if Drivers[N].Name = ADriver then
+      for Count := High(Drivers) downto 0 do
+        if Drivers[Count].Name = ADriver then
         begin
-          C := Drivers[N].Factory(AName);
+          Factory := Drivers[Count].Factory(AName);
           Break;
         end;
-    if C = nil then
+    if Factory = nil then
       raise EQueue.CreateFmt('Queue connection "%s": unknown driver "%s". Add Clermont.Queue.Database or Clermont.Queue.Redis to the app''s uses', [AName, ADriver]);
-    P := 'queue.connections.' + AName + '.';
-    C.Name := AName;
-    if C.DefaultQueue = '' then C.DefaultQueue := Config(P + 'queue', 'default');
-    if Config.Has(P + 'retry_after') then C.RetryAfter := ConfigInt(P + 'retry_after');
-    if C.RetryAfter <= 0 then C.RetryAfter := 90;
-    C.AfterCommit := ConfigBool(P + 'after_commit');
-    AddConnection(C);
+    Path := 'queue.connections.' + AName + '.';
+    Factory.Name := AName;
+    if Factory.DefaultQueue = '' then Factory.DefaultQueue := Config(Path + 'queue', 'default');
+    if Config.Has(Path + 'retry_after') then Factory.RetryAfter := ConfigInt(Path + 'retry_after');
+    if Factory.RetryAfter <= 0 then Factory.RetryAfter := 90;
+    Factory.AfterCommit := ConfigBool(Path + 'after_commit');
+    AddConnection(Factory);
   end;
 
 begin
@@ -79,10 +79,10 @@ begin
   for I := 0 to High(Names) do
   begin
     Name := Copy(Names[I], Length('queue.connections.') + 1, MaxInt);
-    K := Pos('.', Name);
-    if (K = 0) or (Copy(Name, K + 1, MaxInt) <> 'driver') then Continue;
+    Position := Pos('.', Name);
+    if (Position = 0) or (Copy(Name, Position + 1, MaxInt) <> 'driver') then Continue;
     Driver := Config(Names[I]);
-    Make(Copy(Name, 1, K - 1), Driver);
+    Make(Copy(Name, 1, Position - 1), Driver);
   end;
   Make('sync', 'sync');
   Make('null', 'null');
@@ -96,20 +96,20 @@ begin
   FReady := True;
 end;
 
-procedure TQueueManager.AddConnection(C: TQueueConnection);
+procedure TQueueManager.AddConnection(AConnection: TQueueConnection);
 var
   I: Integer;
 begin
-  if C.RetryAfter <= 0 then C.RetryAfter := 90;
+  if AConnection.RetryAfter <= 0 then AConnection.RetryAfter := 90;
   for I := 0 to High(FConnections) do
-    if FConnections[I].Name = C.Name then
+    if FConnections[I].Name = AConnection.Name then
     begin
       FConnections[I].Free;
-      FConnections[I] := C;
+      FConnections[I] := AConnection;
       Exit;
     end;
   SetLength(FConnections, Length(FConnections) + 1);
-  FConnections[High(FConnections)] := C;
+  FConnections[High(FConnections)] := AConnection;
 end;
 
 procedure TQueueManager.SetDefault(const Name: string);
@@ -126,26 +126,26 @@ end;
 function TQueueManager.Connection(const Name: string): TQueueConnection;
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
   NeedReady;
-  S := Name;
-  if S = '' then S := FDefault;
+  Text := Name;
+  if Text = '' then Text := FDefault;
   for I := 0 to High(FConnections) do
-    if FConnections[I].Name = S then Exit(FConnections[I]);
-  raise EQueue.CreateFmt('Queue connection "%s" is not configured', [S]);
+    if FConnections[I].Name = Text then Exit(FConnections[I]);
+  raise EQueue.CreateFmt('Queue connection "%s" is not configured', [Text]);
 end;
 
-procedure TQueueManager.SetFailedStore(S: TFailedStore);
+procedure TQueueManager.SetFailedStore(FailedStore: TFailedStore);
 begin
   FFailed.Free;
-  FFailed := S;
+  FFailed := FailedStore;
 end;
 
-procedure TQueueManager.SetBatchRepository(R: TBatchRepository);
+procedure TQueueManager.SetBatchRepository(Repository: TBatchRepository);
 begin
   FBatches.Free;
-  FBatches := R;
+  FBatches := Repository;
 end;
 
 function TQueueManager.GetFailed: TFailedStore;
@@ -204,17 +204,17 @@ end;
 function TQueueManager.PushCall(const HandlerName, Data, QueueName: string; Delay: Int64; const ConnectionName: string;
   ATries: Integer): string;
 var
-  J: TCallHandler;
+  CallHandler: TCallHandler;
 begin
   FindHandler(HandlerName);
-  J := TCallHandler.Create;
-  J.FName := HandlerName;
-  J.FData := Data;
-  J.QueueName := QueueName;
-  J.ConnectionName := ConnectionName;
-  J.DelaySeconds := Delay;
-  J.Tries := ATries;
-  Result := J.Dispatch;
+  CallHandler := TCallHandler.Create;
+  CallHandler.FName := HandlerName;
+  CallHandler.FData := Data;
+  CallHandler.QueueName := QueueName;
+  CallHandler.ConnectionName := ConnectionName;
+  CallHandler.DelaySeconds := Delay;
+  CallHandler.Tries := ATries;
+  Result := CallHandler.Dispatch;
 end;
 
 function TCallHandler.DisplayName: string;
@@ -224,36 +224,36 @@ end;
 
 procedure TCallHandler.Handle;
 var
-  P: TQueueHandler;
+  QueueHandler: TQueueHandler;
 begin
-  P := Clermont.Queue.Queue.FindHandler(FName);
-  P(FData);
+  QueueHandler := Clermont.Queue.Queue.FindHandler(FName);
+  QueueHandler(FData);
 end;
 
-procedure TQueueManager.Route(C: TJobClass; const QueueName, ConnectionName: string);
+procedure TQueueManager.Route(Job: TJobClass; const QueueName, ConnectionName: string);
 begin
   SetLength(FRoutes, Length(FRoutes) + 1);
-  FRoutes[High(FRoutes)].Cls := C;
+  FRoutes[High(FRoutes)].Cls := Job;
   FRoutes[High(FRoutes)].Queue := QueueName;
   FRoutes[High(FRoutes)].Connection := ConnectionName;
 end;
 
 { the closest class wins }
-procedure TQueueManager.RouteOf(C: TClass; var E: TJobEnvelope);
+procedure TQueueManager.RouteOf(Parent: TClass; var Envelope: TJobEnvelope);
 var
   I: Integer;
 begin
   if FRoutes = nil then Exit;
-  while C <> nil do
+  while Parent <> nil do
   begin
     for I := High(FRoutes) downto 0 do
-      if FRoutes[I].Cls = C then
+      if FRoutes[I].Cls = Parent then
       begin
-        if E.Queue = '' then E.Queue := FRoutes[I].Queue;
-        if E.Connection = '' then E.Connection := FRoutes[I].Connection;
+        if Envelope.Queue = '' then Envelope.Queue := FRoutes[I].Queue;
+        if Envelope.Connection = '' then Envelope.Connection := FRoutes[I].Connection;
         Exit;
       end;
-    C := C.ClassParent;
+    Parent := Parent.ClassParent;
   end;
 end;
 
@@ -304,11 +304,11 @@ begin
     for I := 0 to High(FHooks[Kind]) do FHooks[Kind][I](Job, E);
     if QueueEventHook <> nil then QueueEventHook(Kind, Job, E);
   except
-    on X: Exception do
+    on Failure: Exception do
     begin
       { before it starts, an error can still stop the job; after that, it is only logged }
       if Kind = qeProcessing then raise;
-      Report(X);
+      Report(Failure);
     end;
   end;
 end;

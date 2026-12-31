@@ -20,8 +20,8 @@ type
     FMessage, FCode: string;
     FStatus: Integer;
   public
-    class operator := (V: Boolean): TAccessResponse;
-    class operator := (const V: TAccessResponse): Boolean;
+    class operator := (Flag: Boolean): TAccessResponse;
+    class operator := (const Access: TAccessResponse): Boolean;
     class function Allow(const Msg: string = ''; const Code: string = ''): TAccessResponse; static;
     { 403 with this message }
     class function Deny(const Msg: string = ''; const Code: string = ''): TAccessResponse; static;
@@ -53,11 +53,11 @@ type
     Cls: TClass;
     Text: string;
     Int: Int64;
-    class operator := (V: TObject): TGateArg;
-    class operator := (V: TClass): TGateArg;
-    class operator := (V: Int64): TGateArg;
-    class operator := (const V: string): TGateArg;
-    class operator := (V: Boolean): TGateArg;
+    class operator := (Instance: TObject): TGateArg;
+    class operator := (ClassRef: TClass): TGateArg;
+    class operator := (Value: Int64): TGateArg;
+    class operator := (const Value: string): TGateArg;
+    class operator := (Flag: Boolean): TGateArg;
   end;
   TGateArgs = array of TGateArg;
 
@@ -136,7 +136,7 @@ type
     function AllowGuests: TGateAbility;
   end;
 
-  { The checks, the same in Gate and in Gate.ForUser(U) }
+  { The checks, the same in Gate and in Gate.ForUser(User) }
   TGateChecker = class(TManaged)
   protected
     function Who: TAuthenticatable; virtual; abstract;
@@ -181,8 +181,8 @@ type
     FBefore: array of TGateBefore;
     FAfter: array of TGateAfter;
     function FindAbility(const Name: string): TGateAbility;
-    function FindPolicy(C: TClass): TPolicyEntry;
-    procedure CallAbility(A: TGateAbility; User: TAuthenticatable; const Args: TGateArgs; var Access: TAccessResponse);
+    function FindPolicy(Parent: TClass): TPolicyEntry;
+    procedure CallAbility(GateAbility: TGateAbility; User: TAuthenticatable; const Args: TGateArgs; var Access: TAccessResponse);
   protected
     function Who: TAuthenticatable; override;
   public
@@ -201,7 +201,7 @@ type
     generic function DefineAccess<U: TObject>(const Ability: string; Func: specialize TGateAccess1<U>): TGateAbility; overload;
     generic function DefineAccess<U, M: TObject>(const Ability: string; Func: specialize TGateAccess2<U, M>): TGateAbility; overload;
     { Gate.Policy(TOrder, TOrderPolicy). Also applies to child classes of TOrder }
-    procedure Policy(Model: TClass; P: TPolicyClass);
+    procedure Policy(Model: TClass; APolicy: TPolicyClass);
     { authenticated users only, before and after everything }
     procedure Before(Proc: TGateBefore);
     procedure After(Proc: TGateAfter);
@@ -209,11 +209,11 @@ type
     procedure Reset;
 
     function Has(const Ability: string): Boolean;
-    function PolicyFor(C: TClass): TPolicyClass;
+    function PolicyFor(ClassRef: TClass): TPolicyClass;
     { model class named in a middleware: 'can:create,TOrder' }
     function ModelByName(const AClassName: string): TClass;
     { the same questions for another user. Needs a scope }
-    function ForUser(U: TAuthenticatable): TGateChecker;
+    function ForUser(User: TAuthenticatable): TGateChecker;
     procedure AllowIf(Condition: Boolean; const Msg: string = '');
     procedure DenyIf(Condition: Boolean; const Msg: string = '');
     { the check itself; the result is never Undecided }
@@ -236,7 +236,7 @@ type
 
 function Gate: TGate;
 { in the initialization of the policy unit: the policy itself says which model it is for }
-procedure RegisterPolicy(P: TPolicyClass);
+procedure RegisterPolicy(Policy: TPolicyClass);
 
 implementation
 
@@ -272,21 +272,21 @@ begin
   Result := Instance;
 end;
 
-procedure RegisterPolicy(P: TPolicyClass);
+procedure RegisterPolicy(Policy: TPolicyClass);
 begin
-  Instance.Policy(P.ModelClass, P);
+  Instance.Policy(Policy.ModelClass, Policy);
 end;
 
 { ---------- TAccessResponse ---------- }
 
-class operator TAccessResponse.:= (V: Boolean): TAccessResponse;
+class operator TAccessResponse.:= (Flag: Boolean): TAccessResponse;
 begin
-  if V then Result := Allow else Result := Deny;
+  if Flag then Result := Allow else Result := Deny;
 end;
 
-class operator TAccessResponse.:= (const V: TAccessResponse): Boolean;
+class operator TAccessResponse.:= (const Access: TAccessResponse): Boolean;
 begin
-  Result := V.FState = asAllowed;
+  Result := Access.FState = asAllowed;
 end;
 
 class function TAccessResponse.Allow(const Msg: string; const Code: string): TAccessResponse;
@@ -339,68 +339,68 @@ end;
 constructor EAuthorization.Create(const AAccess: TAccessResponse; const NotFoundText: string);
 var
   St: Integer;
-  S: string;
+  Text: string;
 begin
   Access := AAccess;
   St := AAccess.FStatus;
   if St = 0 then St := 403;
-  S := AAccess.FMessage;
-  if (S = '') and (St = 404) then S := NotFoundText;
-  if S = '' then S := StatusMessage(St);
-  inherited Create(St, S);
+  Text := AAccess.FMessage;
+  if (Text = '') and (St = 404) then Text := NotFoundText;
+  if Text = '' then Text := StatusMessage(St);
+  inherited Create(St, Text);
 end;
 
 { ---------- TGateArg ---------- }
 
-class operator TGateArg.:= (V: TObject): TGateArg;
+class operator TGateArg.:= (Instance: TObject): TGateArg;
 begin
   Result := Default(TGateArg);
-  Result.Obj := V;
+  Result.Obj := Instance;
 end;
 
-class operator TGateArg.:= (V: TClass): TGateArg;
+class operator TGateArg.:= (ClassRef: TClass): TGateArg;
 begin
   Result := Default(TGateArg);
-  Result.Cls := V;
+  Result.Cls := ClassRef;
 end;
 
-class operator TGateArg.:= (V: Int64): TGateArg;
+class operator TGateArg.:= (Value: Int64): TGateArg;
 begin
   Result := Default(TGateArg);
-  Result.Int := V;
-  Result.Text := IntToStr(V);
+  Result.Int := Value;
+  Result.Text := IntToStr(Value);
 end;
 
-class operator TGateArg.:= (const V: string): TGateArg;
+class operator TGateArg.:= (const Value: string): TGateArg;
 begin
   Result := Default(TGateArg);
-  Result.Text := V;
-  Result.Int := StrToInt64Def(V, 0);
+  Result.Text := Value;
+  Result.Int := StrToInt64Def(Value, 0);
 end;
 
-class operator TGateArg.:= (V: Boolean): TGateArg;
+class operator TGateArg.:= (Flag: Boolean): TGateArg;
 begin
   Result := Default(TGateArg);
-  Result.Int := Ord(V);
-  Result.Text := IntToStr(Ord(V));
+  Result.Int := Ord(Flag);
+  Result.Text := IntToStr(Ord(Flag));
 end;
 
 { ---------- TPolicyBase ---------- }
 
 { 'force-delete', 'forceDelete' and 'ForceDelete' are the same thing }
-function SameAbility(const A, B: string): Boolean;
+function SameAbility(const Left, Right: string): Boolean;
 var
-  I, J: Integer;
+  Index, Slot: Integer;
 begin
-  I := 1;
-  J := 1;
+  Index := 1;
+  Slot := 1;
   repeat
-    while (I <= Length(A)) and (A[I] in ['-', '_']) do Inc(I);
-    while (J <= Length(B)) and (B[J] in ['-', '_']) do Inc(J);
-    if (I > Length(A)) or (J > Length(B)) then Exit((I > Length(A)) and (J > Length(B)));
-    if UpCase(A[I]) <> UpCase(B[J]) then Exit(False);
-    Inc(I);
-    Inc(J);
+    while (Index <= Length(Left)) and (Left[Index] in ['-', '_']) do Inc(Index);
+    while (Slot <= Length(Right)) and (Right[Slot] in ['-', '_']) do Inc(Slot);
+    if (Index > Length(Left)) or (Slot > Length(Right)) then Exit((Index > Length(Left)) and (Slot > Length(Right)));
+    if UpCase(Left[Index]) <> UpCase(Right[Slot]) then Exit(False);
+    Inc(Index);
+    Inc(Slot);
   until False;
 end;
 
@@ -511,16 +511,16 @@ end;
 
 procedure TPolicy.Describe;
 var
-  U: TUserMethod;
-  M: TModelMethod;
+  UserMethod: TUserMethod;
+  ModelMethod: TModelMethod;
 begin
-  U := @ViewAny; AddMethod('viewAny', TMethod(U).Code, CodePointer(@TPolicy.ViewAny), 1);
-  M := @View; AddMethod('view', TMethod(M).Code, CodePointer(@TPolicy.View), 2);
-  U := @New; AddMethod('create', TMethod(U).Code, CodePointer(@TPolicy.New), 1);
-  M := @Update; AddMethod('update', TMethod(M).Code, CodePointer(@TPolicy.Update), 2);
-  M := @Delete; AddMethod('delete', TMethod(M).Code, CodePointer(@TPolicy.Delete), 2);
-  M := @Restore; AddMethod('restore', TMethod(M).Code, CodePointer(@TPolicy.Restore), 2);
-  M := @ForceDelete; AddMethod('forceDelete', TMethod(M).Code, CodePointer(@TPolicy.ForceDelete), 2);
+  UserMethod := @ViewAny; AddMethod('viewAny', TMethod(UserMethod).Code, CodePointer(@TPolicy.ViewAny), 1);
+  ModelMethod := @View; AddMethod('view', TMethod(ModelMethod).Code, CodePointer(@TPolicy.View), 2);
+  UserMethod := @New; AddMethod('create', TMethod(UserMethod).Code, CodePointer(@TPolicy.New), 1);
+  ModelMethod := @Update; AddMethod('update', TMethod(ModelMethod).Code, CodePointer(@TPolicy.Update), 2);
+  ModelMethod := @Delete; AddMethod('delete', TMethod(ModelMethod).Code, CodePointer(@TPolicy.Delete), 2);
+  ModelMethod := @Restore; AddMethod('restore', TMethod(ModelMethod).Code, CodePointer(@TPolicy.Restore), 2);
+  ModelMethod := @ForceDelete; AddMethod('forceDelete', TMethod(ModelMethod).Code, CodePointer(@TPolicy.ForceDelete), 2);
   Abilities;
 end;
 
@@ -532,59 +532,59 @@ end;
 
 function TPolicy.CallMethod(const Code: CodePointer; Kind: Integer; User: TObject; const Args: TGateArgs): TAccessResponse;
 var
-  M: TMethod;
+  Method: TMethod;
 begin
   if (User <> nil) and not (User is TUser) then WrongArgument('expected another user type, got ' + User.ClassName);
-  M.Code := Code;
-  M.Data := Self;
-  if Kind = 1 then Exit(TUserMethod(M)(TUser(User)));
+  Method.Code := Code;
+  Method.Data := Self;
+  if Kind = 1 then Exit(TUserMethod(Method)(TUser(User)));
   if (Args = nil) or (Args[0].Obj = nil) then WrongArgument('this ability needs the object, not just the class');
   if not (Args[0].Obj is TModel) then WrongArgument('object of another class: ' + Args[0].Obj.ClassName);
-  if Kind = 2 then Result := TModelMethod(M)(TUser(User), TModel(Args[0].Obj))
-  else Result := TArgsMethod(M)(TUser(User), TModel(Args[0].Obj), Args);
+  if Kind = 2 then Result := TModelMethod(Method)(TUser(User), TModel(Args[0].Obj))
+  else Result := TArgsMethod(Method)(TUser(User), TModel(Args[0].Obj), Args);
 end;
 
 { ---------- TGateChecker ---------- }
 
-function OneArg(const V: TGateArg): TGateArgs;
+function OneArg(const Arg: TGateArg): TGateArgs;
 begin
   Result := nil;
   SetLength(Result, 1);
-  Result[0] := V;
+  Result[0] := Arg;
 end;
 
-function CopyArgs(const A: array of TGateArg): TGateArgs;
+function CopyArgs(const Args: array of TGateArg): TGateArgs;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := A[I];
+  SetLength(Result, Length(Args));
+  for I := 0 to High(Args) do Result[I] := Args[I];
 end;
 
 { A 404 from here must match the one for a record that does not exist, or it gives away that the record exists }
 function NotFoundText(const Args: TGateArgs): string;
 var
-  R: TRequest;
+  Request: TRequest;
   Param, Value: string;
 begin
   Result := '';
   if (Args = nil) or not (Args[0].Obj is TBindable) then Exit;
   Value := '';
-  R := CurrentRequest;
-  if (R <> nil) and (R.CurrentRoute <> nil) then
-    for Param in R.CurrentRoute.ParamNames do
-      if R.BoundModel(Param) = Args[0].Obj then Value := R.Route(Param);
+  Request := CurrentRequest;
+  if (Request <> nil) and (Request.CurrentRoute <> nil) then
+    for Param in Request.CurrentRoute.ParamNames do
+      if Request.BoundModel(Param) = Args[0].Obj then Value := Request.Route(Param);
   if Value = '' then Value := TBindable(Args[0].Obj).GetRouteKey;
   Result := Trans('http.model_not_found', ['model', Copy(Args[0].Obj.ClassName, 2, MaxInt), 'id', Value]);
 end;
 
 procedure Require(User: TAuthenticatable; const Ability: string; const Args: TGateArgs);
 var
-  R: TAccessResponse;
+  Access: TAccessResponse;
 begin
-  R := Instance.Evaluate(User, Ability, Args);
-  if R.Denied then raise EAuthorization.Create(R, NotFoundText(Args));
+  Access := Instance.Evaluate(User, Ability, Args);
+  if Access.Denied then raise EAuthorization.Create(Access, NotFoundText(Args));
 end;
 
 function TGateChecker.Inspect(const Ability: string): TAccessResponse;
@@ -743,15 +743,15 @@ begin
 end;
 
 { the class itself or its nearest ancestor that has a policy }
-function TGate.FindPolicy(C: TClass): TPolicyEntry;
+function TGate.FindPolicy(Parent: TClass): TPolicyEntry;
 var
   I: Integer;
 begin
-  while C <> nil do
+  while Parent <> nil do
   begin
     for I := 0 to High(FPolicies) do
-      if FPolicies[I].FModel = C then Exit(FPolicies[I]);
-    C := C.ClassParent;
+      if FPolicies[I].FModel = Parent then Exit(FPolicies[I]);
+    Parent := Parent.ClassParent;
   end;
   Result := nil;
 end;
@@ -804,38 +804,38 @@ begin
   Result := Add(Ability, CodePointer(Func), 2, U, M);
 end;
 
-procedure TGate.Policy(Model: TClass; P: TPolicyClass);
+procedure TGate.Policy(Model: TClass; APolicy: TPolicyClass);
 var
-  E: TPolicyEntry;
+  PolicyEntry: TPolicyEntry;
   Sample: TPolicyBase;
   I: Integer;
   Old: TScope;
 begin
-  if not Model.InheritsFrom(P.ModelClass) then
-    raise EGate.CreateFmt('%s is a policy for %s, not for %s', [P.ClassName, P.ModelClass.ClassName, Model.ClassName]);
-  E := nil;
+  if not Model.InheritsFrom(APolicy.ModelClass) then
+    raise EGate.CreateFmt('%s is a policy for %s, not for %s', [APolicy.ClassName, APolicy.ModelClass.ClassName, Model.ClassName]);
+  PolicyEntry := nil;
   for I := 0 to High(FPolicies) do
-    if FPolicies[I].FModel = Model then E := FPolicies[I];
-  if E = nil then
+    if FPolicies[I].FModel = Model then PolicyEntry := FPolicies[I];
+  if PolicyEntry = nil then
   begin
-    E := TPolicyEntry.Create;
+    PolicyEntry := TPolicyEntry.Create;
     SetLength(FPolicies, Length(FPolicies) + 1);
-    FPolicies[High(FPolicies)] := E;
+    FPolicies[High(FPolicies)] := PolicyEntry;
   end;
-  E.FModel := Model;
-  E.FPolicy := P;
+  PolicyEntry.FModel := Model;
+  PolicyEntry.FPolicy := APolicy;
   { just to find out which methods exist }
   Old := SwitchScope(nil);
   try
-    Sample := P.Create;
+    Sample := APolicy.Create;
     try
       Sample.Describe;
-      SetLength(E.FMethods, Length(Sample.FList));
+      SetLength(PolicyEntry.FMethods, Length(Sample.FList));
       for I := 0 to High(Sample.FList) do
       begin
-        E.FMethods[I].Name := Sample.FList[I].Name;
-        E.FMethods[I].Code := Sample.FList[I].Code;
-        E.FMethods[I].Kind := Sample.FList[I].Kind;
+        PolicyEntry.FMethods[I].Name := Sample.FList[I].Name;
+        PolicyEntry.FMethods[I].Code := Sample.FList[I].Code;
+        PolicyEntry.FMethods[I].Kind := Sample.FList[I].Kind;
       end;
     finally
       Sample.Free;
@@ -862,12 +862,12 @@ begin
   Result := FindAbility(Ability) <> nil;
 end;
 
-function TGate.PolicyFor(C: TClass): TPolicyClass;
+function TGate.PolicyFor(ClassRef: TClass): TPolicyClass;
 var
-  E: TPolicyEntry;
+  PolicyEntry: TPolicyEntry;
 begin
-  E := FindPolicy(C);
-  if E = nil then Result := nil else Result := E.FPolicy;
+  PolicyEntry := FindPolicy(ClassRef);
+  if PolicyEntry = nil then Result := nil else Result := PolicyEntry.FPolicy;
 end;
 
 function TGate.ModelByName(const AClassName: string): TClass;
@@ -880,14 +880,14 @@ begin
   Result := Middlewares.ModelByName(AClassName);
 end;
 
-function TGate.ForUser(U: TAuthenticatable): TGateChecker;
+function TGate.ForUser(User: TAuthenticatable): TGateChecker;
 var
-  G: TUserGate;
+  UserGate: TUserGate;
 begin
   Scope;
-  G := TUserGate.Create;
-  G.FUser := U;
-  Result := G;
+  UserGate := TUserGate.Create;
+  UserGate.FUser := User;
+  Result := UserGate;
 end;
 
 procedure TGate.AllowIf(Condition: Boolean; const Msg: string);
@@ -900,36 +900,36 @@ begin
   if Condition then raise EAuthorization.Create(TAccessResponse.Deny(Msg));
 end;
 
-procedure TGate.CallAbility(A: TGateAbility; User: TAuthenticatable; const Args: TGateArgs; var Access: TAccessResponse);
+procedure TGate.CallAbility(GateAbility: TGateAbility; User: TAuthenticatable; const Args: TGateArgs; var Access: TAccessResponse);
 var
   Model: TObject;
 begin
-  if (User = nil) and not A.FGuests then Exit;
-  if (User <> nil) and not (User is A.FUser) then
-    raise EGate.CreateFmt('Gate %s expects %s, the user is %s', [A.FName, A.FUser.ClassName, User.ClassName]);
+  if (User = nil) and not GateAbility.FGuests then Exit;
+  if (User <> nil) and not (User is GateAbility.FUser) then
+    raise EGate.CreateFmt('Gate %s expects %s, the user is %s', [GateAbility.FName, GateAbility.FUser.ClassName, User.ClassName]);
   Model := nil;
-  if A.FModel <> nil then
+  if GateAbility.FModel <> nil then
   begin
     if Args <> nil then Model := Args[0].Obj;
-    if not (Model is A.FModel) then raise EGate.CreateFmt('Gate %s needs a %s object', [A.FName, A.FModel.ClassName]);
+    if not (Model is GateAbility.FModel) then raise EGate.CreateFmt('Gate %s needs a %s object', [GateAbility.FName, GateAbility.FModel.ClassName]);
   end;
-  case A.FKind of
-    gkUser: Access := TAccess1(A.FCode)(User);
-    gkModel: Access := TAccess2(A.FCode)(User, Model);
-    gkArgs: Access := TGateArgsFunc(A.FCode)(User, Args);
-    gkBool: Access := TBool1(A.FCode)(User);
-    gkBoolModel: Access := TBool2(A.FCode)(User, Model);
+  case GateAbility.FKind of
+    gkUser: Access := TAccess1(GateAbility.FCode)(User);
+    gkModel: Access := TAccess2(GateAbility.FCode)(User, Model);
+    gkArgs: Access := TGateArgsFunc(GateAbility.FCode)(User, Args);
+    gkBool: Access := TBool1(GateAbility.FCode)(User);
+    gkBoolModel: Access := TBool2(GateAbility.FCode)(User, Model);
   end;
 end;
 
 function TGate.Evaluate(User: TAuthenticatable; const Ability: string; const Args: TGateArgs): TAccessResponse;
 var
   Access: TAccessResponse;
-  E: TPolicyEntry;
-  A: TGateAbility;
-  P: TPolicyBase;
-  C: TClass;
-  I, M: Integer;
+  PolicyEntry: TPolicyEntry;
+  GateAbility: TGateAbility;
+  Rules: TPolicyBase;
+  ClassRef: TClass;
+  I, Number: Integer;
 begin
   Access := Default(TAccessResponse);
   try
@@ -942,34 +942,34 @@ begin
 
     if Access.Undecided then
     begin
-      M := -1;
-      E := nil;
+      Number := -1;
+      PolicyEntry := nil;
       if Args <> nil then
       begin
-        C := Args[0].Cls;
-        if Args[0].Obj <> nil then C := Args[0].Obj.ClassType;
-        E := FindPolicy(C);
-        if E <> nil then M := E.Find(Ability);
+        ClassRef := Args[0].Cls;
+        if Args[0].Obj <> nil then ClassRef := Args[0].Obj.ClassType;
+        PolicyEntry := FindPolicy(ClassRef);
+        if PolicyEntry <> nil then Number := PolicyEntry.Find(Ability);
       end;
-      if M >= 0 then
+      if Number >= 0 then
       begin
         Scope;
-        P := TPolicyBase(Container.MakeClass(E.FPolicy));
-        if (User <> nil) or P.AllowsGuests(Ability) then
+        Rules := TPolicyBase(Container.MakeClass(PolicyEntry.FPolicy));
+        if (User <> nil) or Rules.AllowsGuests(Ability) then
         begin
-          if User <> nil then P.CallBefore(User, Ability, Access);
-          if Access.Undecided then Access := P.CallMethod(E.FMethods[M].Code, E.FMethods[M].Kind, User, Args);
+          if User <> nil then Rules.CallBefore(User, Ability, Access);
+          if Access.Undecided then Access := Rules.CallMethod(PolicyEntry.FMethods[Number].Code, PolicyEntry.FMethods[Number].Kind, User, Args);
         end;
       end
       else
       begin
-        A := FindAbility(Ability);
-        if A <> nil then CallAbility(A, User, Args, Access);
+        GateAbility := FindAbility(Ability);
+        if GateAbility <> nil then CallAbility(GateAbility, User, Args, Access);
       end;
     end;
   except
     { a policy can call Gate.Authorize }
-    on X: EAuthorization do Access := X.Access;
+    on Failure: EAuthorization do Access := Failure.Access;
   end;
   if Access.Undecided then Access := TAccessResponse.Deny;
   if User <> nil then
@@ -1004,8 +1004,8 @@ var
   List: TGateArgs;
   I: Integer;
   Name, Known: string;
-  C: TClass;
-  M: TBindable;
+  ClassRef: TClass;
+  Bindable: TBindable;
   Found: Boolean;
 begin
   Result := nil;
@@ -1015,18 +1015,18 @@ begin
   for I := 1 to High(Params) do
   begin
     Name := Trim(Params[I]);
-    C := Instance.ModelByName(Name);
-    if C <> nil then
+    ClassRef := Instance.ModelByName(Name);
+    if ClassRef <> nil then
     begin
-      List[I - 1] := C;
+      List[I - 1] := ClassRef;
       Continue;
     end;
     Found := False;
     for Known in Request.CurrentRoute.ParamNames do Found := Found or (Known = Name);
     if not Found then
       raise EGate.CreateFmt('can:%s,%s: not a route parameter or a model with a policy', [Params[0], Name]);
-    M := Request.BoundModel(Name);
-    if M <> nil then List[I - 1] := M else List[I - 1] := Request.Route(Name);
+    Bindable := Request.BoundModel(Name);
+    if Bindable <> nil then List[I - 1] := Bindable else List[I - 1] := Request.Route(Name);
   end;
   Require(Request.User(), Params[0], List);
 end;
@@ -1035,16 +1035,16 @@ end;
 function CanRule(const Attribute: string; Value: TJson; const Params: TStringArray): Boolean;
 var
   Args: TGateArgs;
-  C: TClass;
+  ClassRef: TClass;
 begin
   if (Params = nil) or (Value = nil) or (Value.Kind in [jkObject, jkArray, jkNull]) then Exit(False);
   Args := nil;
   if Length(Params) > 1 then
   begin
-    C := Instance.ModelByName(Params[1]);
-    if C = nil then raise EGate.Create('can rule: model without a policy: ' + Params[1]);
+    ClassRef := Instance.ModelByName(Params[1]);
+    if ClassRef = nil then raise EGate.Create('can rule: model without a policy: ' + Params[1]);
     SetLength(Args, 2);
-    Args[0] := C;
+    Args[0] := ClassRef;
   end
   else
     SetLength(Args, 1);

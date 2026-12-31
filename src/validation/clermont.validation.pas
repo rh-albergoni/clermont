@@ -1,9 +1,9 @@
 { Validation, independent of HTTP.
 
-    V := Validator.Make(Data, ['name', 'required|string|max:100',
+    Validation := Validator.Make(Data, ['name', 'required|string|max:100',
       'email', 'required|email|' + Rule.Unique('customers').Ignore(Id), 'items.*.qty', 'required|integer|min:1']);
-    V.Validate;                 raises EValidation (422) with the messages
-    Clean := V.Validated;       only the fields that have rules
+    Validation.Validate;                 raises EValidation (422) with the messages
+    Clean := Validation.Validated;       only the fields that have rules
 
   Needs an open scope. One instance per validation, used by one thread. }
 unit Clermont.Validation;
@@ -174,54 +174,54 @@ type
     procedure Expand(Seg: Integer);
     procedure Current(Entry: Integer);
     procedure ApplyRules(ASet: TRuleSet; var Failed: Boolean);
-    function Check(R: TCompiledRule): Boolean;
-    function CheckMore(R: TCompiledRule): Boolean;
+    function Check(ARule: TCompiledRule): Boolean;
+    function CheckMore(ARule: TCompiledRule): Boolean;
     function Overlapping(Entry: Integer; out Failed: Boolean): Boolean;
-    function CheckAnyOf(R: TCompiledRule): Boolean;
-    function CheckPassword(R: TCompiledRule): Boolean;
-    function CheckFile(R: TCompiledRule): Boolean;
-    function CheckDimensions(R: TCompiledRule; F: TUploadedFile): Boolean;
-    function CheckDates(R: TCompiledRule): Boolean;
-    function CheckCompare(R: TCompiledRule): Boolean;
-    function CheckCustom(R: TCompiledRule): Boolean;
-    function CheckDistinct(R: TCompiledRule): Boolean;
-    function CheckInArray(R: TCompiledRule): Boolean;
-    function CheckPresence(R: TCompiledRule): Boolean;
-    function CheckArrayKeys(R: TCompiledRule): Boolean;
+    function CheckAnyOf(ARule: TCompiledRule): Boolean;
+    function CheckPassword(ARule: TCompiledRule): Boolean;
+    function CheckFile(ARule: TCompiledRule): Boolean;
+    function CheckDimensions(ARule: TCompiledRule; UploadedFile: TUploadedFile): Boolean;
+    function CheckDates(ARule: TCompiledRule): Boolean;
+    function CheckCompare(ARule: TCompiledRule): Boolean;
+    function CheckCustom(CustomRule: TCompiledRule): Boolean;
+    function CheckDistinct(ARule: TCompiledRule): Boolean;
+    function CheckInArray(ARule: TCompiledRule): Boolean;
+    function CheckPresence(ARule: TCompiledRule): Boolean;
+    function CheckArrayKeys(ARule: TCompiledRule): Boolean;
     procedure CustomFail(const Message: string);
     function Step(Node: TJson; const Seg: string; Index: Integer): TJson;
     function Large(Node: TJson): TLargeNode;
     function NewLarge(Node: TJson): TLargeNode;
     function LastOfKey(Parent, Item: TJson): Boolean;
     { value of another field, using the current field's wildcards }
-    function Field(P: TFieldPath): TJson;
-    function FieldName(P: TFieldPath): string;
-    function SegName(I: Integer): string;
+    function Field(APath: TFieldPath): TJson;
+    function FieldName(APath: TFieldPath): string;
+    function SegName(Index: Integer): string;
     function CurrentName: string;
     function KeyAt(Level: Integer): string;
-    function ConcreteMatch(P: TFieldPath): Boolean;
+    function ConcreteMatch(APath: TFieldPath): Boolean;
     function IsExcluded: Boolean;
     procedure Exclude;
-    function SizeOrder(Node: TJson; const N: TNumParam; out Order: Integer): Boolean;
-    function OtherMatches(R: TCompiledRule): Boolean;
-    procedure Gather(P: TFieldPath; Seg: Integer; Node: TJson; ASet: TValueSet; Mode: Integer);
-    function ValuesOf(R: TCompiledRule; P: TFieldPath; Mode: Integer; out Fresh: Boolean): TValueSet;
-    procedure Batch(R: TCompiledRule; ASet: TValueSet; const Q: TPresenceQuery);
-    function Ask(const Q: TPresenceQuery): Int64;
-    procedure FailRule(R: TCompiledRule; const Key: string);
+    function SizeOrder(Node: TJson; const Operand: TNumParam; out Order: Integer): Boolean;
+    function OtherMatches(ARule: TCompiledRule): Boolean;
+    procedure Gather(APath: TFieldPath; Seg: Integer; Node: TJson; ASet: TValueSet; Mode: Integer);
+    function ValuesOf(ARule: TCompiledRule; APath: TFieldPath; Mode: Integer; out Fresh: Boolean): TValueSet;
+    procedure Batch(ARule: TCompiledRule; ASet: TValueSet; const PresenceQuery: TPresenceQuery);
+    function Ask(const PresenceQuery: TPresenceQuery): Int64;
+    procedure FailRule(ARule: TCompiledRule; const Key: string);
     function Template(const Key: string; Size: Boolean): string;
     function InlineMessage(const Key: string; out Msg: string): Boolean;
-    function Replacements(R: TCompiledRule; const Text: string): TStringArray;
+    function Replacements(ARule: TCompiledRule; const Text: string): TStringArray;
     function Display(const Name, Pattern: string): string;
-    function DisplayField(P: TFieldPath): string;
+    function DisplayField(APath: TFieldPath): string;
     function DisplayValue(const AField, Value: string): string;
     function SizeType: string;
     procedure CheckUnknown(Node: TJson; const Active: array of Integer; Depth: Integer; const Prefix: string);
     function Build(Node, Parent: TJson; const Active: array of Integer; Depth: Integer): TJson;
     function Copy_(Node: TJson): TJson;
     function IsOut(Node: TJson): Boolean;
-    function Expands(E, Seg: Integer; Node, Parent: TJson): Boolean;
-    function Applies(E: Integer; Node, Parent: TJson): Boolean;
+    function Expands(EntryIndex, Seg: Integer; Node, Parent: TJson): Boolean;
+    function Applies(EntryIndex: Integer; Node, Parent: TJson): Boolean;
     function Bag: TMessageBag;
     function Data_: TJson;
   public
@@ -232,7 +232,7 @@ type
     function StopOnFirstFailure(Value: Boolean = True): TValidator;
     { rejects submitted fields that have no rule }
     function FailOnUnknownFields(Value: Boolean = True): TValidator;
-    { runs after the rules, with or without errors: use V.Errors.Add }
+    { runs after the rules, with or without errors: use Validation.Errors.Add }
     function After(Hook: TValidatorHook): TValidator;
     { rules that only apply if the condition is true }
     function Sometimes(const AField, ARules: string; Condition: TRuleCondition): TValidator; overload;
@@ -292,9 +292,9 @@ type
     function WhereNotIn(const Column: string; const Values: array of const): TDatabaseRule;
     function WithoutTrashed(const Column: string = 'deleted_at'): TDatabaseRule;
     function OnlyTrashed(const Column: string = 'deleted_at'): TDatabaseRule;
-    class operator := (const R: TDatabaseRule): string;
-    class operator + (const A: string; const R: TDatabaseRule): string;
-    class operator + (const R: TDatabaseRule; const A: string): string;
+    class operator := (const DatabaseRule: TDatabaseRule): string;
+    class operator + (const Text: string; const DatabaseRule: TDatabaseRule): string;
+    class operator + (const DatabaseRule: TDatabaseRule; const Text: string): string;
   end;
 
   { chained rules: Rule.Str.Min(3).Max(50), Rule.Numeric.Between(1, 9), Rule.Date.After('today') }
@@ -302,14 +302,14 @@ type
   private
     FText: string;
     function Add(const Name: string): TFluentRule;
-    function AddNumber(const Name: string; V: Double): TFluentRule;
-    function AddList(const Name: string; const V: array of string): TFluentRule;
+    function AddNumber(const Name: string; Number: Double): TFluentRule;
+    function AddList(const Name: string; const Items: array of string): TFluentRule;
   public
     { size: characters, value, items or KB, depending on the type }
-    function Min(V: Double): TFluentRule;
-    function Max(V: Double): TFluentRule;
-    function Between(A, B: Double): TFluentRule;
-    function Exactly(V: Double): TFluentRule;
+    function Min(Number: Double): TFluentRule;
+    function Max(Number: Double): TFluentRule;
+    function Between(Lowest, Highest: Double): TFluentRule;
+    function Exactly(Number: Double): TFluentRule;
     { strings }
     function Alpha(OnlyAscii: Boolean = False): TFluentRule;
     function AlphaDash(OnlyAscii: Boolean = False): TFluentRule;
@@ -317,15 +317,15 @@ type
     function Ascii: TFluentRule;
     function Lowercase: TFluentRule;
     function Uppercase: TFluentRule;
-    function StartsWith(const V: array of string): TFluentRule;
-    function EndsWith(const V: array of string): TFluentRule;
-    function DoesntStartWith(const V: array of string): TFluentRule;
-    function DoesntEndWith(const V: array of string): TFluentRule;
+    function StartsWith(const Items: array of string): TFluentRule;
+    function EndsWith(const Items: array of string): TFluentRule;
+    function DoesntStartWith(const Items: array of string): TFluentRule;
+    function DoesntEndWith(const Items: array of string): TFluentRule;
     { numbers }
     function Decimal(AMin: Integer; AMax: Integer = -1): TFluentRule;
-    function Digits(V: Integer): TFluentRule;
-    function DigitsBetween(A, B: Integer): TFluentRule;
-    function MultipleOf(V: Double): TFluentRule;
+    function Digits(Value: Integer): TFluentRule;
+    function DigitsBetween(Lowest, Highest: Integer): TFluentRule;
+    function MultipleOf(Number: Double): TFluentRule;
     function GreaterThan(const Field: string): TFluentRule;
     function GreaterThanOrEqualTo(const Field: string): TFluentRule;
     function LessThan(const Field: string): TFluentRule;
@@ -333,44 +333,44 @@ type
     function Same(const Field: string): TFluentRule;
     function Different(const Field: string): TFluentRule;
     { dates: text, another field or today, +7 days... }
-    function After(const D: string): TFluentRule; overload;
-    function After(D: TDateTime): TFluentRule; overload;
-    function AfterOrEqual(const D: string): TFluentRule; overload;
-    function AfterOrEqual(D: TDateTime): TFluentRule; overload;
-    function Before(const D: string): TFluentRule; overload;
-    function Before(D: TDateTime): TFluentRule; overload;
-    function BeforeOrEqual(const D: string): TFluentRule; overload;
-    function BeforeOrEqual(D: TDateTime): TFluentRule; overload;
+    function After(const Text: string): TFluentRule; overload;
+    function After(Moment: TDateTime): TFluentRule; overload;
+    function AfterOrEqual(const Text: string): TFluentRule; overload;
+    function AfterOrEqual(Moment: TDateTime): TFluentRule; overload;
+    function Before(const Text: string): TFluentRule; overload;
+    function Before(Moment: TDateTime): TFluentRule; overload;
+    function BeforeOrEqual(const Text: string): TFluentRule; overload;
+    function BeforeOrEqual(Moment: TDateTime): TFluentRule; overload;
     function AfterToday: TFluentRule;
     function TodayOrAfter: TFluentRule;
     function BeforeToday: TFluentRule;
     function TodayOrBefore: TFluentRule;
     function Past: TFluentRule;
     function Future: TFluentRule;
-    class operator := (const R: TFluentRule): string;
-    class operator + (const A: string; const R: TFluentRule): string;
-    class operator + (const R: TFluentRule; const A: string): string;
+    class operator := (const FluentRule: TFluentRule): string;
+    class operator + (const Text: string; const FluentRule: TFluentRule): string;
+    class operator + (const FluentRule: TFluentRule; const Text: string): string;
   end;
 
   TDimensionsRule = record
   private
     FText: string;
-    function Add(const Name: string; V: Double): TDimensionsRule;
+    function Add(const Name: string; Number: Double): TDimensionsRule;
   public
-    function Width(V: Integer): TDimensionsRule;
-    function Height(V: Integer): TDimensionsRule;
-    function MinWidth(V: Integer): TDimensionsRule;
-    function MinHeight(V: Integer): TDimensionsRule;
-    function MaxWidth(V: Integer): TDimensionsRule;
-    function MaxHeight(V: Integer): TDimensionsRule;
+    function Width(Value: Integer): TDimensionsRule;
+    function Height(Value: Integer): TDimensionsRule;
+    function MinWidth(Value: Integer): TDimensionsRule;
+    function MinHeight(Value: Integer): TDimensionsRule;
+    function MaxWidth(Value: Integer): TDimensionsRule;
+    function MaxHeight(Value: Integer): TDimensionsRule;
     { width / height: 3 / 2 }
-    function Ratio(V: Double): TDimensionsRule;
-    function MinRatio(V: Double): TDimensionsRule;
-    function MaxRatio(V: Double): TDimensionsRule;
-    function RatioBetween(A, B: Double): TDimensionsRule;
-    class operator := (const R: TDimensionsRule): string;
-    class operator + (const A: string; const R: TDimensionsRule): string;
-    class operator + (const R: TDimensionsRule; const A: string): string;
+    function Ratio(Number: Double): TDimensionsRule;
+    function MinRatio(Number: Double): TDimensionsRule;
+    function MaxRatio(Number: Double): TDimensionsRule;
+    function RatioBetween(Lowest, Highest: Double): TDimensionsRule;
+    class operator := (const Rule: TDimensionsRule): string;
+    class operator + (const Text: string; const Rule: TDimensionsRule): string;
+    class operator + (const Rule: TDimensionsRule; const Text: string): string;
   end;
 
   { the value must be the name of an enumeration item, as the framework writes it in JSON }
@@ -383,9 +383,9 @@ type
     { Only([Ord(stActive), Ord(stPending)]) }
     function Only(const Items: array of Integer): TEnumRule;
     function AllExcept(const Items: array of Integer): TEnumRule;
-    class operator := (const R: TEnumRule): string;
-    class operator + (const A: string; const R: TEnumRule): string;
-    class operator + (const R: TEnumRule; const A: string): string;
+    class operator := (const EnumRule: TEnumRule): string;
+    class operator + (const Value: string; const EnumRule: TEnumRule): string;
+    class operator + (const EnumRule: TEnumRule; const Value: string): string;
   end;
 
   TPasswordRule = record
@@ -395,16 +395,16 @@ type
     function Text: string;
     function Add(const Option: string): TPasswordRule;
   public
-    function Max(V: Integer): TPasswordRule;
+    function Max(Value: Integer): TPasswordRule;
     function Letters: TPasswordRule;
     function MixedCase: TPasswordRule;
     function Numbers: TPasswordRule;
     function Symbols: TPasswordRule;
     { needs the UncompromisedVerifier hook }
     function Uncompromised(Threshold: Integer = 0): TPasswordRule;
-    class operator := (const R: TPasswordRule): string;
-    class operator + (const A: string; const R: TPasswordRule): string;
-    class operator + (const R: TPasswordRule; const A: string): string;
+    class operator := (const PasswordRule: TPasswordRule): string;
+    class operator + (const Value: string; const PasswordRule: TPasswordRule): string;
+    class operator + (const PasswordRule: TPasswordRule; const Value: string): string;
   end;
 
   { "File" is a reserved word in Pascal: use Rule.FileTypes, Rule.AnyFile or Rule.Image }
@@ -412,7 +412,7 @@ type
   private
     FText, FMin, FMax: string;
     function Text: string;
-    function Add(const S: string): TFileRule;
+    function Add(const Content: string): TFileRule;
   public
     { KB, or text with a unit: '500kb', '10mb' (1 mb = 1000 KB) }
     function Min(Kb: Integer): TFileRule; overload;
@@ -421,10 +421,10 @@ type
     function Max(const Size: string): TFileRule; overload;
     function Extensions(const List: array of string): TFileRule;
     function Encoding(const Name: string): TFileRule;
-    function Dimensions(const D: TDimensionsRule): TFileRule;
-    class operator := (const R: TFileRule): string;
-    class operator + (const A: string; const R: TFileRule): string;
-    class operator + (const R: TFileRule; const A: string): string;
+    function Dimensions(const Rule: TDimensionsRule): TFileRule;
+    class operator := (const FileRule: TFileRule): string;
+    class operator + (const Value: string; const FileRule: TFileRule): string;
+    class operator + (const FileRule: TFileRule; const Value: string): string;
   end;
 
   TEmailRule = record
@@ -437,9 +437,9 @@ type
     { needs the DnsLookup hook }
     function ValidateMxRecord: TEmailRule;
     function WithNativeValidation: TEmailRule;
-    class operator := (const R: TEmailRule): string;
-    class operator + (const A: string; const R: TEmailRule): string;
-    class operator + (const R: TEmailRule; const A: string): string;
+    class operator := (const EmailRule: TEmailRule): string;
+    class operator + (const Text: string; const EmailRule: TEmailRule): string;
+    class operator + (const EmailRule: TEmailRule; const Text: string): string;
   end;
 
   Rule = class
@@ -489,7 +489,7 @@ type
   public
     class function Min(Size: Integer): TPasswordRule; static;
     { default rule of the app. Call SetDefaults at boot only }
-    class procedure SetDefaults(const R: TPasswordRule); static;
+    class procedure SetDefaults(const PasswordRule: TPasswordRule); static;
     class function Defaults: string; static;
   end;
 
@@ -498,7 +498,7 @@ type
 var
   { ---- hooks, set at boot ---- }
   { how many distinct values of Column exist among Values. Set by Clermont.Validation.Db }
-  PresenceVerifier: function(const Q: TPresenceQuery): Int64 = nil;
+  PresenceVerifier: function(const PresenceQuery: TPresenceQuery): Int64 = nil;
   { does the password match the signed-in user's? Guard = the rule argument. Set by the auth module }
   CurrentPasswordVerifier: function(const APassword, Guard: string): Boolean = nil;
   { does the name have an A/AAAA (dnsAddress) or MX (dnsMail) record? }
@@ -551,193 +551,193 @@ end;
 
 { ---------- values ---------- }
 
-function IsFile(N: TJson): Boolean; inline;
+function IsFile(Node: TJson): Boolean; inline;
 begin
-  Result := N.ClassType = TUploadedValue;
+  Result := Node.ClassType = TUploadedValue;
 end;
 
-function IsNull(N: TJson): Boolean; inline;
+function IsNull(Node: TJson): Boolean; inline;
 begin
-  Result := (N = nil) or (N.Kind = jkNull);
+  Result := (Node = nil) or (Node.Kind = jkNull);
 end;
 
-function IsContainer(N: TJson): Boolean; inline;
+function IsContainer(Node: TJson): Boolean; inline;
 begin
-  Result := (N <> nil) and (N.Kind in [jkArray, jkObject]);
+  Result := (Node <> nil) and (Node.Kind in [jkArray, jkObject]);
 end;
 
 { a number, or numeric text that TryFloat can read }
-function IsNumeric(N: TJson): Boolean;
+function IsNumeric(Node: TJson): Boolean;
 var
-  F: Double;
+  Number: Double;
 begin
-  if (N = nil) or IsFile(N) then Exit(False);
-  case N.Kind of
-    jkNumber: Result := N.TryFloat(F);
-    jkString: Result := (Length(N.Text) < 400) and IsNumberText(N.Text) and N.TryFloat(F);
+  if (Node = nil) or IsFile(Node) then Exit(False);
+  case Node.Kind of
+    jkNumber: Result := Node.TryFloat(Number);
+    jkString: Result := (Length(Node.Text) < 400) and IsNumberText(Node.Text) and Node.TryFloat(Number);
   else
     Result := False;
   end;
 end;
 
 { value as text }
-function TextOf(N: TJson): string;
+function TextOf(Node: TJson): string;
 var
-  C: Char;
+  Character: Char;
 begin
-  if IsNull(N) then Exit('');
-  case N.Kind of
-    jkBool: if N.Text = 'true' then Result := '1' else Result := '';
+  if IsNull(Node) then Exit('');
+  case Node.Kind of
+    jkBool: if Node.Text = 'true' then Result := '1' else Result := '';
     jkNumber:
       begin
-        for C in N.Text do
-          if C in ['.', 'e', 'E'] then Exit(CanonicalNumber(N.Text));
-        Result := N.Text;
+        for Character in Node.Text do
+          if Character in ['.', 'e', 'E'] then Exit(CanonicalNumber(Node.Text));
+        Result := Node.Text;
       end;
-    jkString: Result := N.Text;
+    jkString: Result := Node.Text;
   else
     Result := '';
   end;
 end;
 
-function Filled(N: TJson): Boolean;
+function Filled(Node: TJson): Boolean;
 begin
-  if N = nil then Exit(False);
-  case N.Kind of
+  if Node = nil then Exit(False);
+  case Node.Kind of
     jkNull: Result := False;
-    jkString: Result := IsFile(N) or not IsBlankText(N.Text);
-    jkArray, jkObject: Result := N.Count > 0;
+    jkString: Result := IsFile(Node) or not IsBlankText(Node.Text);
+    jkArray, jkObject: Result := Node.Count > 0;
   else
     Result := True;
   end;
 end;
 
-function IsAccepted(N: TJson): Boolean;
+function IsAccepted(Node: TJson): Boolean;
 begin
-  if (N = nil) or IsFile(N) then Exit(False);
-  case N.Kind of
-    jkBool: Result := N.Text = 'true';
-    jkNumber: Result := N.Text = '1';
-    jkString: Result := (N.Text = '1') or (N.Text = 'true') or (N.Text = 'on') or (N.Text = 'yes');
+  if (Node = nil) or IsFile(Node) then Exit(False);
+  case Node.Kind of
+    jkBool: Result := Node.Text = 'true';
+    jkNumber: Result := Node.Text = '1';
+    jkString: Result := (Node.Text = '1') or (Node.Text = 'true') or (Node.Text = 'on') or (Node.Text = 'yes');
   else
     Result := False;
   end;
 end;
 
-function IsDeclined(N: TJson): Boolean;
+function IsDeclined(Node: TJson): Boolean;
 begin
-  if (N = nil) or IsFile(N) then Exit(False);
-  case N.Kind of
-    jkBool: Result := N.Text = 'false';
-    jkNumber: Result := N.Text = '0';
-    jkString: Result := (N.Text = '0') or (N.Text = 'false') or (N.Text = 'off') or (N.Text = 'no');
+  if (Node = nil) or IsFile(Node) then Exit(False);
+  case Node.Kind of
+    jkBool: Result := Node.Text = 'false';
+    jkNumber: Result := Node.Text = '0';
+    jkString: Result := (Node.Text = '0') or (Node.Text = 'false') or (Node.Text = 'off') or (Node.Text = 'no');
   else
     Result := False;
   end;
 end;
 
-function IsTruthy(N: TJson): Boolean;
+function IsTruthy(Node: TJson): Boolean;
 begin
-  if IsNull(N) then Exit(False);
-  case N.Kind of
-    jkBool: Result := N.Text = 'true';
-    jkNumber: Result := CanonicalNumber(N.Text) <> '0';
-    jkString: Result := IsFile(N) or ((N.Text <> '') and (N.Text <> '0'));
+  if IsNull(Node) then Exit(False);
+  case Node.Kind of
+    jkBool: Result := Node.Text = 'true';
+    jkNumber: Result := CanonicalNumber(Node.Text) <> '0';
+    jkString: Result := IsFile(Node) or ((Node.Text <> '') and (Node.Text <> '0'));
   else
-    Result := N.Count > 0;
+    Result := Node.Count > 0;
   end;
 end;
 
 { same type and same value; missing counts as null }
-function SameValue(A, B: TJson): Boolean;
+function SameValue(Left, Right: TJson): Boolean;
 var
-  X, Y: TJson;
+  Json, Node: TJson;
   Order: Integer;
 
-  function IsFloat(const S: string): Boolean;
+  function IsFloat(const Text: string): Boolean;
   var
-    C: Char;
+    Character: Char;
   begin
-    for C in S do
-      if C in ['.', 'e', 'E'] then Exit(True);
+    for Character in Text do
+      if Character in ['.', 'e', 'E'] then Exit(True);
     Result := False;
   end;
 
 begin
-  if IsNull(A) or IsNull(B) then Exit(IsNull(A) and IsNull(B));
-  if (A.Kind <> B.Kind) or (IsFile(A) <> IsFile(B)) then Exit(False);
-  if IsFile(A) then Exit(TUploadedValue(A).UploadedFile = TUploadedValue(B).UploadedFile);
-  case A.Kind of
+  if IsNull(Left) or IsNull(Right) then Exit(IsNull(Left) and IsNull(Right));
+  if (Left.Kind <> Right.Kind) or (IsFile(Left) <> IsFile(Right)) then Exit(False);
+  if IsFile(Left) then Exit(TUploadedValue(Left).UploadedFile = TUploadedValue(Right).UploadedFile);
+  case Left.Kind of
     jkNumber:
-      Result := (A.Text = B.Text) or
-        ((IsFloat(A.Text) = IsFloat(B.Text)) and CompareNumbers(A.Text, B.Text, Order) and (Order = 0));
+      Result := (Left.Text = Right.Text) or
+        ((IsFloat(Left.Text) = IsFloat(Right.Text)) and CompareNumbers(Left.Text, Right.Text, Order) and (Order = 0));
     jkArray, jkObject:
       begin
-        if A.Count <> B.Count then Exit(False);
-        X := A.First;
-        Y := B.First;
-        while X <> nil do
+        if Left.Count <> Right.Count then Exit(False);
+        Json := Left.First;
+        Node := Right.First;
+        while Json <> nil do
         begin
-          if ((A.Kind = jkObject) and (X.Key <> Y.Key)) or not SameValue(X, Y) then Exit(False);
-          X := X.Next;
-          Y := Y.Next;
+          if ((Left.Kind = jkObject) and (Json.Key <> Node.Key)) or not SameValue(Json, Node) then Exit(False);
+          Json := Json.Next;
+          Node := Node.Next;
         end;
         Result := True;
       end;
   else
-    Result := A.Text = B.Text;
+    Result := Left.Text = Right.Text;
   end;
 end;
 
 { equality between a value and a rule argument, regardless of type. Booleans never match: contains:admin rejects [true] }
-function LooseText(N: TJson; const S: string): Boolean;
+function LooseText(Node: TJson; const Text: string): Boolean;
 var
   Order: Integer;
 begin
-  if IsNull(N) then Exit(S = '');
-  if N.Kind in [jkBool, jkArray, jkObject] then Exit(False);
-  if N.Text = S then Exit(True);
-  if (S = '') or not (S[1] in ['0'..'9', '+', '-', '.']) then Exit(False);
-  Result := IsNumeric(N) and CompareNumbers(N.Text, S, Order) and (Order = 0);
+  if IsNull(Node) then Exit(Text = '');
+  if Node.Kind in [jkBool, jkArray, jkObject] then Exit(False);
+  if Node.Text = Text then Exit(True);
+  if (Text = '') or not (Text[1] in ['0'..'9', '+', '-', '.']) then Exit(False);
+  Result := IsNumeric(Node) and CompareNumbers(Node.Text, Text, Order) and (Order = 0);
 end;
 
 { short integer, without going through Val }
-function QuickInt(const S: string; out V: Int64): Boolean;
+function QuickInt(const Text: string; out Value: Int64): Boolean;
 var
-  P, Stop: PChar;
+  Cursor, Stop: PChar;
 begin
-  V := 0;
-  P := PChar(S);
-  Stop := P + Length(S);
-  if (P = Stop) or (Stop - P > 18) then Exit(False);
-  if P^ = '-' then Inc(P);
-  if P = Stop then Exit(False);
-  while P < Stop do
+  Value := 0;
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
+  if (Cursor = Stop) or (Stop - Cursor > 18) then Exit(False);
+  if Cursor^ = '-' then Inc(Cursor);
+  if Cursor = Stop then Exit(False);
+  while Cursor < Stop do
   begin
-    if not (P^ in ['0'..'9']) then Exit(False);
-    V := V * 10 + Ord(P^) - 48;
-    Inc(P);
+    if not (Cursor^ in ['0'..'9']) then Exit(False);
+    Value := Value * 10 + Ord(Cursor^) - 48;
+    Inc(Cursor);
   end;
-  if S[1] = '-' then V := -V;
+  if Text[1] = '-' then Value := -Value;
   Result := True;
 end;
 
 { an integer TryInt can read: no spaces, "+", leading zeros or decimal part }
-function IsInteger(N: TJson; Strict: Boolean): Boolean;
+function IsInteger(Node: TJson; Strict: Boolean): Boolean;
 var
-  V: Int64;
-  S: string;
+  Value: Int64;
+  Text: string;
 begin
-  if IsFile(N) or not ((N.Kind = jkNumber) or ((N.Kind = jkString) and not Strict)) then Exit(False);
-  if not (QuickInt(N.Text, V) or N.TryInt(V)) then Exit(False);
-  S := N.Text;
-  Result := (S[1] <> '0') or (Length(S) = 1);
-  if Result and (S[1] = '-') then Result := (S = '-0') or (S[2] <> '0');
+  if IsFile(Node) or not ((Node.Kind = jkNumber) or ((Node.Kind = jkString) and not Strict)) then Exit(False);
+  if not (QuickInt(Node.Text, Value) or Node.TryInt(Value)) then Exit(False);
+  Text := Node.Text;
+  Result := (Text[1] <> '0') or (Length(Text) = 1);
+  if Result and (Text[1] = '-') then Result := (Text = '-0') or (Text[2] <> '0');
 end;
 
-function CountOf(N: TJson): Integer; inline;
+function CountOf(Node: TJson): Integer; inline;
 begin
-  Result := N.Count;
+  Result := Node.Count;
 end;
 
 function NowLocal: TDateTime;
@@ -755,14 +755,14 @@ end;
 
 constructor EValidation.WithMessages(const Pairs: array of string);
 var
-  B: TMessageBag;
+  MessageBag: TMessageBag;
   I: Integer;
 begin
   BeginScope;
   try
-    B := TMessageBag.Create;
-    for I := 0 to Length(Pairs) div 2 - 1 do B.Add(Pairs[I * 2], Pairs[I * 2 + 1]);
-    Create(B.Summary, B.ToJson);
+    MessageBag := TMessageBag.Create;
+    for I := 0 to Length(Pairs) div 2 - 1 do MessageBag.Add(Pairs[I * 2], Pairs[I * 2 + 1]);
+    Create(MessageBag.Summary, MessageBag.ToJson);
   finally
     EndScope;
   end;
@@ -777,23 +777,23 @@ end;
 
 procedure TMessageBag.Add(const Field, Message: string);
 var
-  I, N, K: Integer;
+  Index, Size, K: Integer;
 begin
-  I := FMap.Need(Field);
-  if I >= Length(FLists) then SetLength(FLists, I * 2 + 4);
-  N := Length(FLists[I]);
+  Index := FMap.Need(Field);
+  if Index >= Length(FLists) then SetLength(FLists, Index * 2 + 4);
+  Size := Length(FLists[Index]);
   { a field never repeats the same message }
-  if N < 50 then
-    for K := 0 to N - 1 do
-      if FLists[I][K] = Message then Exit;
-  SetLength(FLists[I], N + 1);
-  FLists[I][N] := Message;
+  if Size < 50 then
+    for K := 0 to Size - 1 do
+      if FLists[Index][K] = Message then Exit;
+  SetLength(FLists[Index], Size + 1);
+  FLists[Index][Size] := Message;
   Inc(FCount);
 end;
 
 function TMessageBag.Get(const Field: string): TStringArray;
 var
-  I, K, N: Integer;
+  I, K, Size: Integer;
 begin
   Result := nil;
   if Pos('*', Field) = 0 then
@@ -806,15 +806,15 @@ begin
     if MatchesPattern(Field, FMap.Keys[I]) then
       for K := 0 to High(FLists[I]) do
       begin
-        N := Length(Result);
-        SetLength(Result, N + 1);
-        Result[N] := FLists[I][K];
+        Size := Length(Result);
+        SetLength(Result, Size + 1);
+        Result[Size] := FLists[I][K];
       end;
 end;
 
 function TMessageBag.First(const Field: string): string;
 var
-  L: TStringArray;
+  Items: TStringArray;
 begin
   Result := '';
   if Field = '' then
@@ -822,8 +822,8 @@ begin
     if FCount > 0 then Result := FLists[0][0];
     Exit;
   end;
-  L := Get(Field);
-  if L <> nil then Result := L[0];
+  Items := Get(Field);
+  if Items <> nil then Result := Items[0];
 end;
 
 function TMessageBag.Has(const Field: string): Boolean;
@@ -843,16 +843,16 @@ end;
 
 function TMessageBag.All: TStringArray;
 var
-  I, K, N: Integer;
+  I, K, Number: Integer;
 begin
   Result := nil;
   SetLength(Result, FCount);
-  N := 0;
+  Number := 0;
   for I := 0 to FMap.Count - 1 do
     for K := 0 to High(FLists[I]) do
     begin
-      Result[N] := FLists[I][K];
-      Inc(N);
+      Result[Number] := FLists[I][K];
+      Inc(Number);
     end;
 end;
 
@@ -873,26 +873,26 @@ end;
 
 function TMessageBag.ToJson: string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
   I, K: Integer;
 begin
-  W.Buf := '';
-  W.Len := 0;
-  W.Ch('{');
+  Writer.Buf := '';
+  Writer.Len := 0;
+  Writer.Ch('{');
   for I := 0 to FMap.Count - 1 do
   begin
-    if I > 0 then W.Ch(',');
-    W.Text(FMap.Keys[I]);
-    W.Add(':[');
+    if I > 0 then Writer.Ch(',');
+    Writer.Text(FMap.Keys[I]);
+    Writer.Add(':[');
     for K := 0 to High(FLists[I]) do
     begin
-      if K > 0 then W.Ch(',');
-      W.Text(FLists[I][K]);
+      if K > 0 then Writer.Ch(',');
+      Writer.Text(FLists[I][K]);
     end;
-    W.Ch(']');
+    Writer.Ch(']');
   end;
-  W.Ch('}');
-  Result := W.Done;
+  Writer.Ch('}');
+  Result := Writer.Done;
 end;
 
 function TMessageBag.Summary: string;
@@ -932,18 +932,18 @@ end;
 
 { ---------- TValidatedInput ---------- }
 
-function CloneJson(N: TJson): TJson;
+function CloneJson(Node: TJson): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
-  if IsFile(N) then Exit(TUploadedValue.Make(TUploadedValue(N).UploadedFile));
-  if not IsContainer(N) then Exit(TJson.New(N.Kind, N.Text));
-  Result := TJson.New(N.Kind);
-  C := N.First;
-  while C <> nil do
+  if IsFile(Node) then Exit(TUploadedValue.Make(TUploadedValue(Node).UploadedFile));
+  if not IsContainer(Node) then Exit(TJson.New(Node.Kind, Node.Text));
+  Result := TJson.New(Node.Kind);
+  Child := Node.First;
+  while Child <> nil do
   begin
-    Result.Add(C.Key, CloneJson(C));
-    C := C.Next;
+    Result.Add(Child.Key, CloneJson(Child));
+    Child := Child.Next;
   end;
 end;
 
@@ -960,51 +960,51 @@ begin
 end;
 
 { Keep: only what the paths name stays; otherwise, what they name goes. Depth = segments already walked }
-function Filter(N: TJson; const Paths: TPathList; Depth: Integer; Keep: Boolean): TJson;
+function Filter(Node: TJson; const Paths: TPathList; Depth: Integer; Keep: Boolean): TJson;
 var
-  C, R: TJson;
+  Child, Root: TJson;
   Sub: TPathList;
-  P: TFieldPath;
+  Path: TFieldPath;
   Whole: Boolean;
-  I, Count: Integer;
+  Index, Count: Integer;
   Key: string;
 begin
-  Result := TJson.New(N.Kind);
-  C := N.First;
-  I := 0;
-  while C <> nil do
+  Result := TJson.New(Node.Kind);
+  Child := Node.First;
+  Index := 0;
+  while Child <> nil do
   begin
-    if N.Kind = jkArray then Key := IntToStr(I) else Key := C.Key;
+    if Node.Kind = jkArray then Key := IntToStr(Index) else Key := Child.Key;
     Sub := nil;
     SetLength(Sub, Length(Paths));
     Count := 0;
     Whole := False;
-    for P in Paths do
-      if (Length(P.Segs) > Depth) and (P.Segs[Depth] = Key) then
-        if Length(P.Segs) = Depth + 1 then Whole := True
+    for Path in Paths do
+      if (Length(Path.Segs) > Depth) and (Path.Segs[Depth] = Key) then
+        if Length(Path.Segs) = Depth + 1 then Whole := True
         else
         begin
-          Sub[Count] := P;
+          Sub[Count] := Path;
           Inc(Count);
         end;
     SetLength(Sub, Count);
-    R := nil;
+    Root := nil;
     if Keep then
     begin
-      if Whole then R := CloneJson(C)
-      else if (Sub <> nil) and IsContainer(C) then
+      if Whole then Root := CloneJson(Child)
+      else if (Sub <> nil) and IsContainer(Child) then
       begin
-        R := Filter(C, Sub, Depth + 1, True);
-        if R.Count = 0 then R := nil;
+        Root := Filter(Child, Sub, Depth + 1, True);
+        if Root.Count = 0 then Root := nil;
       end;
     end
     else if not Whole then
     begin
-      if (Sub <> nil) and IsContainer(C) then R := Filter(C, Sub, Depth + 1, False) else R := CloneJson(C);
+      if (Sub <> nil) and IsContainer(Child) then Root := Filter(Child, Sub, Depth + 1, False) else Root := CloneJson(Child);
     end;
-    if R <> nil then Result.Add(Key, R);
-    Inc(I);
-    C := C.Next;
+    if Root <> nil then Result.Add(Key, Root);
+    Inc(Index);
+    Child := Child.Next;
   end;
 end;
 
@@ -1030,50 +1030,50 @@ end;
 
 function TValidatedInput.Merge(Other: TJson): TValidatedInput;
 var
-  C: TJson;
+  Child: TJson;
 begin
   Result := TValidatedInput.Create;
   { drop what is being replaced; add the new one }
   Result.FData := TJson.New(jkObject);
-  C := FData.First;
-  while C <> nil do
+  Child := FData.First;
+  while Child <> nil do
   begin
-    if Other.Find(C.Key) = nil then Result.FData.Add(C.Key, CloneJson(C));
-    C := C.Next;
+    if Other.Find(Child.Key) = nil then Result.FData.Add(Child.Key, CloneJson(Child));
+    Child := Child.Next;
   end;
-  C := Other.First;
-  while C <> nil do
+  Child := Other.First;
+  while Child <> nil do
   begin
-    Result.FData.Add(C.Key, CloneJson(C));
-    C := C.Next;
+    Result.FData.Add(Child.Key, CloneJson(Child));
+    Child := Child.Next;
   end;
 end;
 
 function TValidatedInput.Merge(const Pairs: array of const): TValidatedInput;
 var
-  O, V: TJson;
+  Json, Value: TJson;
   Name: string;
   I: Integer;
 begin
   if Odd(Length(Pairs)) then raise EValidationRule.Create('Merge: expected name, value pairs');
-  O := TJson.New(jkObject);
+  Json := TJson.New(jkObject);
   for I := 0 to Length(Pairs) div 2 - 1 do
   begin
     Name := ConstToString(Pairs[I * 2]);
     case Pairs[I * 2 + 1].VType of
       vtInteger, vtInt64, vtQWord, vtExtended, vtCurrency:
-        V := TJson.New(jkNumber, ConstToString(Pairs[I * 2 + 1]));
-      vtBoolean: if Pairs[I * 2 + 1].VBoolean then V := TJson.New(jkBool, 'true') else V := TJson.New(jkBool, 'false');
-      vtPointer: V := TJson.New(jkNull); { nil }
+        Value := TJson.New(jkNumber, ConstToString(Pairs[I * 2 + 1]));
+      vtBoolean: if Pairs[I * 2 + 1].VBoolean then Value := TJson.New(jkBool, 'true') else Value := TJson.New(jkBool, 'false');
+      vtPointer: Value := TJson.New(jkNull); { nil }
       vtObject:
-        if Pairs[I * 2 + 1].VObject is TJson then V := CloneJson(TJson(Pairs[I * 2 + 1].VObject))
+        if Pairs[I * 2 + 1].VObject is TJson then Value := CloneJson(TJson(Pairs[I * 2 + 1].VObject))
         else raise EValidationRule.Create('Merge: value not accepted');
     else
-      V := TJson.New(jkString, ConstToString(Pairs[I * 2 + 1]));
+      Value := TJson.New(jkString, ConstToString(Pairs[I * 2 + 1]));
     end;
-    O.Add(Name, V);
+    Json.Add(Name, Value);
   end;
-  Result := Merge(O);
+  Result := Merge(Json);
 end;
 
 { ---------- TValidator: setup ---------- }
@@ -1175,34 +1175,34 @@ end;
 { Files go into a copy of the data, at the place the field name points to: photos[], doc[front] }
 procedure TValidator.SetFiles(const Value: TUploadedFiles);
 var
-  F: TUploadedFile;
+  UploadedFile: TUploadedFile;
 
-  procedure Put(F: TUploadedFile);
+  procedure Put(AUploadedFile: TUploadedFile);
   var
-    P: PChar;
+    Cursor: PChar;
     Node, Next: TJson;
     Seg, NextSeg: string;
-    I, N, Level: Integer;
+    Index, Count, Level: Integer;
     Last: Boolean;
 
     { next [segment]; False if there are no more }
-    function Read(out S: string): Boolean;
+    function Read(out Text: string): Boolean;
     var
       Start: PChar;
     begin
-      Result := P^ = '[';
+      Result := Cursor^ = '[';
       if not Result then Exit;
-      Inc(P);
-      Start := P;
-      while not (P^ in [#0, ']']) do Inc(P);
-      SetString(S, Start, P - Start);
-      if P^ = ']' then Inc(P);
+      Inc(Cursor);
+      Start := Cursor;
+      while not (Cursor^ in [#0, ']']) do Inc(Cursor);
+      SetString(Text, Start, Cursor - Start);
+      if Cursor^ = ']' then Inc(Cursor);
     end;
 
   begin
-    P := PChar(F.Field);
-    while not (P^ in [#0, '[']) do Inc(P);
-    SetString(Seg, PChar(F.Field), P - PChar(F.Field));
+    Cursor := PChar(AUploadedFile.Field);
+    while not (Cursor^ in [#0, '[']) do Inc(Cursor);
+    SetString(Seg, PChar(AUploadedFile.Field), Cursor - PChar(AUploadedFile.Field));
     if Seg = '' then Exit;
     Node := FData;
     Level := 1;
@@ -1210,18 +1210,18 @@ var
       Last := not Read(NextSeg) or (Level = MaxPath);
       Next := nil;
       if Node.Kind = jkObject then Next := Node.Find(Seg)
-      else if OnlyDigits(Seg) and TryStrToInt(Seg, N) and (N < Node.Count) then Next := Node.Items[N];
+      else if OnlyDigits(Seg) and TryStrToInt(Seg, Count) and (Count < Node.Count) then Next := Node.Items[Count];
       if Last then
       begin
         { in a list, a repeated index becomes a new item }
-        Node.Add(Seg, TUploadedValue.Make(F));
+        Node.Add(Seg, TUploadedValue.Make(AUploadedFile));
         Exit;
       end;
       if not IsContainer(Next) then
       begin
-        I := Ord(jkArray);
-        if (NextSeg <> '') and (NextSeg <> '0') then I := Ord(jkObject);
-        Next := TJson.New(TJsonKind(I));
+        Index := Ord(jkArray);
+        if (NextSeg <> '') and (NextSeg <> '0') then Index := Ord(jkObject);
+        Next := TJson.New(TJsonKind(Index));
         Node.Add(Seg, Next);
       end;
       Node := Next;
@@ -1235,7 +1235,7 @@ begin
   FDone := False;
   if Length(Value) = 0 then Exit;
   FData := CloneJson(FData);
-  for F in Value do Put(F);
+  for UploadedFile in Value do Put(UploadedFile);
 end;
 
 { ---------- TValidator: navigation ---------- }
@@ -1257,26 +1257,26 @@ end;
 
 function TValidator.NewLarge(Node: TJson): TLargeNode;
 var
-  I, K: Integer;
-  C: TJson;
+  Index, Slot: Integer;
+  Child: TJson;
 begin
   Result := TLargeNode.Create;
   Result.Node := Node;
   SetLength(Result.Items, Node.Count);
   if Node.Kind = jkObject then Result.Map := TStringMap.Create;
-  C := Node.First;
-  I := 0;
-  while C <> nil do
+  Child := Node.First;
+  Index := 0;
+  while Child <> nil do
   begin
-    Result.Items[I] := C;
+    Result.Items[Index] := Child;
     if Result.Map <> nil then
     begin
       { repeated key: the last one wins }
-      K := Result.Map.Need(C.Key);
-      Result.Map.Values[K] := I;
+      Slot := Result.Map.Need(Child.Key);
+      Result.Map.Values[Slot] := Index;
     end;
-    Inc(I);
-    C := C.Next;
+    Inc(Index);
+    Child := Child.Next;
   end;
   FreeAndNil(FLarge[FLargeNext]);
   FLarge[FLargeNext] := Result;
@@ -1285,8 +1285,8 @@ end;
 
 function TValidator.Step(Node: TJson; const Seg: string; Index: Integer): TJson;
 var
-  I: Integer;
-  L: TLargeNode;
+  Position: Integer;
+  LargeNode: TLargeNode;
 begin
   Result := nil;
   if Node = nil then Exit;
@@ -1295,9 +1295,9 @@ begin
       if Node.Count <= LargeSize then Result := Node.Find(Seg)
       else
       begin
-        L := Large(Node);
-        I := L.Map.IndexOf(Seg);
-        if I >= 0 then Result := L.Items[L.Map.Values[I]];
+        LargeNode := Large(Node);
+        Position := LargeNode.Map.IndexOf(Seg);
+        if Position >= 0 then Result := LargeNode.Items[LargeNode.Map.Values[Position]];
       end;
     jkArray:
       if (Index >= 0) and (Index < Node.Count) then
@@ -1312,22 +1312,22 @@ begin
   Result := (Parent.Kind <> jkObject) or (Step(Parent, Item.Key, -1) = Item);
 end;
 
-function TValidator.SegName(I: Integer): string;
+function TValidator.SegName(Index: Integer): string;
 begin
-  if not FPath.Star[I] then Result := FPath.Segs[I]
-  else if FChain[I].Kind = jkArray then Result := IntToStr(FAt[I])
-  else Result := FChain[I + 1].Key;
+  if not FPath.Star[Index] then Result := FPath.Segs[Index]
+  else if FChain[Index].Kind = jkArray then Result := IntToStr(FAt[Index])
+  else Result := FChain[Index + 1].Key;
 end;
 
 { a giant key sent by the client is not repeated in full in every message }
-function ShortKey(const S: string): string;
+function ShortKey(const Text: string): string;
 var
-  N: Integer;
+  Count: Integer;
 begin
-  if Length(S) <= MaxKeyName then Exit(S);
-  N := MaxKeyName;
-  while (N > 0) and (Ord(S[N + 1]) and $C0 = $80) do Dec(N);
-  Result := Copy(S, 1, N) + '...';
+  if Length(Text) <= MaxKeyName then Exit(Text);
+  Count := MaxKeyName;
+  while (Count > 0) and (Ord(Text[Count + 1]) and $C0 = $80) do Dec(Count);
+  Result := Copy(Text, 1, Count) + '...';
 end;
 
 function TValidator.CurrentName: string;
@@ -1347,12 +1347,12 @@ end;
 
 function TValidator.KeyAt(Level: Integer): string;
 var
-  I, K: Integer;
+  I, Index: Integer;
 begin
-  K := Level;
-  while FChain[K] = nil do Dec(K);
-  Result := NodeKey(FChain[K]);
-  for I := K to Level - 1 do Result := Result + '.' + FPath.Segs[I];
+  Index := Level;
+  while FChain[Index] = nil do Dec(Index);
+  Result := NodeKey(FChain[Index]);
+  for I := Index to Level - 1 do Result := Result + '.' + FPath.Segs[I];
 end;
 
 function TValidator.IsExcluded: Boolean;
@@ -1370,78 +1370,78 @@ begin
   FExcluded.Need(KeyAt(Length(FPath.Segs)));
 end;
 
-function TValidator.ConcreteMatch(P: TFieldPath): Boolean;
+function TValidator.ConcreteMatch(APath: TFieldPath): Boolean;
 var
   I: Integer;
 begin
-  if Length(P.Segs) <> Length(FPath.Segs) then Exit(False);
-  for I := 0 to High(P.Segs) do
-    if not P.Star[I] and (P.Segs[I] <> SegName(I)) then Exit(False);
+  if Length(APath.Segs) <> Length(FPath.Segs) then Exit(False);
+  for I := 0 to High(APath.Segs) do
+    if not APath.Star[I] and (APath.Segs[I] <> SegName(I)) then Exit(False);
   Result := True;
 end;
 
-function TValidator.Field(P: TFieldPath): TJson;
+function TValidator.Field(APath: TFieldPath): TJson;
 var
-  I, From, K: Integer;
+  I, From, Index: Integer;
 begin
   From := 0;
-  K := -1;
-  if P.Stars > 0 then
+  Index := -1;
+  if APath.Stars > 0 then
   begin
-    if P.Stars > FPath.Stars then Exit(nil);
+    if APath.Stars > FPath.Stars then Exit(nil);
     { same start up to the last wildcard (items.*.a and items.*.b): begins at the item already open }
-    if P.LastStar < Length(FPath.Segs) then
+    if APath.LastStar < Length(FPath.Segs) then
     begin
       I := 0;
-      while (I <= P.LastStar) and (P.Star[I] = FPath.Star[I]) and (P.Segs[I] = FPath.Segs[I]) do Inc(I);
-      if I > P.LastStar then From := I;
+      while (I <= APath.LastStar) and (APath.Star[I] = FPath.Star[I]) and (APath.Segs[I] = FPath.Segs[I]) do Inc(I);
+      if I > APath.LastStar then From := I;
     end;
   end;
   Result := FChain[From];
-  for I := From to High(P.Segs) do
+  for I := From to High(APath.Segs) do
   begin
     if Result = nil then Exit;
-    if P.Star[I] then
+    if APath.Star[I] then
     begin
       { the nth wildcard takes the nth position of the current field }
-      repeat Inc(K) until FPath.Star[K];
-      if FChain[K].Kind = jkArray then Result := Step(Result, SegName(K), FAt[K])
-      else Result := Step(Result, SegName(K), -1);
+      repeat Inc(Index) until FPath.Star[Index];
+      if FChain[Index].Kind = jkArray then Result := Step(Result, SegName(Index), FAt[Index])
+      else Result := Step(Result, SegName(Index), -1);
     end
     else
-      Result := Step(Result, P.Segs[I], P.Index[I]);
+      Result := Step(Result, APath.Segs[I], APath.Index[I]);
   end;
 end;
 
-function TValidator.FieldName(P: TFieldPath): string;
+function TValidator.FieldName(APath: TFieldPath): string;
 var
-  I, K: Integer;
+  I, Index: Integer;
 begin
-  if (P.Stars = 0) or (P.Stars > FPath.Stars) then Exit(P.Text);
+  if (APath.Stars = 0) or (APath.Stars > FPath.Stars) then Exit(APath.Text);
   Result := '';
-  K := -1;
-  for I := 0 to High(P.Segs) do
+  Index := -1;
+  for I := 0 to High(APath.Segs) do
   begin
     if I > 0 then Result := Result + '.';
-    if P.Star[I] then
+    if APath.Star[I] then
     begin
-      repeat Inc(K) until FPath.Star[K];
-      Result := Result + ShortKey(SegName(K));
+      repeat Inc(Index) until FPath.Star[Index];
+      Result := Result + ShortKey(SegName(Index));
     end
     else
-      Result := Result + P.Segs[I];
+      Result := Result + APath.Segs[I];
   end;
 end;
 
 { ---------- TValidator: execution ---------- }
 
-function Compatible(A, B: TFieldPath): Boolean;
+function Compatible(Left, Right: TFieldPath): Boolean;
 var
   I: Integer;
 begin
-  if Length(A.Segs) <> Length(B.Segs) then Exit(False);
-  for I := 0 to High(A.Segs) do
-    if not A.Star[I] and not B.Star[I] and (A.Segs[I] <> B.Segs[I]) then Exit(False);
+  if Length(Left.Segs) <> Length(Right.Segs) then Exit(False);
+  for I := 0 to High(Left.Segs) do
+    if not Left.Star[I] and not Right.Star[I] and (Left.Segs[I] <> Right.Segs[I]) then Exit(False);
   Result := True;
 end;
 
@@ -1483,7 +1483,7 @@ end;
 
 procedure TValidator.RunAll;
 var
-  H: TValidatorHook;
+  ValidatorHook: TValidatorHook;
   Root: array of Integer;
   I: Integer;
 begin
@@ -1507,7 +1507,7 @@ begin
     for I := 0 to FEntryCount - 1 do Root[I] := I;
     CheckUnknown(FData, Root, 0, '');
   end;
-  for H in FAfter do H(Self);
+  for ValidatorHook in FAfter do ValidatorHook(Self);
 end;
 
 function TValidator.Fails: Boolean;
@@ -1546,7 +1546,7 @@ end;
 procedure TValidator.Run;
 var
   I, K: Integer;
-  P: TFieldPath;
+  FieldPath: TFieldPath;
   Wild, HasWild: Boolean;
 begin
   FindOverlaps;
@@ -1559,17 +1559,17 @@ begin
     for I := 0 to FEntryCount - 1 do
     begin
       if (FBag <> nil) and (FBag.Count > 0) and (FStopOnFirst or (FBag.Count >= MaxValidationErrors)) then Exit;
-      P := FEntries[I].Path;
-      if (P.Stars > 0) <> Wild then
+      FieldPath := FEntries[I].Path;
+      if (FieldPath.Stars > 0) <> Wild then
       begin
         HasWild := HasWild or not Wild;
         Continue;
       end;
       FEntry := I;
-      FPath := P;
+      FPath := FieldPath;
       if not Wild then
       begin
-        for K := 0 to High(P.Segs) do FChain[K + 1] := Step(FChain[K], P.Segs[K], P.Index[K]);
+        for K := 0 to High(FieldPath.Segs) do FChain[K + 1] := Step(FChain[K], FieldPath.Segs[K], FieldPath.Index[K]);
         Current(I);
       end
       else
@@ -1581,8 +1581,8 @@ end;
 { expands the wildcards from segment Seg on }
 procedure TValidator.Expand(Seg: Integer);
 var
-  Parent, C: TJson;
-  I: Integer;
+  Parent, Child: TJson;
+  Index: Integer;
 begin
   while (Seg <= High(FPath.Segs)) and not FPath.Star[Seg] do
   begin
@@ -1596,19 +1596,19 @@ begin
   end;
   Parent := FChain[Seg];
   if not IsContainer(Parent) then Exit;
-  C := Parent.First;
-  I := 0;
-  while C <> nil do
+  Child := Parent.First;
+  Index := 0;
+  while Child <> nil do
   begin
-    if LastOfKey(Parent, C) then
+    if LastOfKey(Parent, Child) then
     begin
-      FChain[Seg + 1] := C;
-      FAt[Seg] := I;
+      FChain[Seg + 1] := Child;
+      FAt[Seg] := Index;
       Expand(Seg + 1);
       if (FBag <> nil) and (FBag.Count > 0) and (FStopOnFirst or (FBag.Count >= MaxValidationErrors)) then Exit;
     end;
-    Inc(I);
-    C := C.Next;
+    Inc(Index);
+    Child := Child.Next;
   end;
 end;
 
@@ -1641,7 +1641,7 @@ end;
 
 procedure TValidator.ApplyRules(ASet: TRuleSet; var Failed: Boolean);
 var
-  R: TCompiledRule;
+  Rules: TCompiledRule;
   I: Integer;
   Implicit, Skip, Absent: Boolean;
   Before: TRuleSet;
@@ -1653,104 +1653,104 @@ begin
   Skip := Absent or ((rfNullable in FFlags) and (FNode.Kind = jkNull));
   for I := 0 to High(ASet.Rules) do
   begin
-    R := ASet.Rules[I];
-    if R.Id in ExcludeRules then
+    Rules := ASet.Rules[I];
+    if Rules.Id in ExcludeRules then
     begin
-      if Check(R) then Continue;
+      if Check(Rules) then Continue;
       if FQuiet then Failed := True else Exclude;
       Break;
     end;
-    case R.Id of
-      rkCustom: Implicit := PExtension(R.Extension)^.Implicit;
+    case Rules.Id of
+      rkCustom: Implicit := PExtension(Rules.Extension)^.Implicit;
       rkObject: Implicit := True; { the object decides, in CheckCustom }
       rkPassword: Implicit := False;
     else
-      Implicit := R.Id in ImplicitRules;
+      Implicit := Rules.Id in ImplicitRules;
     end;
     if Skip and not Implicit then Continue;
     if (FNode = nil) and (rfSometimes in FFlags) then Continue;
-    if Failed and (R.Id in [rkUnique, rkExists]) then Continue;
-    if Check(R) then Continue;
+    if Failed and (Rules.Id in [rkUnique, rkExists]) then Continue;
+    if Check(Rules) then Continue;
     Failed := True;
     if FQuiet then Break;
     { the ones with more than one message have already added theirs }
-    if not (R.Id in [rkPassword, rkCustom, rkObject]) then FailRule(R, R.Name);
-    if (rfBail in FFlags) or (R.Id in ImplicitRules) then Break;
+    if not (Rules.Id in [rkPassword, rkCustom, rkObject]) then FailRule(Rules, Rules.Name);
+    if (rfBail in FFlags) or (Rules.Id in ImplicitRules) then Break;
   end;
   FSet := Before;
 end;
 
 { ---------- sizes and dependencies ---------- }
 
-function CompareInt(V: Int64; const S: string; out Order: Integer): Boolean;
+function CompareInt(Value: Int64; const Text: string; out Order: Integer): Boolean;
 begin
-  Result := CompareNumbers(IntToStr(V), S, Order);
+  Result := CompareNumbers(IntToStr(Value), Text, Order);
 end;
 
-function NumberLength(N: TJson): Integer;
+function NumberLength(Node: TJson): Integer;
 begin
-  Result := Length(TextOf(N));
+  Result := Length(TextOf(Node));
 end;
 
-{ compares the size of Node with N; False if they cannot be compared }
-function TValidator.SizeOrder(Node: TJson; const N: TNumParam; out Order: Integer): Boolean;
+{ compares the size of Node with Operand; False if they cannot be compared }
+function TValidator.SizeOrder(Node: TJson; const Operand: TNumParam; out Order: Integer): Boolean;
 var
-  V: Int64;
-  F: Double;
+  Value: Int64;
+  Number: Double;
 begin
   Order := 0;
   Result := True;
   if (rfNumeric in FFlags) and IsNumeric(Node) then
   begin
-    if not (N.IsInt and QuickInt(Node.Text, V)) then Exit(CompareNumbers(Node.Text, N.Text, Order));
+    if not (Operand.IsInt and QuickInt(Node.Text, Value)) then Exit(CompareNumbers(Node.Text, Operand.Text, Order));
   end
-  else if IsNull(Node) then V := 0
-  else if IsContainer(Node) then V := CountOf(Node)
+  else if IsNull(Node) then Value := 0
+  else if IsContainer(Node) then Value := CountOf(Node)
   else if IsFile(Node) then
   begin
-    F := TUploadedValue(Node).UploadedFile.Size / 1024;
-    if F > N.Float then Order := 1 else if F < N.Float then Order := -1;
+    Number := TUploadedValue(Node).UploadedFile.Size / 1024;
+    if Number > Operand.Float then Order := 1 else if Number < Operand.Float then Order := -1;
     Exit;
   end
-  else if Node.Kind = jkString then V := CharCount(Node.Text)
-  else if Node.Kind = jkBool then V := Ord(Node.Text = 'true')
-  else V := NumberLength(Node);
-  if not N.IsInt then Exit(CompareInt(V, N.Text, Order));
-  if V > N.Int then Order := 1 else if V < N.Int then Order := -1;
+  else if Node.Kind = jkString then Value := CharCount(Node.Text)
+  else if Node.Kind = jkBool then Value := Ord(Node.Text = 'true')
+  else Value := NumberLength(Node);
+  if not Operand.IsInt then Exit(CompareInt(Value, Operand.Text, Order));
+  if Value > Operand.Int then Order := 1 else if Value < Operand.Int then Order := -1;
 end;
 
 { is any value from the 2nd argument on the value of the other field? }
-function TValidator.OtherMatches(R: TCompiledRule): Boolean;
+function TValidator.OtherMatches(ARule: TCompiledRule): Boolean;
 var
   Other: TJson;
   I, K: Integer;
-  S: string;
+  Params: string;
   AsBool: Boolean;
 begin
-  Other := Field(R.Fields[0]);
+  Other := Field(ARule.Fields[0]);
   Result := True;
   AsBool := False;
-  for I := 1 to High(R.Params) do
+  for I := 1 to High(ARule.Params) do
   begin
-    S := R.Params[I];
+    Params := ARule.Params[I];
     if IsNull(Other) then
     begin
-      if (Length(S) = 4) and (LowerCase(S) = 'null') then Exit;
+      if (Length(Params) = 4) and (LowerCase(Params) = 'null') then Exit;
     end
     else if Other.Kind = jkBool then
     begin
-      if S = Other.Text then Exit;
+      if Params = Other.Text then Exit;
     end
     else
     begin
-      if LooseText(Other, S) then Exit;
+      if LooseText(Other, Params) then Exit;
       { 1 and "1" match true when the other field has the boolean rule }
-      if (S = 'true') or (S = 'false') then
+      if (Params = 'true') or (Params = 'false') then
       begin
         if not AsBool then
           for K := 0 to FEntryCount - 1 do
-            if (rfBoolean in FEntries[K].Rules.Flags) and (FEntries[K].Path.Text = R.Fields[0].Text) then AsBool := True;
-        if AsBool and not IsContainer(Other) and (IsTruthy(Other) = (S = 'true')) then Exit;
+            if (rfBoolean in FEntries[K].Rules.Flags) and (FEntries[K].Path.Text = ARule.Fields[0].Text) then AsBool := True;
+        if AsBool and not IsContainer(Other) and (IsTruthy(Other) = (Params = 'true')) then Exit;
       end;
     end;
   end;
@@ -1760,47 +1760,47 @@ end;
 { ---------- sets (distinct, in_array, unique/exists on lists) ---------- }
 
 { comparison key: values that are equal in the requested mode have the same key }
-function SetKey(N: TJson; Mode: Integer): string;
+function SetKey(Node: TJson; Mode: Integer): string;
 begin
-  if IsNull(N) then Exit('n');
-  if Mode and smText <> 0 then Exit(TextOf(N));
+  if IsNull(Node) then Exit('n');
+  if Mode and smText <> 0 then Exit(TextOf(Node));
   if Mode and smNoCase <> 0 then
-    if N.Kind in [jkString, jkNumber] then Exit('s' + Lower(TextOf(N)));
-  case N.Kind of
-    jkBool: Result := 'b' + N.Text;
+    if Node.Kind in [jkString, jkNumber] then Exit('s' + Lower(TextOf(Node)));
+  case Node.Kind of
+    jkBool: Result := 'b' + Node.Text;
     jkNumber:
-      if (Mode and smStrict = 0) or (Pos('.', N.Text) = 0) and (Pos('e', LowerCase(N.Text)) = 0) then
-        Result := '#' + CanonicalNumber(N.Text)
+      if (Mode and smStrict = 0) or (Pos('.', Node.Text) = 0) and (Pos('e', LowerCase(Node.Text)) = 0) then
+        Result := '#' + CanonicalNumber(Node.Text)
       else
-        Result := 'f' + CanonicalNumber(N.Text);
+        Result := 'f' + CanonicalNumber(Node.Text);
     jkString:
-      if IsFile(N) then Result := 'a' + IntToStr(PtrInt(TUploadedValue(N).UploadedFile))
-      else if (Mode and smStrict = 0) and IsNumeric(N) then Result := '#' + CanonicalNumber(N.Text)
-      else Result := 's' + N.Text;
+      if IsFile(Node) then Result := 'a' + IntToStr(PtrInt(TUploadedValue(Node).UploadedFile))
+      else if (Mode and smStrict = 0) and IsNumeric(Node) then Result := '#' + CanonicalNumber(Node.Text)
+      else Result := 's' + Node.Text;
   else
     Result := 'v';
   end;
 end;
 
-procedure TValidator.Gather(P: TFieldPath; Seg: Integer; Node: TJson; ASet: TValueSet; Mode: Integer);
+procedure TValidator.Gather(APath: TFieldPath; Seg: Integer; Node: TJson; ASet: TValueSet; Mode: Integer);
 var
-  C: TJson;
-  I: Integer;
+  Child: TJson;
+  Index: Integer;
 begin
-  while (Seg <= High(P.Segs)) and not P.Star[Seg] do
+  while (Seg <= High(APath.Segs)) and not APath.Star[Seg] do
   begin
-    Node := Step(Node, P.Segs[Seg], P.Index[Seg]);
+    Node := Step(Node, APath.Segs[Seg], APath.Index[Seg]);
     if Node = nil then Exit;
     Inc(Seg);
   end;
-  if Seg <= High(P.Segs) then
+  if Seg <= High(APath.Segs) then
   begin
     if not IsContainer(Node) then Exit;
-    C := Node.First;
-    while C <> nil do
+    Child := Node.First;
+    while Child <> nil do
     begin
-      if LastOfKey(Node, C) then Gather(P, Seg + 1, C, ASet, Mode);
-      C := C.Next;
+      if LastOfKey(Node, Child) then Gather(APath, Seg + 1, Child, ASet, Mode);
+      Child := Child.Next;
     end;
     Exit;
   end;
@@ -1819,74 +1819,74 @@ begin
       ((Node.Kind = jkString) and (Node.Text = '')) then
       Inc(ASet.Nullish);
   end;
-  I := ASet.Map.Need(SetKey(Node, Mode));
-  Inc(ASet.Map.Values[I]);
+  Index := ASet.Map.Need(SetKey(Node, Mode));
+  Inc(ASet.Map.Values[Index]);
 end;
 
-function TValidator.ValuesOf(R: TCompiledRule; P: TFieldPath; Mode: Integer; out Fresh: Boolean): TValueSet;
+function TValidator.ValuesOf(ARule: TCompiledRule; APath: TFieldPath; Mode: Integer; out Fresh: Boolean): TValueSet;
 var
-  S: TValueSet;
+  ValueSet: TValueSet;
 begin
   Fresh := False;
   { the same rule text can serve several fields }
-  for S in FSets do
-    if (S.Rule = R) and (S.Path = P) then Exit(S);
+  for ValueSet in FSets do
+    if (ValueSet.Rule = ARule) and (ValueSet.Path = APath) then Exit(ValueSet);
   Result := TValueSet.Create;
-  Result.Rule := R;
-  Result.Path := P;
+  Result.Rule := ARule;
+  Result.Path := APath;
   Fresh := True;
   Result.Map := TStringMap.Create;
   SetLength(FSets, Length(FSets) + 1);
   FSets[High(FSets)] := Result;
-  Gather(P, 0, FData, Result, Mode);
+  Gather(APath, 0, FData, Result, Mode);
 end;
 
-function TValidator.CheckDistinct(R: TCompiledRule): Boolean;
+function TValidator.CheckDistinct(ARule: TCompiledRule): Boolean;
 var
-  S: TValueSet;
-  I: Integer;
+  ValueSet: TValueSet;
+  Position: Integer;
   Fresh: Boolean;
 begin
   if IsContainer(FNode) and (FNode.Count > 0) then Exit(True);
-  S := ValuesOf(R, FPath, R.Option, Fresh);
-  I := S.Map.IndexOf(SetKey(FNode, R.Option));
-  if (I >= 0) and (S.Map.Values[I] > 1) then Exit(False);
-  if R.Option and smStrict <> 0 then Exit(True);
+  ValueSet := ValuesOf(ARule, FPath, ARule.Option, Fresh);
+  Position := ValueSet.Map.IndexOf(SetKey(FNode, ARule.Option));
+  if (Position >= 0) and (ValueSet.Map.Values[Position] > 1) then Exit(False);
+  if ARule.Option and smStrict <> 0 then Exit(True);
   { loose comparison: true == 1, null == "", false == 0 }
   if not IsNull(FNode) and (FNode.Kind = jkBool) then
   begin
-    if FNode.Text = 'true' then Exit(S.Truthy <= 1);
-    Exit(S.Falsy <= 1);
+    if FNode.Text = 'true' then Exit(ValueSet.Truthy <= 1);
+    Exit(ValueSet.Falsy <= 1);
   end;
-  if IsNull(FNode) then Exit(S.Nullish <= 1);
-  if IsTruthy(FNode) then Exit(S.Trues = 0);
-  Result := (S.Falses = 0) and ((S.Nulls = 0) or ((FNode.Kind = jkString) and (FNode.Text = '0')));
+  if IsNull(FNode) then Exit(ValueSet.Nullish <= 1);
+  if IsTruthy(FNode) then Exit(ValueSet.Trues = 0);
+  Result := (ValueSet.Falses = 0) and ((ValueSet.Nulls = 0) or ((FNode.Kind = jkString) and (FNode.Text = '0')));
 end;
 
-function TValidator.CheckInArray(R: TCompiledRule): Boolean;
+function TValidator.CheckInArray(ARule: TCompiledRule): Boolean;
 var
   Fresh: Boolean;
 begin
   if IsContainer(FNode) then Exit(False);
-  Result := ValuesOf(R, R.Fields[0], smStrict, Fresh).Map.IndexOf(SetKey(FNode, smStrict)) >= 0;
+  Result := ValuesOf(ARule, ARule.Fields[0], smStrict, Fresh).Map.IndexOf(SetKey(FNode, smStrict)) >= 0;
 end;
 
-function TValidator.Ask(const Q: TPresenceQuery): Int64;
+function TValidator.Ask(const PresenceQuery: TPresenceQuery): Int64;
 begin
   Inc(FQueries);
-  Result := PresenceVerifier(Q);
+  Result := PresenceVerifier(PresenceQuery);
 end;
 
 { Checks every value of the list at once. Only if something fails does it split in half until it finds the culprits;
   they end up with Values = -1 }
-procedure TValidator.Batch(R: TCompiledRule; ASet: TValueSet; const Q: TPresenceQuery);
+procedure TValidator.Batch(ARule: TCompiledRule; ASet: TValueSet; const PresenceQuery: TPresenceQuery);
 var
   Sub: TPresenceQuery;
 
   procedure Test(Lo, Hi: Integer);
   var
     Found: Int64;
-    M: Integer;
+    Number: Integer;
     Ok: Boolean;
   begin
     if FQueries >= MaxPresenceQueries then Ok := False
@@ -1894,256 +1894,256 @@ var
     begin
       Sub.Values := Copy(ASet.Map.Keys, Lo, Hi - Lo + 1);
       Found := Ask(Sub);
-      if R.Id = rkUnique then Ok := Found = 0 else Ok := Found >= Hi - Lo + 1;
+      if ARule.Id = rkUnique then Ok := Found = 0 else Ok := Found >= Hi - Lo + 1;
     end;
     if Ok then Exit;
     if (Lo = Hi) or (FQueries >= MaxPresenceQueries) then
     begin
-      for M := Lo to Hi do ASet.Map.Values[M] := -1;
+      for Number := Lo to Hi do ASet.Map.Values[Number] := -1;
       Exit;
     end;
-    M := (Lo + Hi) div 2;
-    Test(Lo, M);
-    Test(M + 1, Hi);
+    Number := (Lo + Hi) div 2;
+    Test(Lo, Number);
+    Test(Number + 1, Hi);
   end;
 
 var
-  I, Last: Integer;
+  Index, Last: Integer;
 begin
-  Sub := Q;
-  I := 0;
-  while I < ASet.Map.Count do
+  Sub := PresenceQuery;
+  Index := 0;
+  while Index < ASet.Map.Count do
   begin
-    Last := I + PresenceChunk - 1;
+    Last := Index + PresenceChunk - 1;
     if Last >= ASet.Map.Count then Last := ASet.Map.Count - 1;
-    Test(I, Last);
-    I := Last + 1;
+    Test(Index, Last);
+    Index := Last + 1;
   end;
 end;
 
-function TValidator.CheckPresence(R: TCompiledRule): Boolean;
+function TValidator.CheckPresence(ARule: TCompiledRule): Boolean;
 var
-  Q: TPresenceQuery;
+  PresenceQuery: TPresenceQuery;
   Map: TStringMap;
-  C, IdNode: TJson;
-  S: TValueSet;
-  I, Last: Integer;
+  Child, IdNode: TJson;
+  ValueSet: TValueSet;
+  Position, Last: Integer;
   Fresh: Boolean;
 begin
   if PresenceVerifier = nil then Bad('unique/exists need the Clermont.Validation.Db unit');
   if IsFile(FNode) then Exit(False);
-  Q := R.Presence;
-  if Q.Column = '' then
+  PresenceQuery := ARule.Presence;
+  if PresenceQuery.Column = '' then
   begin
-    I := High(FPath.Segs);
+    Position := High(FPath.Segs);
     { 'ids.*' -> ids }
-    while (I > 0) and FPath.Star[I] do Dec(I);
-    Q.Column := FPath.Segs[I];
+    while (Position > 0) and FPath.Star[Position] do Dec(Position);
+    PresenceQuery.Column := FPath.Segs[Position];
   end;
-  if R.IgnoreField <> nil then
+  if ARule.IgnoreField <> nil then
   begin
-    IdNode := Field(R.IgnoreField);
-    Q.HasIgnore := Filled(IdNode) and not IsContainer(IdNode);
-    if Q.HasIgnore then Q.IgnoreId := TextOf(IdNode);
+    IdNode := Field(ARule.IgnoreField);
+    PresenceQuery.HasIgnore := Filled(IdNode) and not IsContainer(IdNode);
+    if PresenceQuery.HasIgnore then PresenceQuery.IgnoreId := TextOf(IdNode);
   end;
-  if IsNull(FNode) then Exit(R.Id = rkUnique);
+  if IsNull(FNode) then Exit(ARule.Id = rkUnique);
   if not IsContainer(FNode) then
   begin
     { list field: one query for all of them }
-    if (FPath.Stars > 0) and (FEntries[FEntry].Rules = FSet) and ((R.IgnoreField = nil) or (R.IgnoreField.Stars = 0)) then
+    if (FPath.Stars > 0) and (FEntries[FEntry].Rules = FSet) and ((ARule.IgnoreField = nil) or (ARule.IgnoreField.Stars = 0)) then
     begin
-      S := ValuesOf(R, FPath, smText, Fresh);
-      if Fresh then Batch(R, S, Q);
-      I := S.Map.IndexOf(TextOf(FNode));
-      Exit((I >= 0) and (S.Map.Values[I] >= 0));
+      ValueSet := ValuesOf(ARule, FPath, smText, Fresh);
+      if Fresh then Batch(ARule, ValueSet, PresenceQuery);
+      Position := ValueSet.Map.IndexOf(TextOf(FNode));
+      Exit((Position >= 0) and (ValueSet.Map.Values[Position] >= 0));
     end;
-    Q.Values := [TextOf(FNode)];
-    if R.Id = rkUnique then Result := Ask(Q) = 0 else Result := Ask(Q) > 0;
+    PresenceQuery.Values := [TextOf(FNode)];
+    if ARule.Id = rkUnique then Result := Ask(PresenceQuery) = 0 else Result := Ask(PresenceQuery) > 0;
     Exit;
   end;
   { the field itself is a list: all of them must exist (or none, for unique) }
   if FNode.Count = 0 then Exit(True);
   Map := TStringMap.Create;
-  C := FNode.First;
-  while C <> nil do
+  Child := FNode.First;
+  while Child <> nil do
   begin
-    if IsContainer(C) or IsNull(C) or IsFile(C) then Exit(False);
-    Map.Need(TextOf(C));
-    C := C.Next;
+    if IsContainer(Child) or IsNull(Child) or IsFile(Child) then Exit(False);
+    Map.Need(TextOf(Child));
+    Child := Child.Next;
   end;
-  I := 0;
-  while I < Map.Count do
+  Position := 0;
+  while Position < Map.Count do
   begin
     if FQueries >= MaxPresenceQueries then Exit(False);
-    Last := I + PresenceChunk;
+    Last := Position + PresenceChunk;
     if Last > Map.Count then Last := Map.Count;
-    Q.Values := Copy(Map.Keys, I, Last - I);
-    if R.Id = rkUnique then Result := Ask(Q) = 0 else Result := Ask(Q) >= Last - I;
+    PresenceQuery.Values := Copy(Map.Keys, Position, Last - Position);
+    if ARule.Id = rkUnique then Result := Ask(PresenceQuery) = 0 else Result := Ask(PresenceQuery) >= Last - Position;
     if not Result then Exit;
-    I := Last;
+    Position := Last;
   end;
   Result := True;
 end;
 
 { ---------- rules ---------- }
 
-function InParams(R: TCompiledRule; const S: string): Boolean;
+function InParams(Rule: TCompiledRule; const Text: string): Boolean;
 var
   I: Integer;
 begin
-  for I := 0 to High(R.Params) do
-    if R.Params[I] = S then Exit(True);
+  for I := 0 to High(Rule.Params) do
+    if Rule.Params[I] = Text then Exit(True);
   Result := False;
 end;
 
-function CheckEdges(R: TCompiledRule; N: TJson): Boolean;
+function CheckEdges(Rule: TCompiledRule; Node: TJson): Boolean;
 var
-  S: string;
+  Text: string;
   I: Integer;
   AtStart, Found: Boolean;
 begin
-  if not (N.Kind in [jkString, jkNumber]) or IsFile(N) then Exit(False);
-  S := TextOf(N);
-  AtStart := R.Id in [rkStartsWith, rkDoesntStartWith];
+  if not (Node.Kind in [jkString, jkNumber]) or IsFile(Node) then Exit(False);
+  Text := TextOf(Node);
+  AtStart := Rule.Id in [rkStartsWith, rkDoesntStartWith];
   Found := False;
-  for I := 0 to High(R.Params) do
+  for I := 0 to High(Rule.Params) do
   begin
-    if (R.Params[I] = '') or (Length(R.Params[I]) > Length(S)) then Continue;
-    if AtStart then Found := CompareByte(S[1], R.Params[I][1], Length(R.Params[I])) = 0
-    else Found := CompareByte(S[Length(S) - Length(R.Params[I]) + 1], R.Params[I][1], Length(R.Params[I])) = 0;
+    if (Rule.Params[I] = '') or (Length(Rule.Params[I]) > Length(Text)) then Continue;
+    if AtStart then Found := CompareByte(Text[1], Rule.Params[I][1], Length(Rule.Params[I])) = 0
+    else Found := CompareByte(Text[Length(Text) - Length(Rule.Params[I]) + 1], Rule.Params[I][1], Length(Rule.Params[I])) = 0;
     if Found then Break;
   end;
-  Result := Found = (R.Id in [rkStartsWith, rkEndsWith]);
+  Result := Found = (Rule.Id in [rkStartsWith, rkEndsWith]);
 end;
 
-function CheckIn(R: TCompiledRule; N: TJson; AsList: Boolean): Boolean;
+function CheckIn(Rule: TCompiledRule; Node: TJson; AsList: Boolean): Boolean;
 var
-  C: TJson;
+  Child: TJson;
   I: Integer;
-  S: string;
+  Text: string;
 begin
-  if R.Id = rkNotIn then
+  if Rule.Id = rkNotIn then
   begin
-    if not IsContainer(N) then
+    if not IsContainer(Node) then
     begin
-      if N.Kind = jkBool then Exit(not InParams(R, TextOf(N)));
-      for I := 0 to High(R.Params) do
-        if LooseText(N, R.Params[I]) then Exit(False);
+      if Node.Kind = jkBool then Exit(not InParams(Rule, TextOf(Node)));
+      for I := 0 to High(Rule.Params) do
+        if LooseText(Node, Rule.Params[I]) then Exit(False);
       Exit(True);
     end;
-    C := N.First;
-    while C <> nil do
+    Child := Node.First;
+    while Child <> nil do
     begin
-      if not IsContainer(C) and not CheckIn(R, C, False) then Exit(False);
-      C := C.Next;
+      if not IsContainer(Child) and not CheckIn(Rule, Child, False) then Exit(False);
+      Child := Child.Next;
     end;
     Exit(True);
   end;
-  if IsContainer(N) then
+  if IsContainer(Node) then
   begin
     if not AsList then Exit(False);
-    C := N.First;
-    while C <> nil do
+    Child := Node.First;
+    while Child <> nil do
     begin
-      if IsContainer(C) or not InParams(R, TextOf(C)) then Exit(False);
-      C := C.Next;
+      if IsContainer(Child) or not InParams(Rule, TextOf(Child)) then Exit(False);
+      Child := Child.Next;
     end;
     Exit(True);
   end;
-  if IsFile(N) then Exit(False);
-  if N.Kind = jkString then Exit(InParams(R, N.Text));
-  S := TextOf(N);
-  Result := InParams(R, S);
+  if IsFile(Node) then Exit(False);
+  if Node.Kind = jkString then Exit(InParams(Rule, Node.Text));
+  Text := TextOf(Node);
+  Result := InParams(Rule, Text);
 end;
 
-function CheckContains(R: TCompiledRule; N: TJson): Boolean;
+function CheckContains(Rule: TCompiledRule; Node: TJson): Boolean;
 var
   I: Integer;
-  C: TJson;
+  Child: TJson;
   Found: Boolean;
 begin
-  if not IsContainer(N) then Exit(False);
-  for I := 0 to High(R.Params) do
+  if not IsContainer(Node) then Exit(False);
+  for I := 0 to High(Rule.Params) do
   begin
     Found := False;
-    C := N.First;
-    while (C <> nil) and not Found do
+    Child := Node.First;
+    while (Child <> nil) and not Found do
     begin
-      if R.Id = rkContains then Found := LooseText(C, R.Params[I])
-      else Found := not IsContainer(C) and (TextOf(C) = R.Params[I]);
-      C := C.Next;
+      if Rule.Id = rkContains then Found := LooseText(Child, Rule.Params[I])
+      else Found := not IsContainer(Child) and (TextOf(Child) = Rule.Params[I]);
+      Child := Child.Next;
     end;
-    if Found <> (R.Id = rkContains) then Exit(False);
+    if Found <> (Rule.Id = rkContains) then Exit(False);
   end;
   Result := True;
 end;
 
 { the keys of a list are its positions }
-function HasKey(N: TJson; const Key: string): Boolean;
+function HasKey(Node: TJson; const Key: string): Boolean;
 var
-  I: Integer;
+  Index: Integer;
 begin
-  if N.Kind = jkObject then Exit(N.Find(Key) <> nil);
-  Result := OnlyDigits(Key) and TryStrToInt(Key, I) and (I < N.Count);
+  if Node.Kind = jkObject then Exit(Node.Find(Key) <> nil);
+  Result := OnlyDigits(Key) and TryStrToInt(Key, Index) and (Index < Node.Count);
 end;
 
-function TValidator.CheckArrayKeys(R: TCompiledRule): Boolean;
+function TValidator.CheckArrayKeys(ARule: TCompiledRule): Boolean;
 var
-  C: TJson;
-  I: Integer;
-  S: string;
+  Child: TJson;
+  Index: Integer;
+  Key: string;
 begin
   if not IsContainer(FNode) then Exit(False);
-  case R.Id of
+  case ARule.Id of
     rkArray, rkArrayKeys:
       begin
-        if R.Params = nil then Exit(True);
-        C := FNode.First;
-        I := 0;
-        while C <> nil do
+        if ARule.Params = nil then Exit(True);
+        Child := FNode.First;
+        Index := 0;
+        while Child <> nil do
         begin
-          if FNode.Kind = jkObject then S := C.Key else S := IntToStr(I);
-          if not InParams(R, S) then Exit(False);
-          Inc(I);
-          C := C.Next;
+          if FNode.Kind = jkObject then Key := Child.Key else Key := IntToStr(Index);
+          if not InParams(ARule, Key) then Exit(False);
+          Inc(Index);
+          Child := Child.Next;
         end;
         Exit(True);
       end;
     rkRequiredArrayKeys:
       begin
-        for S in R.Params do
-          if not HasKey(FNode, S) then Exit(False);
+        for Key in ARule.Params do
+          if not HasKey(FNode, Key) then Exit(False);
         Exit(True);
       end;
   end;
-  for S in R.Params do
-    if HasKey(FNode, S) then Exit(True);
+  for Key in ARule.Params do
+    if HasKey(FNode, Key) then Exit(True);
   Result := False;
 end;
 
-function CheckEmail(R: TCompiledRule; N: TJson): Boolean;
+function CheckEmail(Rule: TCompiledRule; Node: TJson): Boolean;
 var
   Domain: string;
 begin
-  if N.Kind <> jkString then Exit(False);
-  if R.Option and 1 <> 0 then Result := IsEmail(N.Text, emStrict)
-  else Result := IsEmail(N.Text, emRfc);
-  if Result and (R.Option and 4 <> 0) then Result := IsEmail(N.Text, emFilter);
-  if Result and (R.Option and 2 <> 0) then
+  if Node.Kind <> jkString then Exit(False);
+  if Rule.Option and 1 <> 0 then Result := IsEmail(Node.Text, emStrict)
+  else Result := IsEmail(Node.Text, emRfc);
+  if Result and (Rule.Option and 4 <> 0) then Result := IsEmail(Node.Text, emFilter);
+  if Result and (Rule.Option and 2 <> 0) then
   begin
-    Domain := EmailDomain(N.Text);
+    Domain := EmailDomain(Node.Text);
     if FakeDns then Exit(True);
     if DnsLookup = nil then Bad('email:dns needs the DnsLookup hook');
     Result := DnsLookup(Domain, dnsMail);
   end;
 end;
 
-function CheckActiveUrl(N: TJson): Boolean;
+function CheckActiveUrl(Node: TJson): Boolean;
 var
   Host: string;
 begin
-  if N.Kind <> jkString then Exit(False);
-  Host := UrlHost(N.Text);
+  if Node.Kind <> jkString then Exit(False);
+  Host := UrlHost(Node.Text);
   if (Host = '') or (Length(Host) > 253) or IsIp(Host) or (Host[1] = '[') then Exit(False);
   if not IsAsciiAlpha(StringReplace(Host, '.', '', [rfReplaceAll]), True, True) then Exit(False);
   if FakeDns then Exit(True);
@@ -2151,32 +2151,32 @@ begin
   Result := DnsLookup(Host, dnsAddress);
 end;
 
-function CheckEncoding(R: TCompiledRule; N: TJson): Boolean;
+function CheckEncoding(Rule: TCompiledRule; Node: TJson): Boolean;
 var
-  S: string;
-  C: Char;
+  Content: string;
+  Character: Char;
 begin
-  if IsFile(N) then S := TUploadedValue(N).UploadedFile.Content
-  else if N.Kind = jkString then S := N.Text
-  else Exit(not IsContainer(N));
+  if IsFile(Node) then Content := TUploadedValue(Node).UploadedFile.Content
+  else if Node.Kind = jkString then Content := Node.Text
+  else Exit(not IsContainer(Node));
   Result := True;
-  case R.Option of
-    0: Result := ValidUtf8(S);
+  case Rule.Option of
+    0: Result := ValidUtf8(Content);
     1:
-      for C in S do
-        if C > #127 then Exit(False);
+      for Character in Content do
+        if Character > #127 then Exit(False);
     3:
-      for C in S do
-        if C in [#$81, #$8D, #$8F, #$90, #$9D] then Exit(False);
+      for Character in Content do
+        if Character in [#$81, #$8D, #$8F, #$90, #$9D] then Exit(False);
   end;
 end;
 
-function CheckJson(N: TJson): Boolean;
+function CheckJson(Node: TJson): Boolean;
 begin
-  if IsFile(N) then Exit(False);
-  case N.Kind of
+  if IsFile(Node) then Exit(False);
+  case Node.Kind of
     jkNumber: Exit(True);
-    jkBool: Exit(N.Text = 'true');
+    jkBool: Exit(Node.Text = 'true');
     jkString: ;
   else
     Exit(False);
@@ -2185,7 +2185,7 @@ begin
   BeginScope;
   try
     try
-      ParseJson(N.Text);
+      ParseJson(Node.Text);
     except
       on EJson do Result := False;
     end;
@@ -2194,17 +2194,17 @@ begin
   end;
 end;
 
-function IsBase64(const S: string): Boolean;
+function IsBase64(const Text: string): Boolean;
 var
   I, Pad: Integer;
-  C: Char;
+  Character: Char;
 
-  function Value(C: Char): Integer;
+  function Value(ACharacter: Char): Integer;
   begin
-    case C of
-      'A'..'Z': Result := Ord(C) - 65;
-      'a'..'z': Result := Ord(C) - 71;
-      '0'..'9': Result := Ord(C) + 4;
+    case ACharacter of
+      'A'..'Z': Result := Ord(ACharacter) - 65;
+      'a'..'z': Result := Ord(ACharacter) - 71;
+      '0'..'9': Result := Ord(ACharacter) + 4;
       '+': Result := 62;
       '/': Result := 63;
     else
@@ -2213,44 +2213,44 @@ var
   end;
 
 begin
-  if (S = '') or (Length(S) and 3 <> 0) then Exit(False);
+  if (Text = '') or (Length(Text) and 3 <> 0) then Exit(False);
   Pad := 0;
-  if S[Length(S)] = '=' then Inc(Pad);
-  if S[Length(S) - 1] = '=' then Inc(Pad);
-  for I := 1 to Length(S) - Pad do
-    if Value(S[I]) < 0 then Exit(False);
+  if Text[Length(Text)] = '=' then Inc(Pad);
+  if Text[Length(Text) - 1] = '=' then Inc(Pad);
+  for I := 1 to Length(Text) - Pad do
+    if Value(Text[I]) < 0 then Exit(False);
   { leftover bits must be zero: there is only one correct way to write it }
-  C := S[Length(S) - Pad];
+  Character := Text[Length(Text) - Pad];
   case Pad of
-    1: Result := Value(C) and 3 = 0;
-    2: Result := Value(C) and 15 = 0;
+    1: Result := Value(Character) and 3 = 0;
+    2: Result := Value(Character) and 15 = 0;
   else
     Result := True;
   end;
-  if (Pad = 1) and (S[Length(S)] <> '=') then Result := False;
+  if (Pad = 1) and (Text[Length(Text)] <> '=') then Result := False;
 end;
 
-function CheckDigits(R: TCompiledRule; N: TJson): Boolean;
+function CheckDigits(Rule: TCompiledRule; Node: TJson): Boolean;
 var
-  S: string;
-  L: Int64;
+  Text: string;
+  Size: Int64;
 begin
-  if not (N.Kind in [jkString, jkNumber]) or IsFile(N) then Exit(False);
-  S := TextOf(N);
-  if not OnlyDigits(S) then Exit(False);
-  L := Length(S);
-  case R.Id of
-    rkDigits: Result := L = R.Nums[0].Float;
-    rkDigitsBetween: Result := (L >= R.Nums[0].Float) and (L <= R.Nums[1].Float);
-    rkMinDigits: Result := L >= R.Nums[0].Float;
+  if not (Node.Kind in [jkString, jkNumber]) or IsFile(Node) then Exit(False);
+  Text := TextOf(Node);
+  if not OnlyDigits(Text) then Exit(False);
+  Size := Length(Text);
+  case Rule.Id of
+    rkDigits: Result := Size = Rule.Nums[0].Float;
+    rkDigitsBetween: Result := (Size >= Rule.Nums[0].Float) and (Size <= Rule.Nums[1].Float);
+    rkMinDigits: Result := Size >= Rule.Nums[0].Float;
   else
-    Result := L <= R.Nums[0].Float;
+    Result := Size <= Rule.Nums[0].Float;
   end;
 end;
 
-function TValidator.CheckAnyOf(R: TCompiledRule): Boolean;
+function TValidator.CheckAnyOf(ARule: TCompiledRule): Boolean;
 var
-  S: TRuleSet;
+  RuleSet: TRuleSet;
   Before: TRuleFlags;
   WasQuiet, Failed: Boolean;
 begin
@@ -2258,11 +2258,11 @@ begin
   WasQuiet := FQuiet;
   FQuiet := True;
   Result := False;
-  for S in R.Sets do
+  for RuleSet in ARule.Sets do
   begin
-    FFlags := S.Flags;
+    FFlags := RuleSet.Flags;
     Failed := False;
-    ApplyRules(S, Failed);
+    ApplyRules(RuleSet, Failed);
     if Failed then Continue;
     Result := True;
     Break;
@@ -2271,31 +2271,31 @@ begin
   FFlags := Before;
 end;
 
-function TValidator.CheckPassword(R: TCompiledRule): Boolean;
+function TValidator.CheckPassword(ARule: TCompiledRule): Boolean;
 var
-  P, Stop: PChar;
-  C: Cardinal;
+  Cursor, Stop: PChar;
+  Code: Cardinal;
   Up, Low, Letter, Digit, Symbol: Boolean;
-  S: string;
+  Param: string;
 
   procedure Need(Ok: Boolean; const Key: string);
   begin
     if Ok then Exit;
     Result := False;
-    if not FQuiet then FailRule(R, 'password.' + Key);
+    if not FQuiet then FailRule(ARule, 'password.' + Key);
   end;
 
 begin
   Result := True;
   if FNode.Kind <> jkString then Exit; { the string rule, which comes along, has already reported it }
   Up := False; Low := False; Letter := False; Digit := False; Symbol := False;
-  P := PChar(FNode.Text);
-  Stop := P + Length(FNode.Text);
-  while P < Stop do
+  Cursor := PChar(FNode.Text);
+  Stop := Cursor + Length(FNode.Text);
+  while Cursor < Stop do
   begin
-    C := NextChar(P, Stop);
-    if C = BadChar then Continue;
-    case CategoryOf(C) of
+    Code := NextChar(Cursor, Stop);
+    if Code = BadChar then Continue;
+    case CategoryOf(Code) of
       UGC_UppercaseLetter: begin Up := True; Letter := True; end;
       UGC_LowercaseLetter: begin Low := True; Letter := True; end;
       UGC_TitlecaseLetter, UGC_ModifierLetter, UGC_OtherLetter: Letter := True;
@@ -2303,8 +2303,8 @@ begin
       UGC_ConnectPunctuation..UGC_ParagraphSeparator: Symbol := True;
     end;
   end;
-  for S in R.Params do
-    case S of
+  for Param in ARule.Params do
+    case Param of
       'mixed': Need(Up and Low, 'mixed');
       'letters': Need(Letter, 'letters');
       'symbols': Need(Symbol, 'symbols');
@@ -2313,119 +2313,119 @@ begin
   { the external lookup is only worth it if everything else passed }
   if Result and not FQuiet and (FBag <> nil) and FBag.Has(CurrentName) then Exit;
   if not Result then Exit;
-  for S in R.Params do
-    if Copy(S, 1, 13) = 'uncompromised' then
+  for Param in ARule.Params do
+    if Copy(Param, 1, 13) = 'uncompromised' then
     begin
       if UncompromisedVerifier = nil then Bad('Uncompromised needs the UncompromisedVerifier hook');
-      Need(UncompromisedVerifier(FNode.Text, R.Option), 'uncompromised');
+      Need(UncompromisedVerifier(FNode.Text, ARule.Option), 'uncompromised');
     end;
 end;
 
-function TValidator.CheckDimensions(R: TCompiledRule; F: TUploadedFile): Boolean;
+function TValidator.CheckDimensions(ARule: TCompiledRule; UploadedFile: TUploadedFile): Boolean;
 var
-  W, H: Int64;
-  S, Name, Text: string;
-  P: Integer;
-  V, D, Precision: Double;
-  E: Extended;
+  Width, Hash: Int64;
+  Param, Name, Text: string;
+  Position: Integer;
+  Amount, Factor, Precision: Double;
+  CurrentNumber: Extended;
   Code: Integer;
 
-  function Number(const T: string): Double;
+  function Number(const Text: string): Double;
   begin
-    Val(Trim(T), E, Code);
-    if Code <> 0 then Bad('dimensions: invalid number in ' + S);
-    Result := E;
+    Val(Trim(Text), CurrentNumber, Code);
+    if Code <> 0 then Bad('dimensions: invalid number in ' + Param);
+    Result := CurrentNumber;
   end;
 
 begin
-  if DetectMime(F.Content) = 'image/svg+xml' then Exit(rfSvg in FFlags);
-  if not ImageSize(F.Content, W, H) then Exit(False);
-  Precision := (W + H) / 2;
-  if H > Precision then Precision := H;
+  if DetectMime(UploadedFile.Content) = 'image/svg+xml' then Exit(rfSvg in FFlags);
+  if not ImageSize(UploadedFile.Content, Width, Hash) then Exit(False);
+  Precision := (Width + Hash) / 2;
+  if Hash > Precision then Precision := Hash;
   Precision := 1 / (Precision + 1);
-  for S in R.Params do
+  for Param in ARule.Params do
   begin
-    P := Pos('=', S);
-    Name := Copy(S, 1, P - 1);
-    Text := Copy(S, P + 1, MaxInt);
-    D := 1;
-    P := Pos('/', Text);
-    if P > 0 then
+    Position := Pos('=', Param);
+    Name := Copy(Param, 1, Position - 1);
+    Text := Copy(Param, Position + 1, MaxInt);
+    Factor := 1;
+    Position := Pos('/', Text);
+    if Position > 0 then
     begin
-      D := Number(Copy(Text, P + 1, MaxInt));
-      if D = 0 then Bad('dimensions: division by zero in ' + S);
-      SetLength(Text, P - 1);
+      Factor := Number(Copy(Text, Position + 1, MaxInt));
+      if Factor = 0 then Bad('dimensions: division by zero in ' + Param);
+      SetLength(Text, Position - 1);
     end;
-    V := Number(Text) / D;
+    Amount := Number(Text) / Factor;
     case Name of
-      'width': Result := W = V;
-      'height': Result := H = V;
-      'min_width': Result := W >= V;
-      'min_height': Result := H >= V;
-      'max_width': Result := W <= V;
-      'max_height': Result := H <= V;
-      'ratio': Result := Abs(V - W / H) <= Precision;
-      'min_ratio': Result := V - W / H <= Precision;
+      'width': Result := Width = Amount;
+      'height': Result := Hash = Amount;
+      'min_width': Result := Width >= Amount;
+      'min_height': Result := Hash >= Amount;
+      'max_width': Result := Width <= Amount;
+      'max_height': Result := Hash <= Amount;
+      'ratio': Result := Abs(Amount - Width / Hash) <= Precision;
+      'min_ratio': Result := Amount - Width / Hash <= Precision;
     else
-      Result := W / H - V <= Precision;
+      Result := Width / Hash - Amount <= Precision;
     end;
     if not Result then Exit;
   end;
   Result := True;
 end;
 
-function TValidator.CheckFile(R: TCompiledRule): Boolean;
+function TValidator.CheckFile(ARule: TCompiledRule): Boolean;
 var
-  F: TUploadedFile;
-  Mime, S, Ext: string;
+  UploadedFile: TUploadedFile;
+  Mime, Param, Ext: string;
 begin
   if not IsFile(FNode) then Exit(False);
-  if R.Id = rkFile then Exit(True);
-  F := TUploadedValue(FNode).UploadedFile;
-  if R.Id = rkDimensions then Exit(CheckDimensions(R, F));
-  Ext := Trim(F.ClientExtension);
+  if ARule.Id = rkFile then Exit(True);
+  UploadedFile := TUploadedValue(FNode).UploadedFile;
+  if ARule.Id = rkDimensions then Exit(CheckDimensions(ARule, UploadedFile));
+  Ext := Trim(UploadedFile.ClientExtension);
   { a script name does not pass, even with image content }
-  if not InParams(R, 'php') then
+  if not InParams(ARule, 'php') then
     case Ext of
       'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar': Exit(False);
     end;
-  if R.Id = rkExtensions then Exit(InParams(R, Ext));
-  Mime := DetectMime(F.Content);
-  if R.Id = rkImage then
+  if ARule.Id = rkExtensions then Exit(InParams(ARule, Ext));
+  Mime := DetectMime(UploadedFile.Content);
+  if ARule.Id = rkImage then
     case Mime of
       'image/jpeg', 'image/png', 'image/gif', 'image/bmp', 'image/webp', 'image/avif', 'image/heic', 'image/heif': Exit(True);
-      'image/svg+xml': Exit(InParams(R, 'allow_svg'));
+      'image/svg+xml': Exit(InParams(ARule, 'allow_svg'));
     else
       Exit(False);
     end;
-  if R.Id = rkMimetypes then
+  if ARule.Id = rkMimetypes then
   begin
-    for S in R.Params do
-      if (S = Mime) or ((Length(S) > 2) and (Copy(S, Length(S) - 1, 2) = '/*') and
-        (Copy(Mime, 1, Length(S) - 1) = Copy(S, 1, Length(S) - 1))) then Exit(True);
+    for Param in ARule.Params do
+      if (Param = Mime) or ((Length(Param) > 2) and (Copy(Param, Length(Param) - 1, 2) = '/*') and
+        (Copy(Mime, 1, Length(Param) - 1) = Copy(Param, 1, Length(Param) - 1))) then Exit(True);
     Exit(False);
   end;
-  for S in R.Params do
-    if ExtensionMatches(S, Mime) then
+  for Param in ARule.Params do
+    if ExtensionMatches(Param, Mime) then
     begin
       { csv, json, md... are all plain text: the file name decides }
-      if (Mime <> 'text/plain') or (S = 'txt') or (S = Ext) then Exit(True);
+      if (Mime <> 'text/plain') or (Param = 'txt') or (Param = Ext) then Exit(True);
     end;
   Result := False;
 end;
 
-function TValidator.CheckDates(R: TCompiledRule): Boolean;
+function TValidator.CheckDates(ARule: TCompiledRule): Boolean;
 var
   Value, Limit: TMoment;
   HasValue, HasLimit: Boolean;
   Other: TJson;
-  Format, S: string;
-  D: Boolean;
+  Format, Text: string;
+  Flag: Boolean;
   I: Integer;
 
-  function Read(const Format, S: string; out M: TMoment): Boolean;
+  function Read(const Format, Content: string; out Moment: TMoment): Boolean;
   begin
-    Result := ((Format <> '') and ParseDateFormat(Format, S, M)) or ParseDate(S, NowLocal, M, D);
+    Result := ((Format <> '') and ParseDateFormat(Format, Content, Moment)) or ParseDate(Content, NowLocal, Moment, Flag);
   end;
 
 begin
@@ -2441,25 +2441,25 @@ begin
   Limit := 0;
   HasLimit := False;
   Other := nil;
-  if R.When.Constant and (Format = '') then
+  if ARule.When.Constant and (Format = '') then
   begin
     HasLimit := True;
-    Limit := R.When.Moment;
+    Limit := ARule.When.Moment;
   end
-  else if (R.Fields[0].Stars = 0) and (R.When.Valid or (Format <> '')) then HasLimit := Read(Format, R.Params[0], Limit);
+  else if (ARule.Fields[0].Stars = 0) and (ARule.When.Valid or (Format <> '')) then HasLimit := Read(Format, ARule.Params[0], Limit);
   if not HasLimit then
   begin
     { not a date: it is another field, which may have its own format }
-    Other := Field(R.Fields[0]);
-    if IsNull(Other) then Exit((R.Id in [rkAfter, rkAfterOrEqual]) or (Format <> ''));
+    Other := Field(ARule.Fields[0]);
+    if IsNull(Other) then Exit((ARule.Id in [rkAfter, rkAfterOrEqual]) or (Format <> ''));
     if not (Other.Kind in [jkString, jkNumber]) or IsFile(Other) then Exit(False);
     for I := 0 to FEntryCount - 1 do
-      if (FEntries[I].Rules.DateFormat <> '') and (FEntries[I].Path.Text = R.Fields[0].Text) then
+      if (FEntries[I].Rules.DateFormat <> '') and (FEntries[I].Path.Text = ARule.Fields[0].Text) then
         Format := FEntries[I].Rules.DateFormat;
-    S := TextOf(Other);
-    if not Read(Format, S, Limit) then Exit(R.Id in [rkAfter, rkAfterOrEqual]);
+    Text := TextOf(Other);
+    if not Read(Format, Text, Limit) then Exit(ARule.Id in [rkAfter, rkAfterOrEqual]);
   end;
-  case R.Id of
+  case ARule.Id of
     rkAfter: Result := Value > Limit;
     rkAfterOrEqual: Result := Value >= Limit;
     rkBefore: Result := Value < Limit;
@@ -2470,22 +2470,22 @@ begin
 end;
 
 { gt, gte, lt, lte: against a number or another field }
-function TValidator.CheckCompare(R: TCompiledRule): Boolean;
+function TValidator.CheckCompare(ARule: TCompiledRule): Boolean;
 var
   Other: TJson;
   Order: Integer;
   Before: TRuleFlags;
-  N: TNumParam;
+  Operand: TNumParam;
   Ok: Boolean;
 begin
-  Other := Field(R.Fields[0]);
+  Other := Field(ARule.Fields[0]);
   Before := FFlags;
   if IsNumeric(FNode) then Include(FFlags, rfNumeric);
   Order := 0;
-  if R.Nums <> nil then
+  if ARule.Nums <> nil then
     Ok := IsNull(Other) and ((IsContainer(FNode) and (FFlags * [rfArray, rfList] <> [])) or
       (not IsNull(FNode) and IsFile(FNode)) or IsNumeric(FNode)) and
-      SizeOrder(FNode, R.Nums[0], Order)
+      SizeOrder(FNode, ARule.Nums[0], Order)
   else if (rfNumeric in FFlags) and IsNumeric(FNode) and IsNumeric(Other) then
     Ok := CompareNumbers(FNode.Text, Other.Text, Order)
   else if IsNull(Other) and IsNull(FNode) then
@@ -2496,22 +2496,22 @@ begin
   else
   begin
     { size of the other one, as if it were the argument }
-    N := Default(TNumParam);
-    N.IsInt := True;
+    Operand := Default(TNumParam);
+    Operand.IsInt := True;
     if (rfNumeric in FFlags) and IsNumeric(Other) then
     begin
-      N.Text := Other.Text;
-      N.IsInt := QuickInt(N.Text, N.Int);
+      Operand.Text := Other.Text;
+      Operand.IsInt := QuickInt(Operand.Text, Operand.Int);
     end
-    else if IsContainer(Other) then N.Int := Other.Count
-    else if IsFile(Other) then N.Float := TUploadedValue(Other).UploadedFile.Size / 1024
-    else N.Int := CharCount(TextOf(Other));
-    if N.Text = '' then N.Text := IntToStr(N.Int);
-    Ok := SizeOrder(FNode, N, Order);
+    else if IsContainer(Other) then Operand.Int := Other.Count
+    else if IsFile(Other) then Operand.Float := TUploadedValue(Other).UploadedFile.Size / 1024
+    else Operand.Int := CharCount(TextOf(Other));
+    if Operand.Text = '' then Operand.Text := IntToStr(Operand.Int);
+    Ok := SizeOrder(FNode, Operand, Order);
   end;
   FFlags := Before;
   if not Ok then Exit(False);
-  case R.Id of
+  case ARule.Id of
     rkGt: Result := Order > 0;
     rkGte: Result := Order >= 0;
     rkLt: Result := Order < 0;
@@ -2534,53 +2534,53 @@ begin
   Bag.Add(CurrentName, ReplaceVars(Text, Replacements(FCustomRule, Text)));
 end;
 
-function TValidator.CheckCustom(R: TCompiledRule): Boolean;
+function TValidator.CheckCustom(CustomRule: TCompiledRule): Boolean;
 var
-  E: PExtension;
+  Extension: PExtension;
   Obj: TRule;
-  C: TCustomRule;
+  NewCustomRule: TCustomRule;
   Outer: Boolean;
   OuterRule: TCompiledRule;
 begin
   Obj := nil;
-  E := PExtension(R.Extension);
-  if R.Id = rkObject then
+  Extension := PExtension(CustomRule.Extension);
+  if CustomRule.Id = rkObject then
   begin
     Obj := LiveRules;
-    while (Obj <> nil) and (Obj.FSerial <> R.Serial) do Obj := Obj.FAfter;
+    while (Obj <> nil) and (Obj.FSerial <> CustomRule.Serial) do Obj := Obj.FAfter;
     if Obj = nil then Bad('The object passed to Rule.Use was already freed, or belongs to another thread');
     if not Obj.Implicit and ((FNode = nil) or ((FNode.Kind = jkString) and not IsFile(FNode) and IsBlankText(FNode.Text)) or
       ((rfNullable in FFlags) and (FNode.Kind = jkNull))) then Exit(True);
   end
-  else if E^.Func <> nil then
+  else if Extension^.Func <> nil then
   begin
-    Result := TRuleFunc(E^.Func)(CurrentName, FNode, R.Params);
+    Result := TRuleFunc(Extension^.Func)(CurrentName, FNode, CustomRule.Params);
     if Result or FQuiet then Exit;
-    FCustomRule := R;
-    if E^.Message <> '' then CustomFail(E^.Message) else CustomFail('validation.' + R.Name);
+    FCustomRule := CustomRule;
+    if Extension^.Message <> '' then CustomFail(Extension^.Message) else CustomFail('validation.' + CustomRule.Name);
     Exit(False);
   end
   else
   begin
     { one instance per rule, reused across the items of a list }
-    for C in FCustom do
-      if C.Rule = R then Obj := C.Obj;
+    for NewCustomRule in FCustom do
+      if NewCustomRule.Rule = CustomRule then Obj := NewCustomRule.Obj;
     if Obj = nil then
     begin
-      Obj := TRuleClass(E^.RuleClass).Create;
-      Obj.FParams := R.Params;
-      C := TCustomRule.Create;
-      C.Rule := R;
-      C.Obj := Obj;
+      Obj := TRuleClass(Extension^.RuleClass).Create;
+      Obj.FParams := CustomRule.Params;
+      NewCustomRule := TCustomRule.Create;
+      NewCustomRule.Rule := CustomRule;
+      NewCustomRule.Obj := Obj;
       SetLength(FCustom, Length(FCustom) + 1);
-      FCustom[High(FCustom)] := C;
+      FCustom[High(FCustom)] := NewCustomRule;
     end;
   end;
   { the rule may use another validator, or this one (Validator.GetValue) }
   Outer := FCustomFailed;
   OuterRule := FCustomRule;
   FCustomFailed := False;
-  FCustomRule := R;
+  FCustomRule := CustomRule;
   Obj.FValidator := Self;
   Obj.Validate(CurrentName, FNode, @CustomFail);
   Result := not FCustomFailed;
@@ -2589,204 +2589,204 @@ begin
 end;
 
 { the most common rules, without local strings (which would cost an exception block per call) }
-function TValidator.Check(R: TCompiledRule): Boolean;
+function TValidator.Check(ARule: TCompiledRule): Boolean;
 var
-  N: TJson;
+  Node: TJson;
   Order: Integer;
 begin
-  N := FNode;
-  if (R.Id in TextRules) and (N <> nil) and IsFile(N) then Exit(False);
-  case R.Id of
-    rkRequired: Result := Filled(N);
-    rkString: Result := (N.Kind = jkString) and not IsFile(N);
-    rkInteger: Result := IsInteger(N, R.Option = 1);
-    rkNumeric: Result := ((R.Option = 0) or (N.Kind = jkNumber)) and IsNumeric(N);
+  Node := FNode;
+  if (ARule.Id in TextRules) and (Node <> nil) and IsFile(Node) then Exit(False);
+  case ARule.Id of
+    rkRequired: Result := Filled(Node);
+    rkString: Result := (Node.Kind = jkString) and not IsFile(Node);
+    rkInteger: Result := IsInteger(Node, ARule.Option = 1);
+    rkNumeric: Result := ((ARule.Option = 0) or (Node.Kind = jkNumber)) and IsNumeric(Node);
     rkBoolean:
-      case N.Kind of
+      case Node.Kind of
         jkBool: Result := True;
-        jkNumber, jkString: Result := (R.Option = 0) and ((N.Text = '1') or (N.Text = '0'));
+        jkNumber, jkString: Result := (ARule.Option = 0) and ((Node.Text = '1') or (Node.Text = '0'));
       else
         Result := False;
       end;
-    rkMin: Result := SizeOrder(N, R.Nums[0], Order) and (Order >= 0);
-    rkMax: Result := SizeOrder(N, R.Nums[0], Order) and (Order <= 0);
-    rkSize: Result := SizeOrder(N, R.Nums[0], Order) and (Order = 0);
+    rkMin: Result := SizeOrder(Node, ARule.Nums[0], Order) and (Order >= 0);
+    rkMax: Result := SizeOrder(Node, ARule.Nums[0], Order) and (Order <= 0);
+    rkSize: Result := SizeOrder(Node, ARule.Nums[0], Order) and (Order = 0);
     rkBetween:
-      Result := SizeOrder(N, R.Nums[0], Order) and (Order >= 0) and SizeOrder(N, R.Nums[1], Order) and (Order <= 0);
-    rkIn, rkNotIn: Result := CheckIn(R, N, rfArray in FFlags);
-    rkEnum: Result := (N.Kind = jkString) and InParams(R, N.Text);
+      Result := SizeOrder(Node, ARule.Nums[0], Order) and (Order >= 0) and SizeOrder(Node, ARule.Nums[1], Order) and (Order <= 0);
+    rkIn, rkNotIn: Result := CheckIn(ARule, Node, rfArray in FFlags);
+    rkEnum: Result := (Node.Kind = jkString) and InParams(ARule, Node.Text);
     rkEmail:
-      if R.Option = 0 then Result := (N.Kind = jkString) and IsEmail(N.Text, emRfc) else Result := CheckEmail(R, N);
-    rkArray: Result := IsContainer(N) and ((R.Params = nil) or CheckArrayKeys(R));
-    rkUnique, rkExists: Result := CheckPresence(R);
+      if ARule.Option = 0 then Result := (Node.Kind = jkString) and IsEmail(Node.Text, emRfc) else Result := CheckEmail(ARule, Node);
+    rkArray: Result := IsContainer(Node) and ((ARule.Params = nil) or CheckArrayKeys(ARule));
+    rkUnique, rkExists: Result := CheckPresence(ARule);
   else
-    Result := CheckMore(R);
+    Result := CheckMore(ARule);
   end;
 end;
 
-function TValidator.CheckMore(R: TCompiledRule): Boolean;
+function TValidator.CheckMore(ARule: TCompiledRule): Boolean;
 var
-  N, Other: TJson;
+  Node, Other: TJson;
   Order, I: Integer;
-  F: TFieldPath;
-  M: TMoment;
-  D: Boolean;
-  S: string;
+  FieldPath: TFieldPath;
+  Moment: TMoment;
+  Flag: Boolean;
+  Params: string;
 
   function AnyField(Want: Boolean; Present: Boolean): Boolean;
   var
     K: Integer;
-    V: Boolean;
+    Active: Boolean;
   begin
-    for K := 0 to High(R.Fields) do
+    for K := 0 to High(ARule.Fields) do
     begin
-      if Present then V := Field(R.Fields[K]) <> nil else V := Filled(Field(R.Fields[K]));
-      if V = Want then Exit(True);
+      if Present then Active := Field(ARule.Fields[K]) <> nil else Active := Filled(Field(ARule.Fields[K]));
+      if Active = Want then Exit(True);
     end;
     Result := False;
   end;
 
   function MatchRegex: Boolean;
   begin
-    if not (N.Kind in [jkString, jkNumber]) or IsFile(N) then Exit(False);
+    if not (Node.Kind in [jkString, jkNumber]) or IsFile(Node) then Exit(False);
     { rmLimit fails both rules }
-    if R.Id = rkRegex then Result := R.Regex.Match(N.Text, FRegexBudget) = rmYes
-    else Result := R.Regex.Match(N.Text, FRegexBudget) = rmNo;
+    if ARule.Id = rkRegex then Result := ARule.Regex.Match(Node.Text, FRegexBudget) = rmYes
+    else Result := ARule.Regex.Match(Node.Text, FRegexBudget) = rmNo;
   end;
 
 begin
-  N := FNode;
+  Node := FNode;
   Result := True;
-  case R.Id of
-    rkAccepted: Result := IsAccepted(N);
-    rkAcceptedIf: Result := not OtherMatches(R) or IsAccepted(N);
-    rkDeclined: Result := IsDeclined(N);
-    rkDeclinedIf: Result := not OtherMatches(R) or IsDeclined(N);
-    rkFilled: Result := (N = nil) or Filled(N);
-    rkMissing: Result := N = nil;
-    rkMissingIf: Result := (N = nil) or not OtherMatches(R);
-    rkMissingUnless: Result := (N = nil) or OtherMatches(R);
-    rkMissingWith: Result := (N = nil) or not AnyField(True, True);
-    rkMissingWithAll: Result := (N = nil) or AnyField(False, True);
-    rkPresent: Result := N <> nil;
-    rkPresentIf: Result := (N <> nil) or not OtherMatches(R);
-    rkPresentUnless: Result := (N <> nil) or OtherMatches(R);
-    rkPresentWith: Result := (N <> nil) or not AnyField(True, True);
-    rkPresentWithAll: Result := (N <> nil) or AnyField(False, True);
-    rkRequiredIf: Result := Filled(N) or (Field(R.Fields[0]) = nil) or not OtherMatches(R);
-    rkRequiredIfAccepted: Result := Filled(N) or not IsAccepted(Field(R.Fields[0]));
-    rkRequiredIfDeclined: Result := Filled(N) or not IsDeclined(Field(R.Fields[0]));
-    rkRequiredUnless: Result := Filled(N) or OtherMatches(R);
-    rkRequiredWith: Result := Filled(N) or not AnyField(True, False);
-    rkRequiredWithAll: Result := Filled(N) or AnyField(False, False);
-    rkRequiredWithout: Result := Filled(N) or not AnyField(False, False);
-    rkRequiredWithoutAll: Result := Filled(N) or AnyField(True, False);
+  case ARule.Id of
+    rkAccepted: Result := IsAccepted(Node);
+    rkAcceptedIf: Result := not OtherMatches(ARule) or IsAccepted(Node);
+    rkDeclined: Result := IsDeclined(Node);
+    rkDeclinedIf: Result := not OtherMatches(ARule) or IsDeclined(Node);
+    rkFilled: Result := (Node = nil) or Filled(Node);
+    rkMissing: Result := Node = nil;
+    rkMissingIf: Result := (Node = nil) or not OtherMatches(ARule);
+    rkMissingUnless: Result := (Node = nil) or OtherMatches(ARule);
+    rkMissingWith: Result := (Node = nil) or not AnyField(True, True);
+    rkMissingWithAll: Result := (Node = nil) or AnyField(False, True);
+    rkPresent: Result := Node <> nil;
+    rkPresentIf: Result := (Node <> nil) or not OtherMatches(ARule);
+    rkPresentUnless: Result := (Node <> nil) or OtherMatches(ARule);
+    rkPresentWith: Result := (Node <> nil) or not AnyField(True, True);
+    rkPresentWithAll: Result := (Node <> nil) or AnyField(False, True);
+    rkRequiredIf: Result := Filled(Node) or (Field(ARule.Fields[0]) = nil) or not OtherMatches(ARule);
+    rkRequiredIfAccepted: Result := Filled(Node) or not IsAccepted(Field(ARule.Fields[0]));
+    rkRequiredIfDeclined: Result := Filled(Node) or not IsDeclined(Field(ARule.Fields[0]));
+    rkRequiredUnless: Result := Filled(Node) or OtherMatches(ARule);
+    rkRequiredWith: Result := Filled(Node) or not AnyField(True, False);
+    rkRequiredWithAll: Result := Filled(Node) or AnyField(False, False);
+    rkRequiredWithout: Result := Filled(Node) or not AnyField(False, False);
+    rkRequiredWithoutAll: Result := Filled(Node) or AnyField(True, False);
 
     rkExclude: Result := False;
-    rkExcludeIf: Result := (Field(R.Fields[0]) = nil) or not OtherMatches(R);
-    rkExcludeUnless: Result := OtherMatches(R);
-    rkExcludeWith: Result := Field(R.Fields[0]) = nil;
+    rkExcludeIf: Result := (Field(ARule.Fields[0]) = nil) or not OtherMatches(ARule);
+    rkExcludeUnless: Result := OtherMatches(ARule);
+    rkExcludeWith: Result := Field(ARule.Fields[0]) = nil;
     rkExcludeWithout: Result := not AnyField(False, False);
 
-    rkProhibited: Result := not Filled(N);
-    rkProhibitedIf: Result := not Filled(N) or not OtherMatches(R);
-    rkProhibitedUnless: Result := not Filled(N) or OtherMatches(R);
-    rkProhibitedIfAccepted: Result := not Filled(N) or not IsAccepted(Field(R.Fields[0]));
-    rkProhibitedIfDeclined: Result := not Filled(N) or not IsDeclined(Field(R.Fields[0]));
-    rkProhibits: Result := not Filled(N) or not AnyField(True, False);
+    rkProhibited: Result := not Filled(Node);
+    rkProhibitedIf: Result := not Filled(Node) or not OtherMatches(ARule);
+    rkProhibitedUnless: Result := not Filled(Node) or OtherMatches(ARule);
+    rkProhibitedIfAccepted: Result := not Filled(Node) or not IsAccepted(Field(ARule.Fields[0]));
+    rkProhibitedIfDeclined: Result := not Filled(Node) or not IsDeclined(Field(ARule.Fields[0]));
+    rkProhibits: Result := not Filled(Node) or not AnyField(True, False);
 
     rkAlpha:
-      if (N.Kind <> jkString) or IsFile(N) then Result := False
-      else if R.Option = 1 then Result := IsAsciiAlpha(N.Text, False, False)
-      else Result := IsMadeOf(N.Text, catLetter + catMark, False);
+      if (Node.Kind <> jkString) or IsFile(Node) then Result := False
+      else if ARule.Option = 1 then Result := IsAsciiAlpha(Node.Text, False, False)
+      else Result := IsMadeOf(Node.Text, catLetter + catMark, False);
     rkAlphaDash, rkAlphaNum:
-      if not (N.Kind in [jkString, jkNumber]) or IsFile(N) then Result := False
-      else if R.Option = 1 then Result := IsAsciiAlpha(TextOf(N), True, R.Id = rkAlphaDash)
-      else Result := IsMadeOf(TextOf(N), catLetter + catMark + catNumber, R.Id = rkAlphaDash);
+      if not (Node.Kind in [jkString, jkNumber]) or IsFile(Node) then Result := False
+      else if ARule.Option = 1 then Result := IsAsciiAlpha(TextOf(Node), True, ARule.Id = rkAlphaDash)
+      else Result := IsMadeOf(TextOf(Node), catLetter + catMark + catNumber, ARule.Id = rkAlphaDash);
     rkAscii:
       begin
-        Result := (N.Kind = jkString) and not IsFile(N);
+        Result := (Node.Kind = jkString) and not IsFile(Node);
         if Result then
-          for I := 1 to Length(N.Text) do
-            if N.Text[I] > #127 then Exit(False);
+          for I := 1 to Length(Node.Text) do
+            if Node.Text[I] > #127 then Exit(False);
       end;
-    rkArrayKeys, rkRequiredArrayKeys, rkInArrayKeys: Result := CheckArrayKeys(R);
-    rkList: Result := (N.Kind = jkArray) or ((N.Kind = jkObject) and (N.Count = 0));
-    rkContains, rkDoesntContain: Result := CheckContains(R, N);
-    rkStartsWith, rkEndsWith, rkDoesntStartWith, rkDoesntEndWith: Result := CheckEdges(R, N);
-    rkBase64: Result := (N.Kind = jkString) and not IsFile(N) and IsBase64(N.Text);
+    rkArrayKeys, rkRequiredArrayKeys, rkInArrayKeys: Result := CheckArrayKeys(ARule);
+    rkList: Result := (Node.Kind = jkArray) or ((Node.Kind = jkObject) and (Node.Count = 0));
+    rkContains, rkDoesntContain: Result := CheckContains(ARule, Node);
+    rkStartsWith, rkEndsWith, rkDoesntStartWith, rkDoesntEndWith: Result := CheckEdges(ARule, Node);
+    rkBase64: Result := (Node.Kind = jkString) and not IsFile(Node) and IsBase64(Node.Text);
 
-    rkAfter, rkAfterOrEqual, rkBefore, rkBeforeOrEqual, rkDateEquals: Result := CheckDates(R);
-    rkDate: Result := (N.Kind = jkString) and not IsFile(N) and ParseDate(N.Text, 0, M, D) and D;
+    rkAfter, rkAfterOrEqual, rkBefore, rkBeforeOrEqual, rkDateEquals: Result := CheckDates(ARule);
+    rkDate: Result := (Node.Kind = jkString) and not IsFile(Node) and ParseDate(Node.Text, 0, Moment, Flag) and Flag;
     rkDateFormat:
       begin
-        if not (N.Kind in [jkString, jkNumber]) or IsFile(N) then Exit(False);
-        S := TextOf(N);
-        for I := 0 to High(R.Params) do
-          if ParseDateFormat(R.Params[I], S, M) then Exit;
+        if not (Node.Kind in [jkString, jkNumber]) or IsFile(Node) then Exit(False);
+        Params := TextOf(Node);
+        for I := 0 to High(ARule.Params) do
+          if ParseDateFormat(ARule.Params[I], Params, Moment) then Exit;
         Result := False;
       end;
 
-    rkSame: Result := SameValue(N, Field(R.Fields[0]));
+    rkSame: Result := SameValue(Node, Field(ARule.Fields[0]));
     rkConfirmed:
       begin
-        if R.Fields <> nil then Other := Field(R.Fields[0])
+        if ARule.Fields <> nil then Other := Field(ARule.Fields[0])
         else
         begin
           I := High(FPath.Segs);
           Other := Step(FChain[I], SegName(I) + '_confirmation', -1);
         end;
-        Result := SameValue(N, Other);
+        Result := SameValue(Node, Other);
       end;
     rkDifferent:
-      for F in R.Fields do
+      for FieldPath in ARule.Fields do
       begin
-        Other := Field(F);
-        if (Other <> nil) and SameValue(N, Other) then Exit(False);
+        Other := Field(FieldPath);
+        if (Other <> nil) and SameValue(Node, Other) then Exit(False);
       end;
-    rkGt, rkGte, rkLt, rkLte: Result := CheckCompare(R);
-    rkDigits, rkDigitsBetween, rkMinDigits, rkMaxDigits: Result := CheckDigits(R, N);
+    rkGt, rkGte, rkLt, rkLte: Result := CheckCompare(ARule);
+    rkDigits, rkDigitsBetween, rkMinDigits, rkMaxDigits: Result := CheckDigits(ARule, Node);
     rkDecimal:
       begin
-        if not IsNumeric(N) then Exit(False);
-        I := DecimalPlaces(N.Text);
+        if not IsNumeric(Node) then Exit(False);
+        I := DecimalPlaces(Node.Text);
         if I < 0 then Exit(False);
-        if Length(R.Nums) = 1 then Result := I = R.Nums[0].Float
-        else Result := (I >= R.Nums[0].Float) and (I <= R.Nums[1].Float);
+        if Length(ARule.Nums) = 1 then Result := I = ARule.Nums[0].Float
+        else Result := (I >= ARule.Nums[0].Float) and (I <= ARule.Nums[1].Float);
       end;
-    rkMultipleOf: Result := IsNumeric(N) and IsMultipleOf(N.Text, R.Nums[0].Text);
-    rkDistinct: Result := CheckDistinct(R);
-    rkInArray: Result := CheckInArray(R);
+    rkMultipleOf: Result := IsNumeric(Node) and IsMultipleOf(Node.Text, ARule.Nums[0].Text);
+    rkDistinct: Result := CheckDistinct(ARule);
+    rkInArray: Result := CheckInArray(ARule);
 
     rkRegex, rkNotRegex: Result := MatchRegex;
-    rkUrl: Result := (N.Kind = jkString) and not IsFile(N) and IsUrl(N.Text, R.Params);
-    rkActiveUrl: Result := not IsFile(N) and CheckActiveUrl(N);
-    rkIp: Result := (N.Kind = jkString) and IsIp(N.Text);
-    rkIpv4: Result := (N.Kind = jkString) and IsIp(N.Text, ip4);
-    rkIpv6: Result := (N.Kind = jkString) and IsIp(N.Text, ip6);
-    rkMacAddress: Result := (N.Kind = jkString) and IsMacAddress(N.Text);
-    rkUuid: Result := (N.Kind = jkString) and IsUuid(N.Text, R.Option);
-    rkUlid: Result := (N.Kind = jkString) and IsUlid(N.Text);
-    rkHexColor: Result := (N.Kind = jkString) and IsHexColor(N.Text);
-    rkLowercase: Result := (N.Kind = jkString) and not IsFile(N) and IsLowercase(N.Text);
-    rkUppercase: Result := (N.Kind = jkString) and not IsFile(N) and IsUppercase(N.Text);
+    rkUrl: Result := (Node.Kind = jkString) and not IsFile(Node) and IsUrl(Node.Text, ARule.Params);
+    rkActiveUrl: Result := not IsFile(Node) and CheckActiveUrl(Node);
+    rkIp: Result := (Node.Kind = jkString) and IsIp(Node.Text);
+    rkIpv4: Result := (Node.Kind = jkString) and IsIp(Node.Text, ip4);
+    rkIpv6: Result := (Node.Kind = jkString) and IsIp(Node.Text, ip6);
+    rkMacAddress: Result := (Node.Kind = jkString) and IsMacAddress(Node.Text);
+    rkUuid: Result := (Node.Kind = jkString) and IsUuid(Node.Text, ARule.Option);
+    rkUlid: Result := (Node.Kind = jkString) and IsUlid(Node.Text);
+    rkHexColor: Result := (Node.Kind = jkString) and IsHexColor(Node.Text);
+    rkLowercase: Result := (Node.Kind = jkString) and not IsFile(Node) and IsLowercase(Node.Text);
+    rkUppercase: Result := (Node.Kind = jkString) and not IsFile(Node) and IsUppercase(Node.Text);
     rkTimezone:
-      if N.Kind <> jkString then Result := False
-      else if R.Params = nil then Result := IsTimeZone(N.Text)
-      else Result := IsTimeZone(N.Text, R.Params[0]);
-    rkJson: Result := CheckJson(N);
-    rkEncoding: Result := CheckEncoding(R, N);
-    rkFile, rkImage, rkMimes, rkMimetypes, rkExtensions, rkDimensions: Result := CheckFile(R);
+      if Node.Kind <> jkString then Result := False
+      else if ARule.Params = nil then Result := IsTimeZone(Node.Text)
+      else Result := IsTimeZone(Node.Text, ARule.Params[0]);
+    rkJson: Result := CheckJson(Node);
+    rkEncoding: Result := CheckEncoding(ARule, Node);
+    rkFile, rkImage, rkMimes, rkMimetypes, rkExtensions, rkDimensions: Result := CheckFile(ARule);
 
-    rkAnyOf: Result := CheckAnyOf(R);
-    rkPassword: Result := CheckPassword(R);
+    rkAnyOf: Result := CheckAnyOf(ARule);
+    rkPassword: Result := CheckPassword(ARule);
     rkCurrentPassword:
       begin
         if CurrentPasswordVerifier = nil then Bad('current_password needs the authentication module');
-        if R.Params <> nil then S := R.Params[0] else S := '';
-        Result := (N.Kind = jkString) and not IsFile(N) and CurrentPasswordVerifier(N.Text, S);
+        if ARule.Params <> nil then Params := ARule.Params[0] else Params := '';
+        Result := (Node.Kind = jkString) and not IsFile(Node) and CurrentPasswordVerifier(Node.Text, Params);
       end;
-    rkCustom, rkObject: Result := CheckCustom(R);
+    rkCustom, rkObject: Result := CheckCustom(ARule);
   end;
 end;
 
@@ -2797,12 +2797,12 @@ function TValidator.InlineMessage(const Key: string; out Msg: string): Boolean;
 var
   Name: string;
 
-  function Search(const S: string): Boolean;
+  function Search(const Text: string): Boolean;
   var
     I: Integer;
   begin
     for I := 0 to Length(FMessages) div 2 - 1 do
-      if (FMessages[I * 2] = S) or ((Pos('*', FMessages[I * 2]) > 0) and MatchesPattern(FMessages[I * 2], S)) then
+      if (FMessages[I * 2] = Text) or ((Pos('*', FMessages[I * 2]) > 0) and MatchesPattern(FMessages[I * 2], Text)) then
       begin
         Msg := FMessages[I * 2 + 1];
         Exit(True);
@@ -2844,17 +2844,17 @@ function TValidator.Display(const Name, Pattern: string): string;
 var
   Found: string;
 
-  function Search(const S: string): Boolean;
+  function Search(const Text: string): Boolean;
   var
     I: Integer;
   begin
     for I := 0 to Length(FAttributes) div 2 - 1 do
-      if (FAttributes[I * 2] = S) or ((Pos('*', FAttributes[I * 2]) > 0) and MatchesPattern(FAttributes[I * 2], S)) then
+      if (FAttributes[I * 2] = Text) or ((Pos('*', FAttributes[I * 2]) > 0) and MatchesPattern(FAttributes[I * 2], Text)) then
       begin
         Found := FAttributes[I * 2 + 1];
         Exit(True);
       end;
-    Result := Lang.FindPattern('validation.attributes.', S, Found);
+    Result := Lang.FindPattern('validation.attributes.', Text, Found);
   end;
 
 begin
@@ -2869,9 +2869,9 @@ begin
   Result := StringReplace(SnakeCase(Name), '_', ' ', [rfReplaceAll]);
 end;
 
-function TValidator.DisplayField(P: TFieldPath): string;
+function TValidator.DisplayField(APath: TFieldPath): string;
 begin
-  Result := Display(FieldName(P), P.Text);
+  Result := Display(FieldName(APath), APath.Text);
 end;
 
 function TValidator.DisplayValue(const AField, Value: string): string;
@@ -2879,12 +2879,12 @@ begin
   if not Lang.Find('validation.values.' + AField + '.' + Value, Result) then Result := Value;
 end;
 
-function OrdinalText(N: Integer): string;
+function OrdinalText(Count: Integer): string;
 begin
-  Result := IntToStr(N);
+  Result := IntToStr(Count);
   if Copy(Lang.Locale, 1, 2) <> 'en' then Exit(Result + 'º');
-  if (N mod 100) in [11..13] then Exit(Result + 'th');
-  case N mod 10 of
+  if (Count mod 100) in [11..13] then Exit(Result + 'th');
+  case Count mod 10 of
     1: Result := Result + 'st';
     2: Result := Result + 'nd';
     3: Result := Result + 'rd';
@@ -2893,32 +2893,32 @@ begin
   end;
 end;
 
-function TValidator.Replacements(R: TCompiledRule; const Text: string): TStringArray;
+function TValidator.Replacements(ARule: TCompiledRule; const Text: string): TStringArray;
 var
-  N: Integer;
+  Count: Integer;
   I, Ordinal: Integer;
-  S, Prefix: string;
+  Param, Prefix: string;
   Other: TJson;
 const
   Words: array[1..10] of string = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth');
 
   procedure Put(const Name, Text: string);
   begin
-    if N + 2 > Length(Result) then SetLength(Result, N * 2 + 16);
-    Result[N] := Name;
-    Result[N + 1] := Text;
-    Inc(N, 2);
+    if Count + 2 > Length(Result) then SetLength(Result, Count * 2 + 16);
+    Result[Count] := Name;
+    Result[Count + 1] := Text;
+    Inc(Count, 2);
   end;
 
   { value of the other field, as the user knows it }
   function OtherValue: string;
   begin
-    Other := Field(R.Fields[0]);
+    Other := Field(ARule.Fields[0]);
     if IsContainer(Other) then Exit('array');
-    if IsNull(Other) then S := 'null' else if Other.Kind = jkBool then S := Other.Text else S := TextOf(Other);
-    Result := DisplayValue(FieldName(R.Fields[0]), S);
-    if (Result = S) and IsNull(Other) then Result := Trans('empty')
-    else if (Result = S) and (Other.Kind = jkBool) then Result := Trans(S);
+    if IsNull(Other) then Param := 'null' else if Other.Kind = jkBool then Param := Other.Text else Param := TextOf(Other);
+    Result := DisplayValue(FieldName(ARule.Fields[0]), Param);
+    if (Result = Param) and IsNull(Other) then Result := Trans('empty')
+    else if (Result = Param) and (Other.Kind = jkBool) then Result := Trans(Param);
   end;
 
   function List(From: Integer; const AField: string): string;
@@ -2926,10 +2926,10 @@ const
     K: Integer;
   begin
     Result := '';
-    for K := From to High(R.Params) do
+    for K := From to High(ARule.Params) do
     begin
       if K > From then Result := Result + ', ';
-      if AField = '' then Result := Result + R.Params[K] else Result := Result + DisplayValue(AField, R.Params[K]);
+      if AField = '' then Result := Result + ARule.Params[K] else Result := Result + DisplayValue(AField, ARule.Params[K]);
     end;
   end;
 
@@ -2938,19 +2938,19 @@ const
     K: Integer;
   begin
     Result := '';
-    for K := 0 to High(R.Fields) do
+    for K := 0 to High(ARule.Fields) do
     begin
       if K > 0 then Result := Result + ' / ';
-      Result := Result + DisplayField(R.Fields[K]);
+      Result := Result + DisplayField(ARule.Fields[K]);
     end;
   end;
 
   { text of the number of a file or of another field, in gt, lt... }
   function Compared: string;
   begin
-    if R.Nums <> nil then Exit(R.Nums[0].Text);
-    Other := Field(R.Fields[0]);
-    if IsNull(Other) then Exit(DisplayField(R.Fields[0]));
+    if ARule.Nums <> nil then Exit(ARule.Nums[0].Text);
+    Other := Field(ARule.Fields[0]);
+    if IsNull(Other) then Exit(DisplayField(ARule.Fields[0]));
     if IsContainer(Other) then Exit(IntToStr(Other.Count));
     if IsFile(Other) then Exit(ConstToStrings([TUploadedValue(Other).UploadedFile.Size / 1024])[0]);
     if (rfNumeric in FFlags) and IsNumeric(Other) then Exit(TextOf(Other));
@@ -2959,90 +2959,90 @@ const
 
 begin
   Result := nil;
-  N := 0;
+  Count := 0;
   { positions of the list items }
   Ordinal := 0;
   for I := 0 to High(FPath.Segs) do
   begin
-    if FPath.Star[I] and (FChain[I].Kind = jkArray) then S := IntToStr(FAt[I]) else S := SegName(I);
-    if not OnlyDigits(S) or (Length(S) > 9) then Continue;
+    if FPath.Star[I] and (FChain[I].Kind = jkArray) then Param := IntToStr(FAt[I]) else Param := SegName(I);
+    if not OnlyDigits(Param) or (Length(Param) > 9) then Continue;
     Inc(Ordinal);
     if Ordinal > 10 then Break;
     Prefix := Words[Ordinal] + '-';
-    Put(Prefix + 'index', S);
-    S := IntToStr(StrToInt(S) + 1);
-    Put(Prefix + 'position', S);
+    Put(Prefix + 'index', Param);
+    Param := IntToStr(StrToInt(Param) + 1);
+    Put(Prefix + 'position', Param);
     if Ordinal = 1 then
     begin
-      Put('index', IntToStr(StrToInt(S) - 1));
-      Put('position', S);
-      Put('ordinal-position', OrdinalText(StrToInt(S)));
+      Put('index', IntToStr(StrToInt(Param) - 1));
+      Put('position', Param);
+      Put('ordinal-position', OrdinalText(StrToInt(Param)));
     end;
   end;
   { the field name can also mention the position: 'quantity of item :position' }
-  S := Display(CurrentName, FPath.Text);
-  if N > 0 then S := ReplaceVars(S, Copy(Result, 0, N));
-  Put('attribute', S);
+  Param := Display(CurrentName, FPath.Text);
+  if Count > 0 then Param := ReplaceVars(Param, Copy(Result, 0, Count));
+  Put('attribute', Param);
   if (FNode <> nil) and not IsContainer(FNode) and (Pos(':input', LowerCase(Text)) > 0) then
     Put('input', DisplayValue(CurrentName, TextOf(FNode)));
 
-  case R.Id of
-    rkMin, rkMinDigits: Put('min', R.Nums[0].Text);
-    rkMax, rkMaxDigits: Put('max', R.Nums[0].Text);
-    rkSize: Put('size', R.Nums[0].Text);
-    rkDigits: Put('digits', R.Nums[0].Text);
+  case ARule.Id of
+    rkMin, rkMinDigits: Put('min', ARule.Nums[0].Text);
+    rkMax, rkMaxDigits: Put('max', ARule.Nums[0].Text);
+    rkSize: Put('size', ARule.Nums[0].Text);
+    rkDigits: Put('digits', ARule.Nums[0].Text);
     rkBetween, rkDigitsBetween:
       begin
-        Put('min', R.Nums[0].Text);
-        Put('max', R.Nums[1].Text);
+        Put('min', ARule.Nums[0].Text);
+        Put('max', ARule.Nums[1].Text);
       end;
-    rkMultipleOf: Put('value', R.Nums[0].Text);
+    rkMultipleOf: Put('value', ARule.Nums[0].Text);
     rkDecimal:
-      if Length(R.Nums) > 1 then Put('decimal', R.Nums[0].Text + '-' + R.Nums[1].Text) else Put('decimal', R.Nums[0].Text);
+      if Length(ARule.Nums) > 1 then Put('decimal', ARule.Nums[0].Text + '-' + ARule.Nums[1].Text) else Put('decimal', ARule.Nums[0].Text);
     rkGt, rkGte, rkLt, rkLte: Put('value', Compared);
     rkAcceptedIf, rkDeclinedIf, rkMissingIf, rkPresentIf, rkRequiredIf, rkProhibitedIf:
       begin
-        Put('other', DisplayField(R.Fields[0]));
+        Put('other', DisplayField(ARule.Fields[0]));
         Put('value', OtherValue);
-        Put('values', List(1, FieldName(R.Fields[0])));
+        Put('values', List(1, FieldName(ARule.Fields[0])));
       end;
     rkMissingUnless, rkPresentUnless, rkRequiredUnless, rkProhibitedUnless:
       begin
-        Put('other', DisplayField(R.Fields[0]));
-        Put('value', DisplayValue(FieldName(R.Fields[0]), R.Params[1]));
-        Put('values', List(1, FieldName(R.Fields[0])));
+        Put('other', DisplayField(ARule.Fields[0]));
+        Put('value', DisplayValue(FieldName(ARule.Fields[0]), ARule.Params[1]));
+        Put('values', List(1, FieldName(ARule.Fields[0])));
       end;
     rkRequiredIfAccepted, rkRequiredIfDeclined, rkProhibitedIfAccepted, rkProhibitedIfDeclined, rkSame, rkDifferent:
-      Put('other', DisplayField(R.Fields[0]));
-    rkInArray: Put('other', Display(R.Fields[0].Text, R.Fields[0].Text));
+      Put('other', DisplayField(ARule.Fields[0]));
+    rkInArray: Put('other', Display(ARule.Fields[0].Text, ARule.Fields[0].Text));
     rkProhibits: Put('other', FieldList);
     rkMissingWith, rkMissingWithAll, rkPresentWith, rkPresentWithAll, rkRequiredWith, rkRequiredWithAll, rkRequiredWithout,
     rkRequiredWithoutAll: Put('values', FieldList);
     rkAfter, rkAfterOrEqual, rkBefore, rkBeforeOrEqual, rkDateEquals:
-      if R.When.Valid then Put('date', DisplayValue(CurrentName, R.Params[0])) else Put('date', DisplayField(R.Fields[0]));
-    rkDateFormat: Put('format', R.Params[0]);
-    rkEncoding: Put('encoding', R.Params[0]);
+      if ARule.When.Valid then Put('date', DisplayValue(CurrentName, ARule.Params[0])) else Put('date', DisplayField(ARule.Fields[0]));
+    rkDateFormat: Put('format', ARule.Params[0]);
+    rkEncoding: Put('encoding', ARule.Params[0]);
     rkIn, rkNotIn, rkEnum, rkInArrayKeys, rkArrayKeys, rkRequiredArrayKeys, rkStartsWith, rkEndsWith, rkDoesntStartWith,
     rkDoesntEndWith, rkDoesntContain, rkContains, rkArray: Put('values', List(0, CurrentName));
     rkMimes, rkMimetypes, rkExtensions: Put('values', List(0, ''));
     rkDimensions:
-      for S in R.Params do Put(Copy(S, 1, Pos('=', S) - 1), Copy(S, Pos('=', S) + 1, MaxInt));
+      for Param in ARule.Params do Put(Copy(Param, 1, Pos('=', Param) - 1), Copy(Param, Pos('=', Param) + 1, MaxInt));
     rkCustom:
-      for I := 0 to High(R.Params) do Put('param' + IntToStr(I), R.Params[I]);
+      for I := 0 to High(ARule.Params) do Put('param' + IntToStr(I), ARule.Params[I]);
   end;
-  SetLength(Result, N);
+  SetLength(Result, Count);
 end;
 
-procedure TValidator.FailRule(R: TCompiledRule; const Key: string);
+procedure TValidator.FailRule(ARule: TCompiledRule; const Key: string);
 var
   Text: string;
   Before: TRuleFlags;
 begin
   Before := FFlags;
   { in gt, lt... a numeric value is enough to get the number message }
-  if (R.Id in [rkGt, rkGte, rkLt, rkLte]) and IsNumeric(FNode) then Include(FFlags, rfNumeric);
-  Text := Template(Key, R.Id in SizeRules);
-  Bag.Add(CurrentName, ReplaceVars(Text, Replacements(R, Text)));
+  if (ARule.Id in [rkGt, rkGte, rkLt, rkLte]) and IsNumeric(FNode) then Include(FFlags, rfNumeric);
+  Text := Template(Key, ARule.Id in SizeRules);
+  Bag.Add(CurrentName, ReplaceVars(Text, Replacements(ARule, Text)));
   FFlags := Before;
 end;
 
@@ -3050,18 +3050,18 @@ end;
 
 procedure TValidator.CheckUnknown(Node: TJson; const Active: array of Integer; Depth: Integer; const Prefix: string);
 var
-  C: TJson;
+  Child: TJson;
   Sub: array of Integer;
   I, Pos_, Count: Integer;
   Key, Name: string;
   Known: Boolean;
-  P: TFieldPath;
+  FieldPath: TFieldPath;
 begin
-  C := Node.First;
+  Child := Node.First;
   Pos_ := 0;
-  while C <> nil do
+  while Child <> nil do
   begin
-    if Node.Kind = jkArray then Key := IntToStr(Pos_) else Key := C.Key;
+    if Node.Kind = jkArray then Key := IntToStr(Pos_) else Key := Child.Key;
     Name := Prefix + ShortKey(Key);
     Sub := nil;
     SetLength(Sub, Length(Active));
@@ -3069,9 +3069,9 @@ begin
     Known := False;
     for I := 0 to High(Active) do
     begin
-      P := FEntries[Active[I]].Path;
-      if (Length(P.Segs) <= Depth) or not (P.Star[Depth] or (P.Segs[Depth] = Key)) then Continue;
-      if Length(P.Segs) = Depth + 1 then Known := True
+      FieldPath := FEntries[Active[I]].Path;
+      if (Length(FieldPath.Segs) <= Depth) or not (FieldPath.Star[Depth] or (FieldPath.Segs[Depth] = Key)) then Continue;
+      if Length(FieldPath.Segs) = Depth + 1 then Known := True
       else
       begin
         Sub[Count] := Active[I];
@@ -3079,10 +3079,10 @@ begin
       end;
     end;
     { when a child has a rule, its siblings need one too }
-    if (Count > 0) and IsContainer(C) then
+    if (Count > 0) and IsContainer(Child) then
     begin
       SetLength(Sub, Count);
-      CheckUnknown(C, Sub, Depth + 1, Name + '.');
+      CheckUnknown(Child, Sub, Depth + 1, Name + '.');
     end
     else if not Known then
     begin
@@ -3090,56 +3090,56 @@ begin
       Errors.Add(Name, Trans('validation.prohibited', ['attribute', Display(Name, Name)]));
     end;
     Inc(Pos_);
-    C := C.Next;
+    Child := Child.Next;
   end;
 end;
 
-{ does any P field exist below Node? The whole list is replaced by the children that have rules }
-function TValidator.Expands(E, Seg: Integer; Node, Parent: TJson): Boolean;
+{ does any FieldPath field exist below Node? The whole list is replaced by the children that have rules }
+function TValidator.Expands(EntryIndex, Seg: Integer; Node, Parent: TJson): Boolean;
 var
-  P: TFieldPath;
-  C: TJson;
+  FieldPath: TFieldPath;
+  Child: TJson;
   Missing: string;
 begin
-  P := FEntries[E].Path;
-  if (P.LastStar < Seg) and not FEntries[E].Conditional and (FExcluded = nil) then Exit(True);
+  FieldPath := FEntries[EntryIndex].Path;
+  if (FieldPath.LastStar < Seg) and not FEntries[EntryIndex].Conditional and (FExcluded = nil) then Exit(True);
   Missing := '';
-  while (Seg <= High(P.Segs)) and not P.Star[Seg] do
+  while (Seg <= High(FieldPath.Segs)) and not FieldPath.Star[Seg] do
   begin
     if Node <> nil then Parent := Node;
-    Node := Step(Node, P.Segs[Seg], P.Index[Seg]);
+    Node := Step(Node, FieldPath.Segs[Seg], FieldPath.Index[Seg]);
     Inc(Seg);
-    if (Node = nil) and (P.LastStar >= Seg) then Exit(False);
+    if (Node = nil) and (FieldPath.LastStar >= Seg) then Exit(False);
     { a field removed by exclude_* does not count, even if missing }
     if FExcluded = nil then Continue;
     if Node = nil then
     begin
-      Missing := Missing + '.' + P.Segs[Seg - 1];
+      Missing := Missing + '.' + FieldPath.Segs[Seg - 1];
       if FExcluded.IndexOf(NodeKey(Parent) + Missing) >= 0 then Exit(False);
     end
     else if IsOut(Node) then
       Exit(False);
   end;
-  if Seg > High(P.Segs) then Exit(Applies(E, Node, Parent));
+  if Seg > High(FieldPath.Segs) then Exit(Applies(EntryIndex, Node, Parent));
   if not IsContainer(Node) then Exit(False);
-  C := Node.First;
-  while C <> nil do
+  Child := Node.First;
+  while Child <> nil do
   begin
-    if not IsOut(C) and Expands(E, Seg + 1, C, Node) then Exit(True);
-    C := C.Next;
+    if not IsOut(Child) and Expands(EntryIndex, Seg + 1, Child, Node) then Exit(True);
+    Child := Child.Next;
   end;
   Result := False;
 end;
 
 { the Sometimes condition, if any }
-function TValidator.Applies(E: Integer; Node, Parent: TJson): Boolean;
+function TValidator.Applies(EntryIndex: Integer; Node, Parent: TJson): Boolean;
 var
-  P: TFieldPath;
+  FieldPath: TFieldPath;
 begin
-  if not FEntries[E].Conditional then Exit(True);
-  P := FEntries[E].Path;
-  if P.Star[High(P.Segs)] then Parent := Node;
-  Result := FEntries[E].Condition(FData, Parent);
+  if not FEntries[EntryIndex].Conditional then Exit(True);
+  FieldPath := FEntries[EntryIndex].Path;
+  if FieldPath.Star[High(FieldPath.Segs)] then Parent := Node;
+  Result := FEntries[EntryIndex].Condition(FData, Parent);
 end;
 
 function TValidator.IsOut(Node: TJson): Boolean;
@@ -3149,15 +3149,15 @@ end;
 
 function TValidator.Copy_(Node: TJson): TJson;
 var
-  C: TJson;
+  Child: TJson;
 begin
   if (FExcluded = nil) or not IsContainer(Node) then Exit(CloneJson(Node));
   Result := TJson.New(Node.Kind);
-  C := Node.First;
-  while C <> nil do
+  Child := Node.First;
+  while Child <> nil do
   begin
-    if not IsOut(C) then Result.Add(C.Key, Copy_(C));
-    C := C.Next;
+    if not IsOut(Child) then Result.Add(Child.Key, Copy_(Child));
+    Child := Child.Next;
   end;
 end;
 
@@ -3165,9 +3165,9 @@ end;
 function TValidator.Build(Node, Parent: TJson; const Active: array of Integer; Depth: Integer): TJson;
 var
   I, K, Count, Index: Integer;
-  P: TFieldPath;
+  FieldPath: TFieldPath;
   Sub: array of Integer;
-  C, R: TJson;
+  Child, Root: TJson;
   Key: string;
   Whole, Skip: Boolean;
 begin
@@ -3175,8 +3175,8 @@ begin
   Whole := False;
   for I := 0 to High(Active) do
   begin
-    P := FEntries[Active[I]].Path;
-    if (Length(P.Segs) <> Depth) or not Applies(Active[I], Node, Parent) then Continue;
+    FieldPath := FEntries[Active[I]].Path;
+    if (Length(FieldPath.Segs) <> Depth) or not Applies(Active[I], Node, Parent) then Continue;
     { "array" alone with validated children: only the children go in }
     Skip := False;
     if (rfPlainArray in FEntries[Active[I]].Rules.Flags) and not IsNull(Node) then
@@ -3190,39 +3190,39 @@ begin
   end;
   if Whole then Exit(Copy_(Node));
   if not IsContainer(Node) then Exit;
-  C := Node.First;
+  Child := Node.First;
   Index := 0;
-  while C <> nil do
+  while Child <> nil do
   begin
-    if Node.Kind = jkArray then Key := IntToStr(Index) else Key := C.Key;
-    if not IsOut(C) then
+    if Node.Kind = jkArray then Key := IntToStr(Index) else Key := Child.Key;
+    if not IsOut(Child) then
     begin
       Sub := nil;
       SetLength(Sub, Length(Active));
       Count := 0;
       for I := 0 to High(Active) do
       begin
-        P := FEntries[Active[I]].Path;
-        if (Length(P.Segs) > Depth) and (P.Star[Depth] or (P.Segs[Depth] = Key)) then
+        FieldPath := FEntries[Active[I]].Path;
+        if (Length(FieldPath.Segs) > Depth) and (FieldPath.Star[Depth] or (FieldPath.Segs[Depth] = Key)) then
         begin
           Sub[Count] := Active[I];
           Inc(Count);
         end;
       end;
-      if (Count > 0) and LastOfKey(Node, C) then
+      if (Count > 0) and LastOfKey(Node, Child) then
       begin
         SetLength(Sub, Count);
-        R := Build(C, Node, Sub, Depth + 1);
-        if R <> nil then
+        Root := Build(Child, Node, Sub, Depth + 1);
+        if Root <> nil then
         begin
           if Result = nil then Result := TJson.New(Node.Kind);
           { in a list, Key holds the original position }
-          Result.Add(Key, R);
+          Result.Add(Key, Root);
         end;
       end;
     end;
     Inc(Index);
-    C := C.Next;
+    Child := Child.Next;
   end;
 end;
 
@@ -3230,7 +3230,7 @@ function TValidator.Validated: TJson;
 var
   I: Integer;
   Simple: Boolean;
-  N: TJson;
+  Node: TJson;
   Active: array of Integer;
 begin
   Validate;
@@ -3243,8 +3243,8 @@ begin
     Result := TJson.New(jkObject);
     for I := 0 to FEntryCount - 1 do
     begin
-      N := Step(FData, FEntries[I].Path.Segs[0], -1);
-      if (N <> nil) and (Result.Find(N.Key) = nil) then Result.Add(N.Key, CloneJson(N));
+      Node := Step(FData, FEntries[I].Path.Segs[0], -1);
+      if (Node <> nil) and (Result.Find(Node.Key) = nil) then Result.Add(Node.Key, CloneJson(Node));
     end;
     Exit;
   end;
@@ -3263,15 +3263,15 @@ end;
 
 function TValidator.GetValue(const AField: string): TJson;
 var
-  P: TFieldPath;
+  FieldPath: TFieldPath;
   I: Integer;
 begin
-  P := PathOf(AField);
+  FieldPath := PathOf(AField);
   Result := FData;
-  for I := 0 to High(P.Segs) do
+  for I := 0 to High(FieldPath.Segs) do
   begin
     if Result = nil then Exit;
-    Result := Step(Result, P.Segs[I], P.Index[I]);
+    Result := Step(Result, FieldPath.Segs[I], FieldPath.Index[I]);
   end;
 end;
 

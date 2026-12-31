@@ -22,174 +22,174 @@ const
   catSymbol = [UGC_MathSymbol..UGC_OtherSymbol];
   catSeparator = [UGC_SpaceSeparator, UGC_LineSeparator, UGC_ParagraphSeparator];
 
-{ Reads one character and advances. Invalid sequence: BadChar, advancing 1 byte. Requires P < Stop. }
-function NextChar(var P: PChar; Stop: PChar): Cardinal;
-function ValidUtf8(const S: string): Boolean;
+{ Reads one character and advances. Invalid sequence: BadChar, advancing 1 byte. Requires Cursor < Stop. }
+function NextChar(var Cursor: PChar; Stop: PChar): Cardinal;
+function ValidUtf8(const Text: string): Boolean;
 { characters, not bytes }
-function CharCount(const S: string): SizeInt;
-function CategoryOf(C: Cardinal): Byte;
-function UpperChar(C: Cardinal): Cardinal;
-function LowerChar(C: Cardinal): Cardinal;
-function Upper(const S: string): string;
-function Lower(const S: string): string;
+function CharCount(const Text: string): SizeInt;
+function CategoryOf(Code: Cardinal): Byte;
+function UpperChar(Code: Cardinal): Cardinal;
+function LowerChar(Code: Cardinal): Cardinal;
+function Upper(const Text: string): string;
+function Lower(const Text: string): string;
 { first letter only }
-function UcFirst(const S: string): string;
+function UcFirst(const Text: string): string;
 
 implementation
 
-function NextChar(var P: PChar; Stop: PChar): Cardinal;
+function NextChar(var Cursor: PChar; Stop: PChar): Cardinal;
 var
-  C, Min: Cardinal;
-  N, I: Integer;
+  Code, Min: Cardinal;
+  Count, I: Integer;
 begin
-  C := Ord(P^);
-  Inc(P);
-  if C < $80 then Exit(C);
-  case C of
-    $C2..$DF: begin N := 1; Min := $80; C := C and $1F; end;
-    $E0..$EF: begin N := 2; Min := $800; C := C and $0F; end;
-    $F0..$F4: begin N := 3; Min := $10000; C := C and $07; end;
+  Code := Ord(Cursor^);
+  Inc(Cursor);
+  if Code < $80 then Exit(Code);
+  case Code of
+    $C2..$DF: begin Count := 1; Min := $80; Code := Code and $1F; end;
+    $E0..$EF: begin Count := 2; Min := $800; Code := Code and $0F; end;
+    $F0..$F4: begin Count := 3; Min := $10000; Code := Code and $07; end;
   else
     Exit(BadChar);
   end;
-  if Stop - P < N then Exit(BadChar);
-  for I := 0 to N - 1 do
+  if Stop - Cursor < Count then Exit(BadChar);
+  for I := 0 to Count - 1 do
   begin
-    if Ord(P[I]) and $C0 <> $80 then Exit(BadChar);
-    C := C shl 6 or (Ord(P[I]) and $3F);
+    if Ord(Cursor[I]) and $C0 <> $80 then Exit(BadChar);
+    Code := Code shl 6 or (Ord(Cursor[I]) and $3F);
   end;
-  if (C < Min) or (C > $10FFFF) or ((C >= $D800) and (C <= $DFFF)) then Exit(BadChar);
-  Inc(P, N);
-  Result := C;
+  if (Code < Min) or (Code > $10FFFF) or ((Code >= $D800) and (Code <= $DFFF)) then Exit(BadChar);
+  Inc(Cursor, Count);
+  Result := Code;
 end;
 
-function ValidUtf8(const S: string): Boolean;
+function ValidUtf8(const Text: string): Boolean;
 var
-  P, Stop: PChar;
+  Cursor, Stop: PChar;
 begin
-  P := PChar(S);
-  Stop := P + Length(S);
-  while P < Stop do
-    if P^ < #128 then Inc(P)
-    else if NextChar(P, Stop) = BadChar then Exit(False);
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
+  while Cursor < Stop do
+    if Cursor^ < #128 then Inc(Cursor)
+    else if NextChar(Cursor, Stop) = BadChar then Exit(False);
   Result := True;
 end;
 
-function CharCount(const S: string): SizeInt;
+function CharCount(const Text: string): SizeInt;
 var
-  P, Stop: PChar;
+  Cursor, Stop: PChar;
 begin
-  Result := Length(S);
-  P := PChar(S);
-  Stop := P + Result;
-  while P < Stop do
+  Result := Length(Text);
+  Cursor := PChar(Text);
+  Stop := Cursor + Result;
+  while Cursor < Stop do
   begin
-    Dec(Result, Ord(Ord(P^) and $C0 = $80));
-    Inc(P);
+    Dec(Result, Ord(Ord(Cursor^) and $C0 = $80));
+    Inc(Cursor);
   end;
 end;
 
-function CategoryOf(C: Cardinal): Byte;
+function CategoryOf(Code: Cardinal): Byte;
 begin
-  if C > $10FFFF then Exit(UGC_Unassigned);
-  Result := GetProps(C)^.Category;
+  if Code > $10FFFF then Exit(UGC_Unassigned);
+  Result := GetProps(Code)^.Category;
 end;
 
-function UpperChar(C: Cardinal): Cardinal;
+function UpperChar(Code: Cardinal): Cardinal;
 begin
-  if C < 128 then
+  if Code < 128 then
   begin
-    if (C >= Ord('a')) and (C <= Ord('z')) then Dec(C, 32);
-    Exit(C);
+    if (Code >= Ord('a')) and (Code <= Ord('z')) then Dec(Code, 32);
+    Exit(Code);
   end;
-  if C > $10FFFF then Exit(C);
-  Result := Cardinal(GetProps(C)^.SimpleUpperCase);
-  if Result = 0 then Result := C;
+  if Code > $10FFFF then Exit(Code);
+  Result := Cardinal(GetProps(Code)^.SimpleUpperCase);
+  if Result = 0 then Result := Code;
 end;
 
-function LowerChar(C: Cardinal): Cardinal;
+function LowerChar(Code: Cardinal): Cardinal;
 begin
-  if C < 128 then
+  if Code < 128 then
   begin
-    if (C >= Ord('A')) and (C <= Ord('Z')) then Inc(C, 32);
-    Exit(C);
+    if (Code >= Ord('A')) and (Code <= Ord('Z')) then Inc(Code, 32);
+    Exit(Code);
   end;
-  if C > $10FFFF then Exit(C);
-  Result := Cardinal(GetProps(C)^.SimpleLowerCase);
-  if Result = 0 then Result := C;
+  if Code > $10FFFF then Exit(Code);
+  Result := Cardinal(GetProps(Code)^.SimpleLowerCase);
+  if Result = 0 then Result := Code;
 end;
 
-function Encode(D: PChar; C: Cardinal): PChar;
+function Encode(Cursor: PChar; Code: Cardinal): PChar;
 begin
-  if C < $80 then
+  if Code < $80 then
   begin
-    D^ := Chr(C);
-    Exit(D + 1);
+    Cursor^ := Chr(Code);
+    Exit(Cursor + 1);
   end;
-  if C < $800 then
+  if Code < $800 then
   begin
-    D[0] := Chr($C0 or (C shr 6));
-    D[1] := Chr($80 or (C and $3F));
-    Exit(D + 2);
+    Cursor[0] := Chr($C0 or (Code shr 6));
+    Cursor[1] := Chr($80 or (Code and $3F));
+    Exit(Cursor + 2);
   end;
-  if C < $10000 then
+  if Code < $10000 then
   begin
-    D[0] := Chr($E0 or (C shr 12));
-    D[1] := Chr($80 or ((C shr 6) and $3F));
-    D[2] := Chr($80 or (C and $3F));
-    Exit(D + 3);
+    Cursor[0] := Chr($E0 or (Code shr 12));
+    Cursor[1] := Chr($80 or ((Code shr 6) and $3F));
+    Cursor[2] := Chr($80 or (Code and $3F));
+    Exit(Cursor + 3);
   end;
-  D[0] := Chr($F0 or (C shr 18));
-  D[1] := Chr($80 or ((C shr 12) and $3F));
-  D[2] := Chr($80 or ((C shr 6) and $3F));
-  D[3] := Chr($80 or (C and $3F));
-  Result := D + 4;
+  Cursor[0] := Chr($F0 or (Code shr 18));
+  Cursor[1] := Chr($80 or ((Code shr 12) and $3F));
+  Cursor[2] := Chr($80 or ((Code shr 6) and $3F));
+  Cursor[3] := Chr($80 or (Code and $3F));
+  Result := Cursor + 4;
 end;
 
-function Convert(const S: string; ToUpper, OnlyFirst: Boolean): string;
+function Convert(const Text: string; ToUpper, OnlyFirst: Boolean): string;
 var
-  P, Stop, Start, D: PChar;
-  C: Cardinal;
+  Cursor, Stop, Start, Scan: PChar;
+  Code: Cardinal;
 begin
   Result := '';
-  if S = '' then Exit;
+  if Text = '' then Exit;
   { changing case can grow a character (2 -> 3 bytes), never to more than double }
-  SetLength(Result, Length(S) * 2 + 4);
-  D := PChar(Result);
-  P := PChar(S);
-  Stop := P + Length(S);
+  SetLength(Result, Length(Text) * 2 + 4);
+  Scan := PChar(Result);
+  Cursor := PChar(Text);
+  Stop := Cursor + Length(Text);
   repeat
-    Start := P;
-    C := NextChar(P, Stop);
-    if C = BadChar then
+    Start := Cursor;
+    Code := NextChar(Cursor, Stop);
+    if Code = BadChar then
     begin
-      D^ := Start^;
-      Inc(D);
+      Scan^ := Start^;
+      Inc(Scan);
     end
-    else if ToUpper then D := Encode(D, UpperChar(C))
-    else D := Encode(D, LowerChar(C));
-  until OnlyFirst or (P >= Stop);
-  if P < Stop then
+    else if ToUpper then Scan := Encode(Scan, UpperChar(Code))
+    else Scan := Encode(Scan, LowerChar(Code));
+  until OnlyFirst or (Cursor >= Stop);
+  if Cursor < Stop then
   begin
-    Move(P^, D^, Stop - P);
-    Inc(D, Stop - P);
+    Move(Cursor^, Scan^, Stop - Cursor);
+    Inc(Scan, Stop - Cursor);
   end;
-  SetLength(Result, D - PChar(Result));
+  SetLength(Result, Scan - PChar(Result));
 end;
 
-function Upper(const S: string): string;
+function Upper(const Text: string): string;
 begin
-  Result := Convert(S, True, False);
+  Result := Convert(Text, True, False);
 end;
 
-function Lower(const S: string): string;
+function Lower(const Text: string): string;
 begin
-  Result := Convert(S, False, False);
+  Result := Convert(Text, False, False);
 end;
 
-function UcFirst(const S: string): string;
+function UcFirst(const Text: string): string;
 begin
-  Result := Convert(S, True, True);
+  Result := Convert(Text, True, True);
 end;
 
 end.

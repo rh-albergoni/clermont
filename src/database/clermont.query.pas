@@ -68,8 +68,8 @@ type
     FSkip: Boolean;
     procedure CheckOpen;
     procedure RunUpdate(const Sets: string; const SetP: TDbValues; out Affected: Int64);
-    procedure Wrap(const Fn: string; out Sql: string; out P: TDbValues);
-    function InsertSql(const Cols: TStringArray; const Rows: array of TDbValues; out P: TDbValues): string;
+    procedure Wrap(const Fn: string; out Sql: string; out Params: TDbValues);
+    function InsertSql(const Cols: TStringArray; const Rows: array of TDbValues; out Params: TDbValues): string;
     function InsertRows(const Rows: array of TDbValues; Ignore: Boolean): Int64;
     procedure Tabulate(const Rows: array of TDbValues; out Cols, QCols: TStringArray; out Data: TRowPairs);
   protected
@@ -86,7 +86,7 @@ type
     { column for Latest/Oldest and for the default order of Paginate/Chunk }
     function LatestCol: string; virtual;
     function KeyCol: string; virtual;
-    procedure CopyFrom(Q: TQueryCore); virtual;
+    procedure CopyFrom(Query: TQueryCore); virtual;
     { quoted column for INSERT }
     function InsertCol(const Name: string): string; virtual;
     { complete what is about to be saved (updated_at...) }
@@ -98,63 +98,63 @@ type
     function Resolve(const Sql: string; DropPrefix: Boolean = False): string;
     procedure NeedWhere(const What: string);
     function OrderedCols: Integer;
-    procedure CursorWhere(const C: TCursor);
+    procedure CursorWhere(const Cursor: TCursor);
   public
-    S: TQueryState;
+    State: TQueryState;
     constructor Create; virtual;
     constructor CreateTable(ADb: TDatabase; const Table: string);
 
     { ---- building ---- }
     { checks and quotes: 'col', 'table.col', 'col->a->b' }
-    function Q(const Name: string): string;
+    function Quote(const Name: string): string;
     procedure Cond(const Bool, Sql: string);
-    procedure Param(const V: TDbValue);
+    procedure Param(const AValue: TDbValue);
     { '?' with the value stored, or the SQL itself for Db.Raw }
-    function Mark(const V: TDbValue): string;
-    { subquery ready to paste, with its parameters in P }
-    function Embed(Sub: TQueryCore; out P: TDbValues): string;
+    function Mark(const AValue: TDbValue): string;
+    { subquery ready to paste, with its parameters in Params }
+    function Embed(Sub: TQueryCore; out Params: TDbValues): string;
     { wraps the current Where in parentheses so an AND can be added safely }
     procedure Enclose;
     procedure SetFrom(const Table: string);
-    procedure DoWhere(const Bool, Col, Op: string; const V: TDbValue);
+    procedure DoWhere(const Bool, Col, Op: string; const AValue: TDbValue);
     procedure DoWhereSub(const Bool, Col, Op: string; Sub: TQueryCore);
-    procedure DoSubWhere(const Bool: string; Sub: TQueryCore; const Op: string; const V: TDbValue);
+    procedure DoSubWhere(const Bool: string; Sub: TQueryCore; const Op: string; const AValue: TDbValue);
     procedure DoWherePairs(const Bool: string; const Pairs: array of TDbValue);
-    procedure DoWhereNot(const Bool, Col, Op: string; const V: TDbValue);
-    procedure DoWhereMany(const Bool: string; const Cols: array of string; const Op: string; const V: TDbValue;
+    procedure DoWhereNot(const Bool, Col, Op: string; const AValue: TDbValue);
+    procedure DoWhereMany(const Bool: string; const Cols: array of string; const Op: string; const AValue: TDbValue;
       const Glue: string; Negate: Boolean);
-    procedure DoWhereIn(const Bool, Col: string; const V: array of TDbValue; Negate: Boolean);
+    procedure DoWhereIn(const Bool, Col: string; const Values: array of TDbValue; Negate: Boolean);
     { Expr = ready SQL, in place of the column }
-    procedure DoWhereInExpr(const Bool, Expr: string; const V: array of TDbValue; Negate: Boolean);
+    procedure DoWhereInExpr(const Bool, Expr: string; const Values: array of TDbValue; Negate: Boolean);
     procedure DoWhereInSub(const Bool, Col: string; Sub: TQueryCore; Negate: Boolean);
     procedure DoWhereInJson(const Bool, Col: string; List: TJson; Negate: Boolean);
     procedure DoWhereNull(const Bool, Col: string; Negate: Boolean);
-    procedure DoBetween(const Bool, Col: string; const A, B: TDbValue; Negate: Boolean);
+    procedure DoBetween(const Bool, Col: string; const Lowest, Highest: TDbValue; Negate: Boolean);
     procedure DoBetween(const Bool, Col: string; const Range: array of TDbValue; Negate: Boolean);
     procedure DoBetweenColumns(const Bool, Col: string; const Range: array of string; Negate: Boolean);
-    procedure DoValueBetween(const Bool: string; const V: TDbValue; const Range: array of string; Negate: Boolean);
-    procedure DoNullSafe(const Bool, Col: string; const V: TDbValue);
-    procedure DoWhereDate(const Bool: string; Part: TDatePart; const Col, Op: string; const V: TDbValue);
+    procedure DoValueBetween(const Bool: string; const AValue: TDbValue; const Range: array of string; Negate: Boolean);
+    procedure DoNullSafe(const Bool, Col: string; const AValue: TDbValue);
+    procedure DoWhereDate(const Bool: string; Part: TDatePart; const Col, Op: string; const AValue: TDbValue);
     procedure DoWhereNow(const Bool, Col, Op: string);
     procedure DoWhereToday(const Bool, Col, Op: string);
-    procedure DoWhereColumn(const Bool, A, Op, B: string);
+    procedure DoWhereColumn(const Bool, Left, Op, Right: string);
     procedure DoExists(const Bool: string; Sub: TQueryCore; Negate: Boolean);
     procedure DoLike(const Bool, Col, Text: string; Negate, CaseSensitive: Boolean);
     procedure DoContains(const Bool, Col, Text: string);
-    procedure DoJsonContains(const Bool, Col: string; const V: TDbValue; Negate: Boolean);
-    procedure DoJsonContains(const Bool, Col: string; const V: array of TDbValue; Negate: Boolean);
+    procedure DoJsonContains(const Bool, Col: string; const AValue: TDbValue; Negate: Boolean);
+    procedure DoJsonContains(const Bool, Col: string; const Values: array of TDbValue; Negate: Boolean);
     procedure DoJsonKey(const Bool, Col: string; Negate: Boolean);
-    procedure DoJsonLength(const Bool, Col, Op: string; const V: TDbValue);
+    procedure DoJsonLength(const Bool, Col, Op: string; const AValue: TDbValue);
     procedure DoFullText(const Bool: string; const Cols: array of string; const Text, Mode: string);
-    procedure DoRaw(const Bool, Sql: string; const V: array of TDbValue);
+    procedure DoRaw(const Bool, Sql: string; const Values: array of TDbValue);
     procedure DoGroup(const Bool: string; Negate: Boolean);
     procedure DoEndGroup;
     procedure DoWhen(Condition: Boolean);
     procedure DoSelect(const Cols: array of string; Add: Boolean);
-    procedure DoSelectRaw(const Sql: string; const V: array of TDbValue);
+    procedure DoSelectRaw(const Sql: string; const Values: array of TDbValue);
     procedure DoSelectSub(Sub: TQueryCore; const Alias_: string);
     procedure DoDistinct;
-    procedure DoJoin(const Kind, Table, A, Op, B: string);
+    procedure DoJoin(const Kind, Table, Left, Op, Right: string);
     procedure DoJoinClause(const Kind, Table: string; On_: TJoinClause);
     procedure DoJoinSub(const Kind: string; Sub: TQueryCore; const Alias_: string; On_: TJoinClause);
     procedure DoCrossJoin(const Table: string);
@@ -163,25 +163,25 @@ type
     procedure DoOrder(const Col: string; Desc: Boolean);
     procedure DoOrder(const Col, Direction: string);
     procedure DoOrderSub(Sub: TQueryCore; Desc: Boolean);
-    procedure DoOrderRaw(const Sql: string; const V: array of TDbValue);
+    procedure DoOrderRaw(const Sql: string; const Values: array of TDbValue);
     procedure DoLatest(const Col: string; Desc: Boolean);
     procedure DoRandom(Seed: Int64);
-    procedure DoInOrderOf(const Col: string; const V: array of TDbValue);
+    procedure DoInOrderOf(const Col: string; const Values: array of TDbValue);
     procedure DoReorder;
     procedure DoReorder(const Col, Direction: string);
     procedure DoGroupBy(const Cols: array of string);
-    procedure DoGroupByRaw(const Sql: string; const V: array of TDbValue);
-    procedure DoHaving(const Bool, Col, Op: string; const V: TDbValue);
-    procedure DoHavingRaw(const Bool, Sql: string; const V: array of TDbValue);
-    procedure DoHavingBetween(const Bool, Col: string; const A, B: TDbValue);
+    procedure DoGroupByRaw(const Sql: string; const Values: array of TDbValue);
+    procedure DoHaving(const Bool, Col, Op: string; const AValue: TDbValue);
+    procedure DoHavingRaw(const Bool, Sql: string; const Values: array of TDbValue);
+    procedure DoHavingBetween(const Bool, Col: string; const Left, Right: TDbValue);
     procedure DoHavingNull(const Bool, Col: string; Negate: Boolean);
-    procedure DoLimit(N: Int64);
-    procedure DoOffset(N: Int64);
+    procedure DoLimit(Limit: Int64);
+    procedure DoOffset(Offset: Int64);
     procedure DoForPage(Page: Int64; PerPage: Integer);
     procedure DoLock(Update_: Boolean);
     procedure DoAllRows;
     { finished SELECT. Empty Cols = the selected ones }
-    function Build(const Cols: string; out P: TDbValues): string;
+    function Build(const Cols: string; out Params: TDbValues): string;
     function CloneCore: TQueryCore;
     procedure Run(Sink: TDbSink; const Cols: string = '');
 
@@ -250,18 +250,18 @@ type
   { Join conditions: JoinOn('customers.id', 'orders.customer_id').Where('orders.paid', True) }
   TJoinClause = class(TQueryCore)
   public
-    function On_(const A, B: string): TJoinClause;
-    function On_(const A, Op, B: string): TJoinClause;
-    function OrOn(const A, B: string): TJoinClause;
-    function OrOn(const A, Op, B: string): TJoinClause;
-    function Where(const Col: string; const V: TDbValue): TJoinClause;
-    function Where(const Col, Op: string; const V: TDbValue): TJoinClause;
-    function OrWhere(const Col: string; const V: TDbValue): TJoinClause;
-    function OrWhere(const Col, Op: string; const V: TDbValue): TJoinClause;
-    function WhereIn(const Col: string; const V: array of TDbValue): TJoinClause;
+    function On_(const Left, Right: string): TJoinClause;
+    function On_(const Left, Op, Right: string): TJoinClause;
+    function OrOn(const Left, Right: string): TJoinClause;
+    function OrOn(const Left, Op, Right: string): TJoinClause;
+    function Where(const Col: string; const AValue: TDbValue): TJoinClause;
+    function Where(const Col, Op: string; const AValue: TDbValue): TJoinClause;
+    function OrWhere(const Col: string; const AValue: TDbValue): TJoinClause;
+    function OrWhere(const Col, Op: string; const AValue: TDbValue): TJoinClause;
+    function WhereIn(const Col: string; const Values: array of TDbValue): TJoinClause;
     function WhereNull(const Col: string): TJoinClause;
     function WhereNotNull(const Col: string): TJoinClause;
-    function WhereRaw(const Sql: string; const V: array of TDbValue): TJoinClause;
+    function WhereRaw(const Sql: string; const Values: array of TDbValue): TJoinClause;
   end;
 
   TBuilder = class;
@@ -375,7 +375,7 @@ type
   protected
     { who does the mapping; tells apart the maps cached in the prepared statement }
     function MapKey: Pointer; virtual;
-    procedure Describe(const Col: TDbColumn; var R: TColJson); virtual;
+    procedure Describe(const Col: TDbColumn; var ColumnJson: TColJson); virtual;
   public
     Writer: TJsonWriter;
     Rows: Integer;
@@ -383,159 +383,159 @@ type
     procedure Row(Cells: PDbCell); override;
   end;
 
-function JoinOn(const A, B: string): TJoinClause;
-function JoinOn(const A, Op, B: string): TJoinClause;
+function JoinOn(const Left, Right: string): TJoinClause;
+function JoinOn(const Left, Op, Right: string): TJoinClause;
 function JoinOn: TJoinClause;
 { letters, digits and _ }
-procedure CheckName(const S: string);
-function QuoteName(D: TDbDialect; const S: string): string;
-function EscapeLike(const S: string): string;
-function JsonToDb(J: TJson): TDbValue;
+procedure CheckName(const Text: string);
+function QuoteName(Dialect: TDbDialect; const Text: string): string;
+function EscapeLike(const Text: string): string;
+function JsonToDb(Json: TJson): TDbValue;
 { {"a": 1} becomes ['a', 1] }
-function JsonToPairs(J: TJson): TDbValues;
-procedure AddParams(var P: TDbValues; const More: array of TDbValue);
+function JsonToPairs(Json: TJson): TDbValues;
+procedure AddParams(var Params: TDbValues; const More: array of TDbValue);
 { numbers as numbers, everything else as text; null comes first }
-function CompareDbValues(const A, B: TDbValue): Integer;
+function CompareDbValues(const Left, Right: TDbValue): Integer;
 { "name as alias" -> parts }
-procedure SplitAlias(const S: string; out Name, Alias_: string);
+procedure SplitAlias(const Text: string; out Name, Alias_: string);
 
 implementation
 
-procedure CheckName(const S: string);
+procedure CheckName(const Text: string);
 var
-  C: Char;
+  Character: Char;
 begin
-  if S = '' then raise EQuery.Create('Empty column or table name');
-  for C in S do
-    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
-      raise EQuery.Create('Invalid column or table name: ' + S);
+  if Text = '' then raise EQuery.Create('Empty column or table name');
+  for Character in Text do
+    if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+      raise EQuery.Create('Invalid column or table name: ' + Text);
 end;
 
-function QuoteName(D: TDbDialect; const S: string): string;
+function QuoteName(Dialect: TDbDialect; const Text: string): string;
 begin
-  CheckName(S);
-  Result := D.Quote(S);
+  CheckName(Text);
+  Result := Dialect.Quote(Text);
 end;
 
 { 'table' or 'database.table' }
-function QuoteTable(D: TDbDialect; const S: string): string;
+function QuoteTable(Dialect: TDbDialect; const Text: string): string;
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := Pos('.', S);
-  if I = 0 then Result := QuoteName(D, S)
-  else Result := QuoteName(D, Copy(S, 1, I - 1)) + '.' + QuoteName(D, Copy(S, I + 1, MaxInt));
+  Position := Pos('.', Text);
+  if Position = 0 then Result := QuoteName(Dialect, Text)
+  else Result := QuoteName(Dialect, Copy(Text, 1, Position - 1)) + '.' + QuoteName(Dialect, Copy(Text, Position + 1, MaxInt));
 end;
 
-procedure SplitAlias(const S: string; out Name, Alias_: string);
+procedure SplitAlias(const Text: string; out Name, Alias_: string);
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := Pos(' as ', LowerCase(S));
-  if I = 0 then
+  Position := Pos(' as ', LowerCase(Text));
+  if Position = 0 then
   begin
-    Name := S;
+    Name := Text;
     Alias_ := '';
   end
   else
   begin
-    Name := Trim(Copy(S, 1, I - 1));
-    Alias_ := Trim(Copy(S, I + 4, MaxInt));
+    Name := Trim(Copy(Text, 1, Position - 1));
+    Alias_ := Trim(Copy(Text, Position + 4, MaxInt));
     CheckName(Alias_);
   end;
 end;
 
-function EscapeLike(const S: string): string;
+function EscapeLike(const Text: string): string;
 var
-  C: Char;
+  Character: Char;
 begin
   Result := '';
-  for C in S do
+  for Character in Text do
   begin
-    if C in ['%', '_', '\'] then Result := Result + '\';
-    Result := Result + C;
+    if Character in ['%', '_', '\'] then Result := Result + '\';
+    Result := Result + Character;
   end;
 end;
 
-procedure AddParams(var P: TDbValues; const More: array of TDbValue);
+procedure AddParams(var Params: TDbValues; const More: array of TDbValue);
 var
-  I, N: Integer;
+  I, Size: Integer;
 begin
   if Length(More) = 0 then Exit;
-  N := Length(P);
-  SetLength(P, N + Length(More));
-  for I := 0 to High(More) do P[N + I] := More[I];
+  Size := Length(Params);
+  SetLength(Params, Size + Length(More));
+  for I := 0 to High(More) do Params[Size + I] := More[I];
 end;
 
-function JsonToDb(J: TJson): TDbValue;
+function JsonToDb(Json: TJson): TDbValue;
 var
-  I: Int64;
+  Index: Int64;
 begin
-  if J = nil then Exit(DbNull);
-  case J.Kind of
+  if Json = nil then Exit(DbNull);
+  case Json.Kind of
     jkNull: Result := DbNull;
-    jkBool: Result := J.AsBool;
+    jkBool: Result := Json.AsBool;
     jkNumber:
-      if J.TryInt(I) then Result := I
+      if Json.TryInt(Index) then Result := Index
       else
       begin
-        Result := J.AsString;
+        Result := Json.AsString;
         { with an exponent, only Double can parse it }
-        if Pos('E', UpperCase(Result.S)) > 0 then
+        if Pos('E', UpperCase(Result.Text)) > 0 then
         begin
-          if not J.TryFloat(Result.D) then raise EHttp.Create(422, 'Invalid number: ' + Copy(J.AsString, 1, 40));
+          if not Json.TryFloat(Result.Float) then raise EHttp.Create(422, 'Invalid number: ' + Copy(Json.AsString, 1, 40));
           Result.Kind := dkFloat;
-          Result.S := '';
+          Result.Text := '';
         end
         else
           Result.Kind := dkDecimal;
       end;
-    jkString: Result := J.AsString;
+    jkString: Result := Json.AsString;
   else
-    Result := J.AsString;
+    Result := Json.AsString;
     Result.Kind := dkJson;
   end;
 end;
 
-function JsonToPairs(J: TJson): TDbValues;
+function JsonToPairs(Json: TJson): TDbValues;
 var
-  C: TJson;
-  N: Integer;
+  Child: TJson;
+  Count: Integer;
 begin
   Result := nil;
-  if (J = nil) or (J.Kind <> jkObject) then raise EQuery.Create('Expected a JSON object with the fields');
-  SetLength(Result, J.Count * 2);
-  C := J.First;
-  N := 0;
-  while C <> nil do
+  if (Json = nil) or (Json.Kind <> jkObject) then raise EQuery.Create('Expected a JSON object with the fields');
+  SetLength(Result, Json.Count * 2);
+  Child := Json.First;
+  Count := 0;
+  while Child <> nil do
   begin
-    Result[N] := C.Key;
-    Result[N + 1] := JsonToDb(C);
-    Inc(N, 2);
-    C := C.Next;
+    Result[Count] := Child.Key;
+    Result[Count + 1] := JsonToDb(Child);
+    Inc(Count, 2);
+    Child := Child.Next;
   end;
 end;
 
-function CompareDbValues(const A, B: TDbValue): Integer;
+function CompareDbValues(const Left, Right: TDbValue): Integer;
 const
   Numbers = [dkInt, dkUInt, dkBool, dkFloat, dkDecimal, dkDate, dkDateTime, dkTime];
 var
-  X, Y: Double;
+  Float, Number: Double;
 begin
-  if A.IsNull or B.IsNull then Exit(Ord(B.IsNull) - Ord(A.IsNull));
-  if (A.Kind in [dkInt, dkBool]) and (B.Kind in [dkInt, dkBool]) then
+  if Left.IsNull or Right.IsNull then Exit(Ord(Right.IsNull) - Ord(Left.IsNull));
+  if (Left.Kind in [dkInt, dkBool]) and (Right.Kind in [dkInt, dkBool]) then
   begin
-    if A.I < B.I then Result := -1 else Result := Ord(A.I > B.I);
+    if Left.Int < Right.Int then Result := -1 else Result := Ord(Left.Int > Right.Int);
     Exit;
   end;
-  if (A.Kind in Numbers) and (B.Kind in Numbers) then
+  if (Left.Kind in Numbers) and (Right.Kind in Numbers) then
   begin
-    X := A.AsFloat;
-    Y := B.AsFloat;
-    if X < Y then Result := -1 else Result := Ord(X > Y);
+    Float := Left.AsFloat;
+    Number := Right.AsFloat;
+    if Float < Number then Result := -1 else Result := Ord(Float > Number);
     Exit;
   end;
-  Result := CompareStr(A.AsText, B.AsText);
+  Result := CompareStr(Left.AsText, Right.AsText);
 end;
 
 function CheckOp(const Op: string): string;
@@ -543,68 +543,68 @@ const
   Ops: array[0..17] of string = ('=', '<>', '!=', '<', '>', '<=', '>=', 'LIKE', 'NOT LIKE', 'LIKE BINARY',
     'REGEXP', 'NOT REGEXP', 'RLIKE', 'NOT RLIKE', '&', '|', '^', '<=>');
 var
-  O: string;
+  Item: string;
 begin
   if Op = '=' then Exit(Op);
   Result := UpperCase(Trim(Op));
-  for O in Ops do
-    if O = Result then Exit;
+  for Item in Ops do
+    if Item = Result then Exit;
   raise EQuery.Create('Invalid operator: ' + Op);
 end;
 
 { "a->b->c": what follows the first arrow, as a JSON path }
-function JsonPath(const S: string): string;
+function JsonPath(const Text: string): string;
 var
   Part, Rest: string;
-  I: Integer;
-  C: Char;
+  Position: Integer;
+  Character: Char;
 begin
   Result := '$';
-  Rest := S;
+  Rest := Text;
   repeat
-    I := Pos('->', Rest);
-    if I = 0 then
+    Position := Pos('->', Rest);
+    if Position = 0 then
     begin
       Part := Rest;
       Rest := '';
     end
     else
     begin
-      Part := Copy(Rest, 1, I - 1);
-      Rest := Copy(Rest, I + 2, MaxInt);
+      Part := Copy(Rest, 1, Position - 1);
+      Rest := Copy(Rest, Position + 2, MaxInt);
     end;
-    if Part = '' then raise EQuery.Create('Invalid JSON path: ' + S);
-    for C in Part do
-      if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '_', '-', '[', ']']) then
-        raise EQuery.Create('Invalid JSON path: ' + S);
-    I := Pos('[', Part);
-    if I = 0 then Result := Result + '."' + Part + '"'
+    if Part = '' then raise EQuery.Create('Invalid JSON path: ' + Text);
+    for Character in Part do
+      if not (Character in ['a'..'z', 'A'..'Z', '0'..'9', '_', '-', '[', ']']) then
+        raise EQuery.Create('Invalid JSON path: ' + Text);
+    Position := Pos('[', Part);
+    if Position = 0 then Result := Result + '."' + Part + '"'
     else
     begin { list[0] }
-      if I > 1 then Result := Result + '."' + Copy(Part, 1, I - 1) + '"';
-      Part := Copy(Part, I, MaxInt);
+      if Position > 1 then Result := Result + '."' + Copy(Part, 1, Position - 1) + '"';
+      Part := Copy(Part, Position, MaxInt);
       while Part <> '' do
       begin
-        I := Pos(']', Part);
-        if (Part[1] <> '[') or (I < 3) or (StrToIntDef(Copy(Part, 2, I - 2), -1) < 0) then
-          raise EQuery.Create('Invalid JSON path: ' + S);
-        Result := Result + '[' + IntToStr(StrToInt(Copy(Part, 2, I - 2))) + ']';
-        Part := Copy(Part, I + 1, MaxInt);
+        Position := Pos(']', Part);
+        if (Part[1] <> '[') or (Position < 3) or (StrToIntDef(Copy(Part, 2, Position - 2), -1) < 0) then
+          raise EQuery.Create('Invalid JSON path: ' + Text);
+        Result := Result + '[' + IntToStr(StrToInt(Copy(Part, 2, Position - 2))) + ']';
+        Part := Copy(Part, Position + 1, MaxInt);
       end;
     end;
   until Rest = '';
 end;
 
 { splits 'column->path'; False if not JSON }
-function SplitJson(const S: string; out Col, Path: string): Boolean;
+function SplitJson(const Text: string; out Col, Path: string): Boolean;
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := Pos('->', S);
-  Result := I > 0;
+  Position := Pos('->', Text);
+  Result := Position > 0;
   if not Result then Exit;
-  Col := Copy(S, 1, I - 1);
-  Path := JsonPath(Copy(S, I + 2, MaxInt));
+  Col := Copy(Text, 1, Position - 1);
+  Path := JsonPath(Copy(Text, Position + 2, MaxInt));
 end;
 
 { ---------- TQueryCore ---------- }
@@ -612,7 +612,7 @@ end;
 constructor TQueryCore.Create;
 begin
   FDb := Db;
-  S.Limit := -1;
+  State.Limit := -1;
 end;
 
 constructor TQueryCore.CreateTable(ADb: TDatabase; const Table: string);
@@ -624,11 +624,11 @@ end;
 
 procedure TQueryCore.SetFrom(const Table: string);
 var
-  A: string;
+  Text: string;
 begin
-  SplitAlias(Table, S.Table, A);
-  S.QTable := QuoteTable(FDb.Dialect, S.Table);
-  if A <> '' then S.QAlias := FDb.Dialect.Quote(A) else S.QAlias := '';
+  SplitAlias(Table, State.Table, Text);
+  State.QTable := QuoteTable(FDb.Dialect, State.Table);
+  if Text <> '' then State.QAlias := FDb.Dialect.Quote(Text) else State.QAlias := '';
 end;
 
 procedure TQueryCore.Prepare;
@@ -683,11 +683,11 @@ begin
   raise ERecordNotFound.Create(404, 'Record not found');
 end;
 
-procedure TQueryCore.CopyFrom(Q: TQueryCore);
+procedure TQueryCore.CopyFrom(Query: TQueryCore);
 begin
-  if Q.FDepth > 0 then raise EQuery.Create('Missing EndGroup');
-  FDb := Q.FDb;
-  S := Q.S;
+  if Query.FDepth > 0 then raise EQuery.Create('Missing EndGroup');
+  FDb := Query.FDb;
+  State := Query.State;
 end;
 
 function TQueryCore.CloneCore: TQueryCore;
@@ -704,107 +704,107 @@ begin
   FSkip := False;
 end;
 
-function TQueryCore.Q(const Name: string): string;
+function TQueryCore.Quote(const Name: string): string;
 var
-  I: Integer;
+  Size: Integer;
   Table, Col, Path: string;
 begin
   if Pos('->', Name) > 0 then
   begin
     SplitJson(Name, Col, Path);
-    Exit(FDb.Dialect.JsonValue(Q(Col), Path));
+    Exit(FDb.Dialect.JsonValue(Quote(Col), Path));
   end;
-  I := Length(Name);
-  while (I > 0) and (Name[I] <> '.') do Dec(I);
-  if I = 0 then
+  Size := Length(Name);
+  while (Size > 0) and (Name[Size] <> '.') do Dec(Size);
+  if Size = 0 then
   begin
     Result := OwnColumn(Name);
     if Result = '' then Result := QuoteName(FDb.Dialect, Name);
     Exit;
   end;
-  Table := Copy(Name, 1, I - 1);
-  Col := Copy(Name, I + 1, MaxInt);
+  Table := Copy(Name, 1, Size - 1);
+  Col := Copy(Name, Size + 1, MaxInt);
   { the table itself may get another name when it becomes a subquery }
-  if SameText(Table, S.Table) and (S.Table <> '') then Table := MarkTable
+  if SameText(Table, State.Table) and (State.Table <> '') then Table := MarkTable
   else Table := QuoteTable(FDb.Dialect, Table);
   if Col = '*' then Result := Table + '.*'
   else Result := Table + '.' + QuoteName(FDb.Dialect, Col);
 end;
 
-procedure TQueryCore.Param(const V: TDbValue);
+procedure TQueryCore.Param(const AValue: TDbValue);
 begin
-  SetLength(S.WhereP, Length(S.WhereP) + 1);
-  S.WhereP[High(S.WhereP)] := V;
+  SetLength(State.WhereP, Length(State.WhereP) + 1);
+  State.WhereP[High(State.WhereP)] := AValue;
 end;
 
-function TQueryCore.Mark(const V: TDbValue): string;
+function TQueryCore.Mark(const AValue: TDbValue): string;
 begin
-  if V.Kind = dkRaw then Exit(V.S);
-  Param(V);
+  if AValue.Kind = dkRaw then Exit(AValue.Text);
+  Param(AValue);
   Result := '?';
 end;
 
 procedure TQueryCore.Cond(const Bool, Sql: string);
 begin
-  if (S.Where <> '') and not S.Open then
+  if (State.Where <> '') and not State.Open then
   begin
-    S.Where := S.Where + ' ' + Bool + ' ';
-    if (FDepth = 0) and (Bool[1] = 'O') then S.HasOr := True;
+    State.Where := State.Where + ' ' + Bool + ' ';
+    if (FDepth = 0) and (Bool[1] = 'O') then State.HasOr := True;
   end;
-  S.Where := S.Where + Sql;
-  S.Open := False;
+  State.Where := State.Where + Sql;
+  State.Open := False;
 end;
 
 procedure TQueryCore.Enclose;
 begin
   if FDepth > 0 then raise EQuery.Create('Missing EndGroup');
-  if S.HasOr then S.Where := '(' + S.Where + ')';
-  S.HasOr := False;
+  if State.HasOr then State.Where := '(' + State.Where + ')';
+  State.HasOr := False;
 end;
 
-function TQueryCore.Embed(Sub: TQueryCore; out P: TDbValues): string;
+function TQueryCore.Embed(Sub: TQueryCore; out Params: TDbValues): string;
 begin
   if Sub = nil then raise EQuery.Create('Empty subquery');
   if Sub = Self then raise EQuery.Create('A query cannot contain itself');
-  Result := Sub.Build('', P);
+  Result := Sub.Build('', Params);
   Result := StringReplace(Result, MarkOuter, MarkTable, [rfReplaceAll]);
 end;
 
-procedure TQueryCore.DoWhere(const Bool, Col, Op: string; const V: TDbValue);
+procedure TQueryCore.DoWhere(const Bool, Col, Op: string; const AValue: TDbValue);
 var
-  O, Name, Path: string;
+  Text, Name, Path: string;
 begin
   if Skipping then Exit;
-  O := CheckOp(Op);
-  if V.IsNull then
+  Text := CheckOp(Op);
+  if AValue.IsNull then
   begin
-    if O = '=' then DoWhereNull(Bool, Col, False)
-    else if (O = '<>') or (O = '!=') then DoWhereNull(Bool, Col, True)
-    else if O = '<=>' then DoWhereNull(Bool, Col, False)
+    if Text = '=' then DoWhereNull(Bool, Col, False)
+    else if (Text = '<>') or (Text = '!=') then DoWhereNull(Bool, Col, True)
+    else if Text = '<=>' then DoWhereNull(Bool, Col, False)
     else raise EQuery.Create('Comparison with null: use WhereNull or WhereNotNull');
     Exit;
   end;
-  if (V.Kind = dkBool) and SplitJson(Col, Name, Path) then
+  if (AValue.Kind = dkBool) and SplitJson(Col, Name, Path) then
   begin
-    Cond(Bool, FDb.Dialect.JsonBool(Q(Name), Path, O, V.I <> 0));
+    Cond(Bool, FDb.Dialect.JsonBool(Quote(Name), Path, Text, AValue.Int <> 0));
     Exit;
   end;
-  if O = '<=>' then
+  if Text = '<=>' then
   begin
-    DoNullSafe(Bool, Col, V);
+    DoNullSafe(Bool, Col, AValue);
     Exit;
   end;
-  if V.Kind = dkRaw then Cond(Bool, Q(Col) + ' ' + O + ' ' + V.S)
+  if AValue.Kind = dkRaw then Cond(Bool, Quote(Col) + ' ' + Text + ' ' + AValue.Text)
   else
   begin
-    Cond(Bool, Q(Col) + ' ' + O + ' ?');
-    Param(V);
+    Cond(Bool, Quote(Col) + ' ' + Text + ' ?');
+    Param(AValue);
   end;
 end;
 
 procedure TQueryCore.DoWhereSub(const Bool, Col, Op: string; Sub: TQueryCore);
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   if Sub = nil then
   begin { in delphi mode, Where('x', '=', nil) lands here }
@@ -812,135 +812,135 @@ begin
     Exit;
   end;
   if Skipping then Exit;
-  Cond(Bool, Q(Col) + ' ' + CheckOp(Op) + ' (' + Embed(Sub, P) + ')');
-  AddParams(S.WhereP, P);
+  Cond(Bool, Quote(Col) + ' ' + CheckOp(Op) + ' (' + Embed(Sub, Params) + ')');
+  AddParams(State.WhereP, Params);
 end;
 
-procedure TQueryCore.DoSubWhere(const Bool: string; Sub: TQueryCore; const Op: string; const V: TDbValue);
+procedure TQueryCore.DoSubWhere(const Bool: string; Sub: TQueryCore; const Op: string; const AValue: TDbValue);
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   if Skipping then Exit;
-  Cond(Bool, '(' + Embed(Sub, P) + ') ' + CheckOp(Op) + ' ');
-  AddParams(S.WhereP, P);
-  S.Where := S.Where + Mark(V);
+  Cond(Bool, '(' + Embed(Sub, Params) + ') ' + CheckOp(Op) + ' ');
+  AddParams(State.WhereP, Params);
+  State.Where := State.Where + Mark(AValue);
 end;
 
 procedure TQueryCore.DoWherePairs(const Bool: string; const Pairs: array of TDbValue);
 var
-  I: Integer;
+  Index: Integer;
 begin
   if Skipping or (Length(Pairs) = 0) then Exit;
   if Odd(Length(Pairs)) then raise EQuery.Create('Where expects pairs: column, value, column, value...');
   DoGroup(Bool, False);
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    DoWhere('AND', Pairs[I].AsText, '=', Pairs[I + 1]);
-    Inc(I, 2);
+    DoWhere('AND', Pairs[Index].AsText, '=', Pairs[Index + 1]);
+    Inc(Index, 2);
   end;
   DoEndGroup;
 end;
 
-procedure TQueryCore.DoWhereNot(const Bool, Col, Op: string; const V: TDbValue);
+procedure TQueryCore.DoWhereNot(const Bool, Col, Op: string; const AValue: TDbValue);
 begin
   if Skipping then Exit;
   DoGroup(Bool, True);
-  DoWhere('AND', Col, Op, V);
+  DoWhere('AND', Col, Op, AValue);
   DoEndGroup;
 end;
 
-procedure TQueryCore.DoWhereMany(const Bool: string; const Cols: array of string; const Op: string; const V: TDbValue;
+procedure TQueryCore.DoWhereMany(const Bool: string; const Cols: array of string; const Op: string; const AValue: TDbValue;
   const Glue: string; Negate: Boolean);
 var
-  C: string;
+  Column: string;
 begin
   if Skipping then Exit;
   if Length(Cols) = 0 then raise EQuery.Create('Provide at least one column');
   DoGroup(Bool, Negate);
-  for C in Cols do DoWhere(Glue, C, Op, V);
+  for Column in Cols do DoWhere(Glue, Column, Op, AValue);
   DoEndGroup;
 end;
 
-function Marks(N: Integer): string;
+function Marks(Count: Integer): string;
 var
   I: Integer;
 begin
   Result := '';
-  SetLength(Result, N * 3 - 2);
+  SetLength(Result, Count * 3 - 2);
   FillChar(Result[1], Length(Result), ' ');
-  for I := 0 to N - 1 do
+  for I := 0 to Count - 1 do
   begin
     Result[I * 3 + 1] := '?';
-    if I < N - 1 then Result[I * 3 + 2] := ',';
+    if I < Count - 1 then Result[I * 3 + 2] := ',';
   end;
 end;
 
-procedure TQueryCore.DoWhereIn(const Bool, Col: string; const V: array of TDbValue; Negate: Boolean);
+procedure TQueryCore.DoWhereIn(const Bool, Col: string; const Values: array of TDbValue; Negate: Boolean);
 begin
-  if not Skipping then DoWhereInExpr(Bool, Q(Col), V, Negate);
+  if not Skipping then DoWhereInExpr(Bool, Quote(Col), Values, Negate);
 end;
 
-procedure TQueryCore.DoWhereInExpr(const Bool, Expr: string; const V: array of TDbValue; Negate: Boolean);
+procedure TQueryCore.DoWhereInExpr(const Bool, Expr: string; const Values: array of TDbValue; Negate: Boolean);
 var
-  I, N, At: Integer;
+  I, Size, At: Integer;
 begin
-  if Length(V) = 0 then
+  if Length(Values) = 0 then
   begin
     if Negate then Cond(Bool, '1 = 1') else Cond(Bool, '0 = 1');
     Exit;
   end;
   { pads to the next power of 2 by repeating the last value: the database sees few
     distinct statements and reuses the prepared ones }
-  N := 1;
-  while N < Length(V) do N := N * 2;
-  if Length(S.WhereP) + N > FDb.Dialect.MaxParams div 2 then N := Length(V);
-  if Negate then Cond(Bool, Expr + ' NOT IN (' + Marks(N) + ')') else Cond(Bool, Expr + ' IN (' + Marks(N) + ')');
-  At := Length(S.WhereP);
-  SetLength(S.WhereP, At + N);
-  for I := 0 to N - 1 do
-    if I < Length(V) then S.WhereP[At + I] := V[I] else S.WhereP[At + I] := V[High(V)];
+  Size := 1;
+  while Size < Length(Values) do Size := Size * 2;
+  if Length(State.WhereP) + Size > FDb.Dialect.MaxParams div 2 then Size := Length(Values);
+  if Negate then Cond(Bool, Expr + ' NOT IN (' + Marks(Size) + ')') else Cond(Bool, Expr + ' IN (' + Marks(Size) + ')');
+  At := Length(State.WhereP);
+  SetLength(State.WhereP, At + Size);
+  for I := 0 to Size - 1 do
+    if I < Length(Values) then State.WhereP[At + I] := Values[I] else State.WhereP[At + I] := Values[High(Values)];
 end;
 
 procedure TQueryCore.DoWhereInSub(const Bool, Col: string; Sub: TQueryCore; Negate: Boolean);
 var
-  P: TDbValues;
+  Params: TDbValues;
   Op: string;
 begin
   if Skipping then Exit;
   if Negate then Op := ' NOT IN (' else Op := ' IN (';
-  Cond(Bool, Q(Col) + Op + Embed(Sub, P) + ')');
-  AddParams(S.WhereP, P);
+  Cond(Bool, Quote(Col) + Op + Embed(Sub, Params) + ')');
+  AddParams(State.WhereP, Params);
 end;
 
 procedure TQueryCore.DoWhereInJson(const Bool, Col: string; List: TJson; Negate: Boolean);
 var
-  V: TDbValues;
-  C: TJson;
-  N: Integer;
+  Params: TDbValues;
+  Child: TJson;
+  Number: Integer;
 begin
   if Skipping then Exit;
-  V := nil;
+  Params := nil;
   if List <> nil then
   begin
     if List.Kind <> jkArray then raise EQuery.Create('WhereIn expects a JSON array');
-    SetLength(V, List.Count);
-    C := List.First;
-    N := 0;
-    while C <> nil do
+    SetLength(Params, List.Count);
+    Child := List.First;
+    Number := 0;
+    while Child <> nil do
     begin
-      V[N] := JsonToDb(C);
-      Inc(N);
-      C := C.Next;
+      Params[Number] := JsonToDb(Child);
+      Inc(Number);
+      Child := Child.Next;
     end;
   end;
-  DoWhereIn(Bool, Col, V, Negate);
+  DoWhereIn(Bool, Col, Params, Negate);
 end;
 
 procedure TQueryCore.DoWhereNull(const Bool, Col: string; Negate: Boolean);
 begin
   if Skipping then Exit;
-  if Negate then Cond(Bool, Q(Col) + ' IS NOT NULL') else Cond(Bool, Q(Col) + ' IS NULL');
+  if Negate then Cond(Bool, Quote(Col) + ' IS NOT NULL') else Cond(Bool, Quote(Col) + ' IS NULL');
 end;
 
 function BetweenOp(Negate: Boolean): string;
@@ -948,12 +948,12 @@ begin
   if Negate then Result := ' NOT BETWEEN ' else Result := ' BETWEEN ';
 end;
 
-procedure TQueryCore.DoBetween(const Bool, Col: string; const A, B: TDbValue; Negate: Boolean);
+procedure TQueryCore.DoBetween(const Bool, Col: string; const Lowest, Highest: TDbValue; Negate: Boolean);
 begin
   if Skipping then Exit;
-  Cond(Bool, Q(Col) + BetweenOp(Negate));
-  S.Where := S.Where + Mark(A) + ' AND ';
-  S.Where := S.Where + Mark(B);
+  Cond(Bool, Quote(Col) + BetweenOp(Negate));
+  State.Where := State.Where + Mark(Lowest) + ' AND ';
+  State.Where := State.Where + Mark(Highest);
 end;
 
 procedure TQueryCore.DoBetween(const Bool, Col: string; const Range: array of TDbValue; Negate: Boolean);
@@ -966,48 +966,48 @@ procedure TQueryCore.DoBetweenColumns(const Bool, Col: string; const Range: arra
 begin
   if Skipping then Exit;
   if Length(Range) <> 2 then raise EQuery.Create('WhereBetweenColumns expects two columns');
-  Cond(Bool, Q(Col) + BetweenOp(Negate) + Q(Range[0]) + ' AND ' + Q(Range[1]));
+  Cond(Bool, Quote(Col) + BetweenOp(Negate) + Quote(Range[0]) + ' AND ' + Quote(Range[1]));
 end;
 
-procedure TQueryCore.DoValueBetween(const Bool: string; const V: TDbValue; const Range: array of string; Negate: Boolean);
+procedure TQueryCore.DoValueBetween(const Bool: string; const AValue: TDbValue; const Range: array of string; Negate: Boolean);
 begin
   if Skipping then Exit;
   if Length(Range) <> 2 then raise EQuery.Create('WhereValueBetween expects two columns');
   Cond(Bool, '');
-  S.Where := S.Where + Mark(V) + BetweenOp(Negate) + Q(Range[0]) + ' AND ' + Q(Range[1]);
+  State.Where := State.Where + Mark(AValue) + BetweenOp(Negate) + Quote(Range[0]) + ' AND ' + Quote(Range[1]);
 end;
 
-procedure TQueryCore.DoNullSafe(const Bool, Col: string; const V: TDbValue);
+procedure TQueryCore.DoNullSafe(const Bool, Col: string; const AValue: TDbValue);
 begin
   if Skipping then Exit;
-  Cond(Bool, FDb.Dialect.NullSafeEquals(Q(Col)));
-  Param(V);
+  Cond(Bool, FDb.Dialect.NullSafeEquals(Quote(Col)));
+  Param(AValue);
 end;
 
-procedure TQueryCore.DoWhereDate(const Bool: string; Part: TDatePart; const Col, Op: string; const V: TDbValue);
+procedure TQueryCore.DoWhereDate(const Bool: string; Part: TDatePart; const Col, Op: string; const AValue: TDbValue);
 var
-  P: TDbValue;
+  Operand: TDbValue;
 begin
   if Skipping then Exit;
-  P := V;
-  if V.Kind in [dkDate, dkDateTime] then
+  Operand := AValue;
+  if AValue.Kind in [dkDate, dkDateTime] then
     case Part of
-      dpDate: P := FormatDateTime('yyyy-mm-dd', V.D);
-      dpTime: P := FormatDateTime('hh:nn:ss', V.D);
-      dpDay: P := StrToInt64(FormatDateTime('d', V.D));
-      dpMonth: P := StrToInt64(FormatDateTime('m', V.D));
-      dpYear: P := StrToInt64(FormatDateTime('yyyy', V.D));
+      dpDate: Operand := FormatDateTime('yyyy-mm-dd', AValue.Float);
+      dpTime: Operand := FormatDateTime('hh:nn:ss', AValue.Float);
+      dpDay: Operand := StrToInt64(FormatDateTime('d', AValue.Float));
+      dpMonth: Operand := StrToInt64(FormatDateTime('m', AValue.Float));
+      dpYear: Operand := StrToInt64(FormatDateTime('yyyy', AValue.Float));
     end
-  else if (Part in [dpDay, dpMonth, dpYear]) and (V.Kind = dkText) then P := V.AsInt;
-  if P.IsNull then raise EQuery.Create('WhereDate with a null value: use WhereNull');
-  Cond(Bool, FDb.Dialect.DatePart(Part, Q(Col)) + ' ' + CheckOp(Op) + ' ');
-  S.Where := S.Where + Mark(P);
+  else if (Part in [dpDay, dpMonth, dpYear]) and (AValue.Kind = dkText) then Operand := AValue.AsInt;
+  if Operand.IsNull then raise EQuery.Create('WhereDate with a null value: use WhereNull');
+  Cond(Bool, FDb.Dialect.DatePart(Part, Quote(Col)) + ' ' + CheckOp(Op) + ' ');
+  State.Where := State.Where + Mark(Operand);
 end;
 
 procedure TQueryCore.DoWhereNow(const Bool, Col, Op: string);
 begin
   if Skipping then Exit;
-  Cond(Bool, Q(Col) + ' ' + Op + ' ?');
+  Cond(Bool, Quote(Col) + ' ' + Op + ' ?');
   Param(AppNow());
 end;
 
@@ -1016,26 +1016,26 @@ begin
   DoWhereDate(Bool, dpDate, Col, Op, AppNow());
 end;
 
-procedure TQueryCore.DoWhereColumn(const Bool, A, Op, B: string);
+procedure TQueryCore.DoWhereColumn(const Bool, Left, Op, Right: string);
 begin
   if Skipping then Exit;
-  Cond(Bool, Q(A) + ' ' + CheckOp(Op) + ' ' + Q(B));
+  Cond(Bool, Quote(Left) + ' ' + CheckOp(Op) + ' ' + Quote(Right));
 end;
 
 procedure TQueryCore.DoExists(const Bool: string; Sub: TQueryCore; Negate: Boolean);
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   if Skipping then Exit;
-  if Negate then Cond(Bool, 'NOT EXISTS (' + Embed(Sub, P) + ')')
-  else Cond(Bool, 'EXISTS (' + Embed(Sub, P) + ')');
-  AddParams(S.WhereP, P);
+  if Negate then Cond(Bool, 'NOT EXISTS (' + Embed(Sub, Params) + ')')
+  else Cond(Bool, 'EXISTS (' + Embed(Sub, Params) + ')');
+  AddParams(State.WhereP, Params);
 end;
 
 procedure TQueryCore.DoLike(const Bool, Col, Text: string; Negate, CaseSensitive: Boolean);
 begin
   if Skipping then Exit;
-  Cond(Bool, FDb.Dialect.Like(Q(Col), Negate, CaseSensitive));
+  Cond(Bool, FDb.Dialect.Like(Quote(Col), Negate, CaseSensitive));
   Param(Text);
 end;
 
@@ -1051,89 +1051,89 @@ begin
   Path := '$';
 end;
 
-function DbToJsonText(const V: TDbValue): string;
+function DbToJsonText(const Value: TDbValue): string;
 begin
-  case V.Kind of
+  case Value.Kind of
     dkNull: Result := 'null';
-    dkBool: if V.I <> 0 then Result := 'true' else Result := 'false';
-    dkInt, dkUInt, dkFloat, dkDecimal, dkJson: Result := V.AsText;
+    dkBool: if Value.Int <> 0 then Result := 'true' else Result := 'false';
+    dkInt, dkUInt, dkFloat, dkDecimal, dkJson: Result := Value.AsText;
     dkRaw: raise EQuery.Create('Db.Raw is not allowed inside JSON');
   else
-    Result := JsonString(V.AsText);
+    Result := JsonString(Value.AsText);
   end;
 end;
 
-procedure TQueryCore.DoJsonContains(const Bool, Col: string; const V: TDbValue; Negate: Boolean);
+procedure TQueryCore.DoJsonContains(const Bool, Col: string; const AValue: TDbValue; Negate: Boolean);
 var
-  C, Path, Sql: string;
+  Column, Path, Sql: string;
 begin
   if Skipping then Exit;
-  SplitJsonCol(Col, C, Path);
-  Sql := FDb.Dialect.JsonContains(Q(C), Path);
+  SplitJsonCol(Col, Column, Path);
+  Sql := FDb.Dialect.JsonContains(Quote(Column), Path);
   if Negate then Sql := 'NOT ' + Sql;
   Cond(Bool, Sql);
-  Param(DbToJsonText(V));
+  Param(DbToJsonText(AValue));
 end;
 
-procedure TQueryCore.DoJsonContains(const Bool, Col: string; const V: array of TDbValue; Negate: Boolean);
+procedure TQueryCore.DoJsonContains(const Bool, Col: string; const Values: array of TDbValue; Negate: Boolean);
 var
   I: Integer;
-  T: string;
-  J: TDbValue;
+  Text: string;
+  Operand: TDbValue;
 begin
-  T := '';
-  for I := 0 to High(V) do
+  Text := '';
+  for I := 0 to High(Values) do
   begin
-    if I > 0 then T := T + ',';
-    T := T + DbToJsonText(V[I]);
+    if I > 0 then Text := Text + ',';
+    Text := Text + DbToJsonText(Values[I]);
   end;
-  J := '[' + T + ']';
-  J.Kind := dkJson;
-  DoJsonContains(Bool, Col, J, Negate);
+  Operand := '[' + Text + ']';
+  Operand.Kind := dkJson;
+  DoJsonContains(Bool, Col, Operand, Negate);
 end;
 
 procedure TQueryCore.DoJsonKey(const Bool, Col: string; Negate: Boolean);
 var
-  C, Path, Sql: string;
+  Column, Path, Sql: string;
 begin
   if Skipping then Exit;
-  if not SplitJson(Col, C, Path) then raise EQuery.Create('Use column->key: ' + Col);
-  Sql := FDb.Dialect.JsonHasKey(Q(C), Path);
+  if not SplitJson(Col, Column, Path) then raise EQuery.Create('Use column->key: ' + Col);
+  Sql := FDb.Dialect.JsonHasKey(Quote(Column), Path);
   if Negate then Sql := 'NOT ' + Sql;
   Cond(Bool, Sql);
 end;
 
-procedure TQueryCore.DoJsonLength(const Bool, Col, Op: string; const V: TDbValue);
+procedure TQueryCore.DoJsonLength(const Bool, Col, Op: string; const AValue: TDbValue);
 var
-  C, Path: string;
+  Column, Path: string;
 begin
   if Skipping then Exit;
-  SplitJsonCol(Col, C, Path);
-  Cond(Bool, FDb.Dialect.JsonLength(Q(C), Path) + ' ' + CheckOp(Op) + ' ');
-  S.Where := S.Where + Mark(V);
+  SplitJsonCol(Col, Column, Path);
+  Cond(Bool, FDb.Dialect.JsonLength(Quote(Column), Path) + ' ' + CheckOp(Op) + ' ');
+  State.Where := State.Where + Mark(AValue);
 end;
 
 procedure TQueryCore.DoFullText(const Bool: string; const Cols: array of string; const Text, Mode: string);
 var
-  C, L: string;
+  Column, Line: string;
 begin
   if Skipping then Exit;
-  L := '';
-  for C in Cols do
+  Line := '';
+  for Column in Cols do
   begin
-    if L <> '' then L := L + ', ';
-    L := L + Q(C);
+    if Line <> '' then Line := Line + ', ';
+    Line := Line + Quote(Column);
   end;
-  if L = '' then raise EQuery.Create('WhereFullText needs columns');
-  Cond(Bool, FDb.Dialect.FullText(L, Mode));
+  if Line = '' then raise EQuery.Create('WhereFullText needs columns');
+  Cond(Bool, FDb.Dialect.FullText(Line, Mode));
   Param(Text);
 end;
 
-procedure TQueryCore.DoRaw(const Bool, Sql: string; const V: array of TDbValue);
+procedure TQueryCore.DoRaw(const Bool, Sql: string; const Values: array of TDbValue);
 begin
   if Skipping then Exit;
   Cond(Bool, '(' + Sql + ')');
-  AddParams(S.WhereP, V);
+  AddParams(State.WhereP, Values);
 end;
 
 procedure TQueryCore.DoGroup(const Bool: string; Negate: Boolean);
@@ -1144,7 +1144,7 @@ begin
     Exit;
   end;
   if Negate then Cond(Bool, 'NOT (') else Cond(Bool, '(');
-  S.Open := True;
+  State.Open := True;
   Inc(FDepth);
 end;
 
@@ -1157,154 +1157,154 @@ begin
   end;
   FSkip := False;
   if FDepth = 0 then raise EQuery.Create('EndGroup without WhereGroup');
-  if S.Open then S.Where := S.Where + '1 = 1';
-  S.Where := S.Where + ')';
-  S.Open := False;
+  if State.Open then State.Where := State.Where + '1 = 1';
+  State.Where := State.Where + ')';
+  State.Open := False;
   Dec(FDepth);
 end;
 
 procedure TQueryCore.DoWhen(Condition: Boolean);
 begin
   if FSkipDepth > 0 then Exit;
-  { When(a).When(b).X: X only runs if both hold }
+  { When(a).When(b).Where(...): Where only runs if both hold }
   FSkip := FSkip or not Condition;
 end;
 
-procedure Append(var L: string; const Item: string);
+procedure Append(var Line: string; const Item: string);
 begin
-  if L <> '' then L := L + ', ';
-  L := L + Item;
+  if Line <> '' then Line := Line + ', ';
+  Line := Line + Item;
 end;
 
 procedure TQueryCore.DoSelect(const Cols: array of string; Add: Boolean);
 var
-  C, Name, A: string;
+  Column, Name, Text: string;
 begin
   if Skipping then Exit;
   if not Add then
   begin
-    S.Cols := '';
-    S.ColsP := nil;
+    State.Cols := '';
+    State.ColsP := nil;
   end;
-  for C in Cols do
+  for Column in Cols do
   begin
-    if C = '*' then
+    if Column = '*' then
     begin
-      Append(S.Cols, '*');
+      Append(State.Cols, '*');
       Continue;
     end;
-    SplitAlias(C, Name, A);
-    if (A = '') and (Pos('->', Name) > 0) then
+    SplitAlias(Column, Name, Text);
+    if (Text = '') and (Pos('->', Name) > 0) then
       { the column is named after the path }
-      Append(S.Cols, Q(Name) + ' AS ' + FDb.Dialect.Quote(Name))
-    else if A = '' then Append(S.Cols, Q(Name))
-    else Append(S.Cols, Q(Name) + ' AS ' + FDb.Dialect.Quote(A));
+      Append(State.Cols, Quote(Name) + ' AS ' + FDb.Dialect.Quote(Name))
+    else if Text = '' then Append(State.Cols, Quote(Name))
+    else Append(State.Cols, Quote(Name) + ' AS ' + FDb.Dialect.Quote(Text));
   end;
 end;
 
-procedure TQueryCore.DoSelectRaw(const Sql: string; const V: array of TDbValue);
+procedure TQueryCore.DoSelectRaw(const Sql: string; const Values: array of TDbValue);
 begin
   if Skipping then Exit;
-  Append(S.Cols, Sql);
-  AddParams(S.ColsP, V);
+  Append(State.Cols, Sql);
+  AddParams(State.ColsP, Values);
 end;
 
 procedure TQueryCore.DoSelectSub(Sub: TQueryCore; const Alias_: string);
 var
-  P: TDbValues;
+  Params: TDbValues;
   Sql: string;
 begin
   if Skipping then Exit;
-  Sql := Embed(Sub, P);
+  Sql := Embed(Sub, Params);
   { keeps the regular columns }
-  if S.Cols = '' then S.Cols := DefaultCols;
-  if S.Cols = '*' then S.Cols := MarkTable + '.*';
-  Append(S.Cols, '(' + Sql + ') AS ' + QuoteName(FDb.Dialect, Alias_));
-  AddParams(S.ColsP, P);
+  if State.Cols = '' then State.Cols := DefaultCols;
+  if State.Cols = '*' then State.Cols := MarkTable + '.*';
+  Append(State.Cols, '(' + Sql + ') AS ' + QuoteName(FDb.Dialect, Alias_));
+  AddParams(State.ColsP, Params);
 end;
 
 procedure TQueryCore.DoDistinct;
 begin
-  if not Skipping then S.Distinct := True;
+  if not Skipping then State.Distinct := True;
 end;
 
-procedure TQueryCore.DoJoin(const Kind, Table, A, Op, B: string);
+procedure TQueryCore.DoJoin(const Kind, Table, Left, Op, Right: string);
 begin
   if Skipping then Exit;
-  if (Pos('.', A) = 0) or (Pos('.', B) = 0) then
+  if (Pos('.', Left) = 0) or (Pos('.', Right) = 0) then
     raise EQuery.Create('In a Join, use table.column');
-  DoJoinClause(Kind, Table, JoinOn(A, Op, B));
+  DoJoinClause(Kind, Table, JoinOn(Left, Op, Right));
 end;
 
 procedure TQueryCore.DoJoinClause(const Kind, Table: string; On_: TJoinClause);
 var
-  Name, A, Sql: string;
+  Name, Text, Sql: string;
 begin
   if Skipping then Exit;
-  SplitAlias(Table, Name, A);
+  SplitAlias(Table, Name, Text);
   Sql := ' ' + Kind + ' JOIN ' + QuoteTable(FDb.Dialect, Name);
-  if A <> '' then Sql := Sql + ' AS ' + FDb.Dialect.Quote(A);
-  if (On_ = nil) or (On_.S.Where = '') then raise EQuery.Create('Join without a condition: use CrossJoin');
+  if Text <> '' then Sql := Sql + ' AS ' + FDb.Dialect.Quote(Text);
+  if (On_ = nil) or (On_.State.Where = '') then raise EQuery.Create('Join without a condition: use CrossJoin');
   if On_.FDepth > 0 then raise EQuery.Create('Missing EndGroup');
-  S.Joins := S.Joins + Sql + ' ON ' + On_.S.Where;
-  AddParams(S.JoinsP, On_.S.WhereP);
+  State.Joins := State.Joins + Sql + ' ON ' + On_.State.Where;
+  AddParams(State.JoinsP, On_.State.WhereP);
 end;
 
 procedure TQueryCore.DoJoinSub(const Kind: string; Sub: TQueryCore; const Alias_: string; On_: TJoinClause);
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   if Skipping then Exit;
-  if (On_ = nil) or (On_.S.Where = '') then raise EQuery.Create('Join without a condition');
-  S.Joins := S.Joins + ' ' + Kind + ' JOIN (' + Embed(Sub, P) + ') AS ' + QuoteName(FDb.Dialect, Alias_) + ' ON ' + On_.S.Where;
-  AddParams(S.JoinsP, P);
-  AddParams(S.JoinsP, On_.S.WhereP);
+  if (On_ = nil) or (On_.State.Where = '') then raise EQuery.Create('Join without a condition');
+  State.Joins := State.Joins + ' ' + Kind + ' JOIN (' + Embed(Sub, Params) + ') AS ' + QuoteName(FDb.Dialect, Alias_) + ' ON ' + On_.State.Where;
+  AddParams(State.JoinsP, Params);
+  AddParams(State.JoinsP, On_.State.WhereP);
 end;
 
 procedure TQueryCore.DoCrossJoin(const Table: string);
 var
-  Name, A: string;
+  Name, Text: string;
 begin
   if Skipping then Exit;
-  SplitAlias(Table, Name, A);
-  S.Joins := S.Joins + ' CROSS JOIN ' + QuoteTable(FDb.Dialect, Name);
-  if A <> '' then S.Joins := S.Joins + ' AS ' + FDb.Dialect.Quote(A);
+  SplitAlias(Table, Name, Text);
+  State.Joins := State.Joins + ' CROSS JOIN ' + QuoteTable(FDb.Dialect, Name);
+  if Text <> '' then State.Joins := State.Joins + ' AS ' + FDb.Dialect.Quote(Text);
 end;
 
 procedure TQueryCore.DoLateral(const Kind: string; Sub: TQueryCore; const Alias_: string);
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   if Skipping then Exit;
-  S.Joins := S.Joins + ' ' + FDb.Dialect.LateralJoin(Kind, Embed(Sub, P), QuoteName(FDb.Dialect, Alias_));
-  AddParams(S.JoinsP, P);
+  State.Joins := State.Joins + ' ' + FDb.Dialect.LateralJoin(Kind, Embed(Sub, Params), QuoteName(FDb.Dialect, Alias_));
+  AddParams(State.JoinsP, Params);
 end;
 
 procedure TQueryCore.DoUnion(Query: TQueryCore; All: Boolean);
 var
-  P: TDbValues;
+  Params: TDbValues;
   Sql: string;
 begin
   if Skipping then Exit;
-  Sql := Embed(Query, P);
-  if All then S.Unions := S.Unions + ' UNION ALL (' + Sql + ')'
-  else S.Unions := S.Unions + ' UNION (' + Sql + ')';
-  AddParams(S.UnionsP, P);
+  Sql := Embed(Query, Params);
+  if All then State.Unions := State.Unions + ' UNION ALL (' + Sql + ')'
+  else State.Unions := State.Unions + ' UNION (' + Sql + ')';
+  AddParams(State.UnionsP, Params);
 end;
 
 procedure TQueryCore.DoOrder(const Col: string; Desc: Boolean);
 var
-  N: Integer;
+  Size: Integer;
   Sql: string;
 begin
   if Skipping then Exit;
-  Sql := Q(Col);
+  Sql := Quote(Col);
   if Desc then Sql := Sql + ' DESC';
-  Append(S.Order, Sql);
-  N := Length(S.OrderCols);
-  SetLength(S.OrderCols, N + 1);
-  S.OrderCols[N].Col := Col;
-  S.OrderCols[N].Desc := Desc;
+  Append(State.Order, Sql);
+  Size := Length(State.OrderCols);
+  SetLength(State.OrderCols, Size + 1);
+  State.OrderCols[Size].Col := Col;
+  State.OrderCols[Size].Desc := Desc;
 end;
 
 procedure TQueryCore.DoOrder(const Col, Direction: string);
@@ -1317,23 +1317,23 @@ begin
   DoOrder(Col, Desc);
 end;
 
-procedure TQueryCore.DoOrderRaw(const Sql: string; const V: array of TDbValue);
+procedure TQueryCore.DoOrderRaw(const Sql: string; const Values: array of TDbValue);
 begin
   if Skipping then Exit;
-  Append(S.Order, Sql);
-  AddParams(S.OrderP, V);
-  SetLength(S.OrderCols, Length(S.OrderCols) + 1);
+  Append(State.Order, Sql);
+  AddParams(State.OrderP, Values);
+  SetLength(State.OrderCols, Length(State.OrderCols) + 1);
 end;
 
 procedure TQueryCore.DoOrderSub(Sub: TQueryCore; Desc: Boolean);
 var
-  P: TDbValues;
+  Params: TDbValues;
   Sql: string;
 begin
   if Skipping then Exit;
-  Sql := '(' + Embed(Sub, P) + ')';
+  Sql := '(' + Embed(Sub, Params) + ')';
   if Desc then Sql := Sql + ' DESC';
-  DoOrderRaw(Sql, P);
+  DoOrderRaw(Sql, Params);
 end;
 
 procedure TQueryCore.DoLatest(const Col: string; Desc: Boolean);
@@ -1346,24 +1346,24 @@ begin
   DoOrderRaw(FDb.Dialect.RandomOrder(Seed), []);
 end;
 
-procedure TQueryCore.DoInOrderOf(const Col: string; const V: array of TDbValue);
+procedure TQueryCore.DoInOrderOf(const Col: string; const Values: array of TDbValue);
 var
-  Sql, C: string;
+  Sql, Column: string;
   I: Integer;
 begin
-  if Skipping or (Length(V) = 0) then Exit;
-  C := Q(Col);
+  if Skipping or (Length(Values) = 0) then Exit;
+  Column := Quote(Col);
   Sql := 'CASE';
-  for I := 0 to High(V) do Sql := Sql + ' WHEN ' + C + ' = ? THEN ' + IntToStr(I);
-  DoOrderRaw(Sql + ' ELSE ' + IntToStr(Length(V)) + ' END', V);
+  for I := 0 to High(Values) do Sql := Sql + ' WHEN ' + Column + ' = ? THEN ' + IntToStr(I);
+  DoOrderRaw(Sql + ' ELSE ' + IntToStr(Length(Values)) + ' END', Values);
 end;
 
 procedure TQueryCore.DoReorder;
 begin
   if Skipping then Exit;
-  S.Order := '';
-  S.OrderP := nil;
-  S.OrderCols := nil;
+  State.Order := '';
+  State.OrderP := nil;
+  State.OrderCols := nil;
 end;
 
 procedure TQueryCore.DoReorder(const Col, Direction: string);
@@ -1375,59 +1375,59 @@ end;
 
 procedure TQueryCore.DoGroupBy(const Cols: array of string);
 var
-  C: string;
+  Column: string;
 begin
   if Skipping then Exit;
-  for C in Cols do Append(S.Group, Q(C));
+  for Column in Cols do Append(State.Group, Quote(Column));
 end;
 
-procedure TQueryCore.DoGroupByRaw(const Sql: string; const V: array of TDbValue);
+procedure TQueryCore.DoGroupByRaw(const Sql: string; const Values: array of TDbValue);
 begin
   if Skipping then Exit;
-  Append(S.Group, Sql);
-  AddParams(S.GroupP, V);
+  Append(State.Group, Sql);
+  AddParams(State.GroupP, Values);
 end;
 
-procedure TQueryCore.DoHavingRaw(const Bool, Sql: string; const V: array of TDbValue);
+procedure TQueryCore.DoHavingRaw(const Bool, Sql: string; const Values: array of TDbValue);
 begin
   if Skipping then Exit;
-  if S.Having <> '' then S.Having := S.Having + ' ' + Bool + ' ';
-  S.Having := S.Having + Sql;
-  AddParams(S.HavingP, V);
+  if State.Having <> '' then State.Having := State.Having + ' ' + Bool + ' ';
+  State.Having := State.Having + Sql;
+  AddParams(State.HavingP, Values);
 end;
 
-procedure TQueryCore.DoHaving(const Bool, Col, Op: string; const V: TDbValue);
+procedure TQueryCore.DoHaving(const Bool, Col, Op: string; const AValue: TDbValue);
 begin
   if Skipping then Exit;
-  if V.IsNull then raise EQuery.Create('Having with null: use HavingNull');
-  if V.Kind = dkRaw then DoHavingRaw(Bool, Q(Col) + ' ' + CheckOp(Op) + ' ' + V.S, [])
-  else DoHavingRaw(Bool, Q(Col) + ' ' + CheckOp(Op) + ' ?', [V]);
+  if AValue.IsNull then raise EQuery.Create('Having with null: use HavingNull');
+  if AValue.Kind = dkRaw then DoHavingRaw(Bool, Quote(Col) + ' ' + CheckOp(Op) + ' ' + AValue.Text, [])
+  else DoHavingRaw(Bool, Quote(Col) + ' ' + CheckOp(Op) + ' ?', [AValue]);
 end;
 
-procedure TQueryCore.DoHavingBetween(const Bool, Col: string; const A, B: TDbValue);
+procedure TQueryCore.DoHavingBetween(const Bool, Col: string; const Left, Right: TDbValue);
 begin
   if Skipping then Exit;
-  DoHavingRaw(Bool, Q(Col) + ' BETWEEN ? AND ?', [A, B]);
+  DoHavingRaw(Bool, Quote(Col) + ' BETWEEN ? AND ?', [Left, Right]);
 end;
 
 procedure TQueryCore.DoHavingNull(const Bool, Col: string; Negate: Boolean);
 begin
   if Skipping then Exit;
-  if Negate then DoHavingRaw(Bool, Q(Col) + ' IS NOT NULL', []) else DoHavingRaw(Bool, Q(Col) + ' IS NULL', []);
+  if Negate then DoHavingRaw(Bool, Quote(Col) + ' IS NOT NULL', []) else DoHavingRaw(Bool, Quote(Col) + ' IS NULL', []);
 end;
 
-procedure TQueryCore.DoLimit(N: Int64);
+procedure TQueryCore.DoLimit(Limit: Int64);
 begin
   if Skipping then Exit;
-  if N < 0 then N := -1;
-  S.Limit := N;
+  if Limit < 0 then Limit := -1;
+  State.Limit := Limit;
 end;
 
-procedure TQueryCore.DoOffset(N: Int64);
+procedure TQueryCore.DoOffset(Offset: Int64);
 begin
   if Skipping then Exit;
-  if N < 0 then N := 0;
-  S.Offset := N;
+  if Offset < 0 then Offset := 0;
+  State.Offset := Offset;
 end;
 
 procedure TQueryCore.DoForPage(Page: Int64; PerPage: Integer);
@@ -1435,56 +1435,56 @@ begin
   if Skipping then Exit;
   if Page < 1 then Page := 1;
   if PerPage < 1 then PerPage := 1;
-  S.Limit := PerPage;
-  if Page - 1 > High(Int64) div PerPage then S.Offset := High(Int64) else S.Offset := (Page - 1) * PerPage;
+  State.Limit := PerPage;
+  if Page - 1 > High(Int64) div PerPage then State.Offset := High(Int64) else State.Offset := (Page - 1) * PerPage;
 end;
 
 procedure TQueryCore.DoLock(Update_: Boolean);
 begin
   if Skipping then Exit;
-  if Update_ then S.Lock := 1 else S.Lock := 2;
+  if Update_ then State.Lock := 1 else State.Lock := 2;
 end;
 
 procedure TQueryCore.DoAllRows;
 begin
-  if not Skipping then S.AllRows := True;
+  if not Skipping then State.AllRows := True;
 end;
 
 { replaces the markers with the table name }
 function TQueryCore.Resolve(const Sql: string; DropPrefix: Boolean): string;
 var
   Own, Prefix: string;
-  I, N, From: Integer;
-  P: PChar;
+  I, Number, From: Integer;
+  Cursor: PChar;
 
-  procedure Put(const T: string);
+  procedure Put(const Text: string);
   begin
-    if T = '' then Exit;
-    Move(T[1], P^, Length(T));
-    Inc(P, Length(T));
+    if Text = '' then Exit;
+    Move(Text[1], Cursor^, Length(Text));
+    Inc(Cursor, Length(Text));
   end;
 
 begin
-  N := 0;
-  if S.QAlias <> '' then Own := S.QAlias else Own := S.QTable;
-  if (S.Joins <> '') and not DropPrefix then Prefix := Own + '.' else Prefix := '';
+  Number := 0;
+  if State.QAlias <> '' then Own := State.QAlias else Own := State.QTable;
+  if (State.Joins <> '') and not DropPrefix then Prefix := Own + '.' else Prefix := '';
   for I := 1 to Length(Sql) do
-    if Sql[I] = MarkTable then Inc(N, Length(Own))
-    else if Sql[I] = MarkPrefix then Inc(N, Length(Prefix))
-    else Inc(N);
+    if Sql[I] = MarkTable then Inc(Number, Length(Own))
+    else if Sql[I] = MarkPrefix then Inc(Number, Length(Prefix))
+    else Inc(Number);
   Result := '';
-  SetLength(Result, N);
-  P := PChar(Result);
+  SetLength(Result, Number);
+  Cursor := PChar(Result);
   From := 1;
   for I := 1 to Length(Sql) do
     if Sql[I] in [MarkTable, MarkPrefix] then
     begin
-      Move(Sql[From], P^, I - From);
-      Inc(P, I - From);
+      Move(Sql[From], Cursor^, I - From);
+      Inc(Cursor, I - From);
       if Sql[I] = MarkTable then Put(Own) else Put(Prefix);
       From := I + 1;
     end;
-  if From <= Length(Sql) then Move(Sql[From], P^, Length(Sql) - From + 1);
+  if From <= Length(Sql) then Move(Sql[From], Cursor^, Length(Sql) - From + 1);
 end;
 
 procedure TQueryCore.CheckOpen;
@@ -1495,92 +1495,92 @@ end;
 
 function TQueryCore.WhereSql: string;
 var
-  E: string;
+  Text: string;
 begin
-  Result := S.Where;
-  E := ExtraWhere;
-  if E <> '' then
-    if Result = '' then Result := E
-    else if S.HasOr then Result := '(' + Result + ') AND ' + E
-    else Result := Result + ' AND ' + E;
+  Result := State.Where;
+  Text := ExtraWhere;
+  if Text <> '' then
+    if Result = '' then Result := Text
+    else if State.HasOr then Result := '(' + Result + ') AND ' + Text
+    else Result := Result + ' AND ' + Text;
   if Result <> '' then Result := ' WHERE ' + Result;
 end;
 
-function TQueryCore.Build(const Cols: string; out P: TDbValues): string;
+function TQueryCore.Build(const Cols: string; out Params: TDbValues): string;
 var
   Saved: TQueryState;
   Prepared: Boolean;
-  C, Tail: string;
+  Columns, Tail: string;
 begin
   CheckOpen;
   Prepared := NeedsPrepare;
   if Prepared then
   begin
-    Saved := S;
+    Saved := State;
     Prepare;
   end;
   try
-    C := Cols;
-    P := nil;
-    if C = '' then
+    Columns := Cols;
+    Params := nil;
+    if Columns = '' then
     begin
-      C := S.Cols;
-      if C = '' then C := DefaultCols;
-      P := Copy(S.ColsP);
+      Columns := State.Cols;
+      if Columns = '' then Columns := DefaultCols;
+      Params := Copy(State.ColsP);
     end;
     Result := 'SELECT ';
-    if S.Distinct then Result := Result + 'DISTINCT ';
-    Result := Result + C + ' FROM ' + S.QTable;
-    if S.QAlias <> '' then Result := Result + ' AS ' + S.QAlias;
-    Result := Result + S.Joins + WhereSql;
-    if S.Group <> '' then Result := Result + ' GROUP BY ' + S.Group;
-    if S.Having <> '' then Result := Result + ' HAVING ' + S.Having;
-    AddParams(P, S.FromP);
-    AddParams(P, S.JoinsP);
-    AddParams(P, S.WhereP);
-    AddParams(P, S.GroupP);
-    AddParams(P, S.HavingP);
-    AddParams(P, S.UnionsP);
-    AddParams(P, S.OrderP);
+    if State.Distinct then Result := Result + 'DISTINCT ';
+    Result := Result + Columns + ' FROM ' + State.QTable;
+    if State.QAlias <> '' then Result := Result + ' AS ' + State.QAlias;
+    Result := Result + State.Joins + WhereSql;
+    if State.Group <> '' then Result := Result + ' GROUP BY ' + State.Group;
+    if State.Having <> '' then Result := Result + ' HAVING ' + State.Having;
+    AddParams(Params, State.FromP);
+    AddParams(Params, State.JoinsP);
+    AddParams(Params, State.WhereP);
+    AddParams(Params, State.GroupP);
+    AddParams(Params, State.HavingP);
+    AddParams(Params, State.UnionsP);
+    AddParams(Params, State.OrderP);
     Tail := '';
-    if S.Order <> '' then Tail := ' ORDER BY ' + S.Order;
+    if State.Order <> '' then Tail := ' ORDER BY ' + State.Order;
     { limit as a parameter: different pages use the same prepared statement }
-    if (S.Limit >= 0) or (S.Offset > 0) then
+    if (State.Limit >= 0) or (State.Offset > 0) then
     begin
       Tail := Tail + ' LIMIT ?';
-      if S.Limit >= 0 then AddParams(P, [S.Limit]) else AddParams(P, [High(Int64)]);
-      if S.Offset > 0 then
+      if State.Limit >= 0 then AddParams(Params, [State.Limit]) else AddParams(Params, [High(Int64)]);
+      if State.Offset > 0 then
       begin
         Tail := Tail + ' OFFSET ?';
-        AddParams(P, [S.Offset]);
+        AddParams(Params, [State.Offset]);
       end;
     end;
-    if S.Lock <> 0 then
+    if State.Lock <> 0 then
     begin
       if not FDb.InTransaction then raise EQuery.Create('LockForUpdate and SharedLock need a transaction');
-      if S.Lock = 1 then Tail := Tail + FDb.Dialect.ForUpdate else Tail := Tail + FDb.Dialect.SharedLock;
+      if State.Lock = 1 then Tail := Tail + FDb.Dialect.ForUpdate else Tail := Tail + FDb.Dialect.SharedLock;
     end;
-    if S.Unions = '' then Result := Resolve(Result + Tail)
-    else Result := '(' + Resolve(Result) + ')' + S.Unions + Resolve(Tail, True);
+    if State.Unions = '' then Result := Resolve(Result + Tail)
+    else Result := '(' + Resolve(Result) + ')' + State.Unions + Resolve(Tail, True);
   finally
-    if Prepared then S := Saved;
+    if Prepared then State := Saved;
   end;
 end;
 
 procedure TQueryCore.Run(Sink: TDbSink; const Cols: string);
 var
-  P: TDbValues;
+  Params: TDbValues;
   Sql: string;
 begin
-  Sql := FDb.Dialect.Finish(Build(Cols, P));
-  FDb.Fetch(Sql, P, Sink);
+  Sql := FDb.Dialect.Finish(Build(Cols, Params));
+  FDb.Fetch(Sql, Params, Sink);
 end;
 
 function TQueryCore.ToSql: string;
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
-  Result := Build('', P);
+  Result := Build('', Params);
 end;
 
 function TQueryCore.GetBindings: TDbValues;
@@ -1590,10 +1590,10 @@ end;
 
 function TQueryCore.ToRawSql: string;
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
-  Result := Build('', P);
-  Result := InlineParams(FDb.Dialect, Result, P);
+  Result := Build('', Params);
+  Result := InlineParams(FDb.Dialect, Result, Params);
 end;
 
 procedure TQueryCore.Dump;
@@ -1610,39 +1610,39 @@ end;
 { ---- aggregates ---- }
 
 { SELECT fn FROM (query) when the calculation cannot be done in the query itself }
-procedure TQueryCore.Wrap(const Fn: string; out Sql: string; out P: TDbValues);
+procedure TQueryCore.Wrap(const Fn: string; out Sql: string; out Params: TDbValues);
 begin
-  Sql := 'SELECT ' + Fn + ' FROM (' + Build('', P) + ') AS ' + FDb.Dialect.Quote('aggregate_table');
+  Sql := 'SELECT ' + Fn + ' FROM (' + Build('', Params) + ') AS ' + FDb.Dialect.Quote('aggregate_table');
 end;
 
 function TQueryCore.Aggregate(const Fn, Col: string): TDbValue;
 var
-  P: TDbValues;
-  C, Sql: string;
+  Params: TDbValues;
+  Column, Sql: string;
   Saved: TQueryState;
 begin
-  if Col = '*' then C := '*' else C := Q(Col);
-  Saved := S;
+  if Col = '*' then Column := '*' else Column := Quote(Col);
+  Saved := State;
   try
-    S.Order := '';
-    S.OrderP := nil;
-    S.Limit := -1;
-    S.Offset := 0;
-    if (S.Group <> '') or (S.Unions <> '') or (S.Having <> '') or (S.Distinct and (Col = '*')) then
+    State.Order := '';
+    State.OrderP := nil;
+    State.Limit := -1;
+    State.Offset := 0;
+    if (State.Group <> '') or (State.Unions <> '') or (State.Having <> '') or (State.Distinct and (Col = '*')) then
     begin
-      if Col <> '*' then C := QuoteName(FDb.Dialect, Copy(Col, LastDelimiter('.', Col) + 1, MaxInt));
-      Wrap(Fn + '(' + C + ')', Sql, P);
+      if Col <> '*' then Column := QuoteName(FDb.Dialect, Copy(Col, LastDelimiter('.', Col) + 1, MaxInt));
+      Wrap(Fn + '(' + Column + ')', Sql, Params);
     end
     else
     begin
-      if S.Distinct then C := 'DISTINCT ' + C;
-      S.Distinct := False;
-      Sql := Build(Fn + '(' + C + ')', P);
+      if State.Distinct then Column := 'DISTINCT ' + Column;
+      State.Distinct := False;
+      Sql := Build(Fn + '(' + Column + ')', Params);
     end;
   finally
-    S := Saved;
+    State := Saved;
   end;
-  Result := FDb.Scalar(Sql, P);
+  Result := FDb.Scalar(Sql, Params);
 end;
 
 function TQueryCore.Count(const Col: string): Int64;
@@ -1677,27 +1677,27 @@ end;
 
 function TQueryCore.Exists: Boolean;
 var
-  P: TDbValues;
+  Params: TDbValues;
   Saved: TQueryState;
   Sql: string;
 begin
-  if (S.Unions <> '') or (S.Group <> '') or (S.Having <> '') or (S.Distinct and (S.Offset > 0)) then
+  if (State.Unions <> '') or (State.Group <> '') or (State.Having <> '') or (State.Distinct and (State.Offset > 0)) then
   begin
-    Wrap('1', Sql, P);
-    Exit(not FDb.Scalar(Sql + ' LIMIT 1', P).IsNull);
+    Wrap('1', Sql, Params);
+    Exit(not FDb.Scalar(Sql + ' LIMIT 1', Params).IsNull);
   end;
-  Saved := S;
-  if (S.Limit < 0) or (S.Limit > 1) then S.Limit := 1;
+  Saved := State;
+  if (State.Limit < 0) or (State.Limit > 1) then State.Limit := 1;
   { the order does not change the result and may refer to a Select alias }
-  S.Distinct := False;
-  S.Order := '';
-  S.OrderP := nil;
+  State.Distinct := False;
+  State.Order := '';
+  State.OrderP := nil;
   try
-    Sql := Build('1', P);
+    Sql := Build('1', Params);
   finally
-    S := Saved;
+    State := Saved;
   end;
-  Result := not FDb.Scalar(Sql, P).IsNull;
+  Result := not FDb.Scalar(Sql, Params).IsNull;
 end;
 
 function TQueryCore.DoesntExist: Boolean;
@@ -1735,10 +1735,10 @@ end;
 { name the column gets in the result: 'c.total' -> total, 'x as y' -> y }
 function ResultName(const Col: string): string;
 var
-  A: string;
+  Text: string;
 begin
-  SplitAlias(Col, Result, A);
-  if A <> '' then Result := A
+  SplitAlias(Col, Result, Text);
+  if Text <> '' then Result := Text
   else if Pos('->', Result) = 0 then Result := Copy(Result, LastDelimiter('.', Result) + 1, MaxInt);
 end;
 
@@ -1748,10 +1748,10 @@ var
   Saved: TQueryState;
 begin
   Sink := TPluckSink.Create;
-  Saved := S;
+  Saved := State;
   try
     { an existing Select is honored: SelectRaw('sum(x) as total').Pluck('total') }
-    if S.Cols <> '' then Sink.Name := ResultName(Col) else DoSelect([Col], False);
+    if State.Cols <> '' then Sink.Name := ResultName(Col) else DoSelect([Col], False);
     Run(Sink);
     if Sink.Index < 0 then
     begin
@@ -1762,7 +1762,7 @@ begin
     SetLength(Sink.Values, Sink.Count);
     Result := Sink.Values;
   finally
-    S := Saved;
+    State := Saved;
     Sink.Free;
   end;
 end;
@@ -1771,140 +1771,140 @@ function TQueryCore.Pluck(const Col, Key: string): TJson;
 var
   Sink: TJsonSink;
   Saved: TQueryState;
-  R, V, K: TJson;
+  Root, Json, Node: TJson;
 begin
   Result := TJson.New(jkObject);
   Sink := TJsonSink.Create;
-  Saved := S;
+  Saved := State;
   try
     Sink.List := TJson.New(jkArray);
-    if S.Cols = '' then DoSelect([Col, Key], False);
+    if State.Cols = '' then DoSelect([Col, Key], False);
     Run(Sink);
-    R := Sink.List.First;
-    if (R <> nil) and (Saved.Cols <> '') and ((R.Find(ResultName(Col)) = nil) or (R.Find(ResultName(Key)) = nil)) then
+    Root := Sink.List.First;
+    if (Root <> nil) and (Saved.Cols <> '') and ((Root.Find(ResultName(Col)) = nil) or (Root.Find(ResultName(Key)) = nil)) then
     begin
       Sink.List := TJson.New(jkArray);
       DoSelect([Col, Key], False);
       Run(Sink);
-      R := Sink.List.First;
+      Root := Sink.List.First;
     end;
-    while R <> nil do
+    while Root <> nil do
     begin
-      V := R.Find(ResultName(Col));
-      K := R.Find(ResultName(Key));
-      Result.Attach(K.AsString, V.Clone);
-      R := R.Next;
+      Json := Root.Find(ResultName(Col));
+      Node := Root.Find(ResultName(Key));
+      Result.Attach(Node.AsString, Json.Clone);
+      Root := Root.Next;
     end;
   finally
-    S := Saved;
+    State := Saved;
     Sink.Free;
   end;
 end;
 
 function TQueryCore.Implode(const Col, Glue: string): string;
 var
-  V: TDbValues;
+  Params: TDbValues;
   I: Integer;
 begin
-  V := Pluck(Col);
+  Params := Pluck(Col);
   Result := '';
-  for I := 0 to High(V) do
+  for I := 0 to High(Params) do
   begin
     if I > 0 then Result := Result + Glue;
-    Result := Result + V[I].AsText;
+    Result := Result + Params[I].AsText;
   end;
 end;
 
 function TQueryCore.Value(const Col: string): TDbValue;
 var
-  V: TDbValues;
-  L: Int64;
+  Params: TDbValues;
+  Limit: Int64;
 begin
-  L := S.Limit;
-  S.Limit := 1;
+  Limit := State.Limit;
+  State.Limit := 1;
   try
-    V := Pluck(Col);
+    Params := Pluck(Col);
   finally
-    S.Limit := L;
+    State.Limit := Limit;
   end;
-  if V = nil then Result := DbNull else Result := V[0];
+  if Params = nil then Result := DbNull else Result := Params[0];
 end;
 
 function TQueryCore.ValueOrFail(const Col: string): TDbValue;
 var
-  L: Int64;
-  V: TDbValues;
+  Limit: Int64;
+  Params: TDbValues;
 begin
-  L := S.Limit;
-  S.Limit := 1;
+  Limit := State.Limit;
+  State.Limit := 1;
   try
-    V := Pluck(Col);
+    Params := Pluck(Col);
   finally
-    S.Limit := L;
+    State.Limit := Limit;
   end;
-  if V = nil then NoRows;
-  Result := V[0];
+  if Params = nil then NoRows;
+  Result := Params[0];
 end;
 
 function TQueryCore.SoleValue(const Col: string): TDbValue;
 var
-  L: Int64;
-  V: TDbValues;
+  Limit: Int64;
+  Params: TDbValues;
 begin
-  L := S.Limit;
-  S.Limit := 2;
+  Limit := State.Limit;
+  State.Limit := 2;
   try
-    V := Pluck(Col);
+    Params := Pluck(Col);
   finally
-    S.Limit := L;
+    State.Limit := Limit;
   end;
-  if V = nil then NoRows;
-  if Length(V) > 1 then raise EMultipleRecordsFound.Create('More than one record found');
-  Result := V[0];
+  if Params = nil then NoRows;
+  if Length(Params) > 1 then raise EMultipleRecordsFound.Create('More than one record found');
+  Result := Params[0];
 end;
 
 { ---- writing ---- }
 
-function TQueryCore.InsertSql(const Cols: TStringArray; const Rows: array of TDbValues; out P: TDbValues): string;
+function TQueryCore.InsertSql(const Cols: TStringArray; const Rows: array of TDbValues; out Params: TDbValues): string;
 var
-  C, One, L: string;
-  I, J, N: Integer;
+  Column, One, Line: string;
+  I, J, Number: Integer;
 begin
-  L := '';
-  for C in Cols do Append(L, C);
-  Result := 'INSERT INTO ' + S.QTable + ' (' + L + ') VALUES ';
-  P := nil;
-  SetLength(P, Length(Rows) * Length(Cols));
-  N := 0;
+  Line := '';
+  for Column in Cols do Append(Line, Column);
+  Result := 'INSERT INTO ' + State.QTable + ' (' + Line + ') VALUES ';
+  Params := nil;
+  SetLength(Params, Length(Rows) * Length(Cols));
+  Number := 0;
   for I := 0 to High(Rows) do
   begin
     One := '';
     for J := 0 to High(Cols) do
-      if Rows[I][J].Kind = dkRaw then Append(One, Rows[I][J].S)
+      if Rows[I][J].Kind = dkRaw then Append(One, Rows[I][J].Text)
       else
       begin
         Append(One, '?');
-        P[N] := Rows[I][J];
-        Inc(N);
+        Params[Number] := Rows[I][J];
+        Inc(Number);
       end;
     if I > 0 then Result := Result + ', ';
     Result := Result + '(' + One + ')';
   end;
-  SetLength(P, N);
+  SetLength(Params, Number);
 end;
 
 { rows as pairs -> columns (from the first row) and values in the same order }
 procedure TQueryCore.Tabulate(const Rows: array of TDbValues; out Cols, QCols: TStringArray; out Data: TRowPairs);
 var
-  I, J, K, N: Integer;
+  I, J, K, Number: Integer;
 begin
   Cols := nil;
   QCols := nil;
   Data := nil;
-  N := Length(Rows[0]) div 2;
-  SetLength(Cols, N);
-  SetLength(QCols, N);
-  for J := 0 to N - 1 do
+  Number := Length(Rows[0]) div 2;
+  SetLength(Cols, Number);
+  SetLength(QCols, Number);
+  for J := 0 to Number - 1 do
   begin
     Cols[J] := Rows[0][J * 2].AsText;
     QCols[J] := InsertCol(Cols[J]);
@@ -1914,17 +1914,17 @@ begin
   SetLength(Data, Length(Rows));
   for I := 0 to High(Rows) do
   begin
-    if Length(Rows[I]) <> N * 2 then
+    if Length(Rows[I]) <> Number * 2 then
       raise EQuery.Create('All rows must have the same columns, as name and value pairs');
-    SetLength(Data[I], N);
-    for J := 0 to N - 1 do
+    SetLength(Data[I], Number);
+    for J := 0 to Number - 1 do
     begin
       K := J; { almost always in the same order }
-      if Rows[I][K * 2].S <> Cols[J] then
+      if Rows[I][K * 2].Text <> Cols[J] then
       begin
         K := 0;
-        while (K < N) and (Rows[I][K * 2].S <> Cols[J]) do Inc(K);
-        if K = N then raise EQuery.Create('Missing column ' + Cols[J] + ' in one of the rows');
+        while (K < Number) and (Rows[I][K * 2].Text <> Cols[J]) do Inc(K);
+        if K = Number then raise EQuery.Create('Missing column ' + Cols[J] + ' in one of the rows');
       end;
       Data[I][J] := Rows[I][K * 2 + 1];
     end;
@@ -1935,17 +1935,17 @@ function TQueryCore.InsertRows(const Rows: array of TDbValues; Ignore: Boolean):
 var
   Cols, QCols: TStringArray;
   Data: TRowPairs;
-  P: TDbValues;
+  Params: TDbValues;
   Sql: string;
-  R: TDbResult;
-  At, N, Per: Integer;
+  Reply: TDbResult;
+  At, Number, Per: Integer;
 begin
   Result := 0;
   if Length(Rows) = 0 then Exit;
   if Length(Rows[0]) = 0 then
   begin
-    FDb.Run(FDb.Dialect.EmptyInsert(S.QTable), nil, nil, R);
-    Exit(R.Affected);
+    FDb.Run(FDb.Dialect.EmptyInsert(State.QTable), nil, nil, Reply);
+    Exit(Reply.Affected);
   end;
   Tabulate(Rows, Cols, QCols, Data);
   { splits only if it exceeds the database's parameter limit }
@@ -1953,13 +1953,13 @@ begin
   At := 0;
   while At < Length(Data) do
   begin
-    N := Length(Data) - At;
-    if N > Per then N := Per;
-    Sql := InsertSql(QCols, Copy(Data, At, N), P);
+    Number := Length(Data) - At;
+    if Number > Per then Number := Per;
+    Sql := InsertSql(QCols, Copy(Data, At, Number), Params);
     if Ignore then Sql := FDb.Dialect.InsertIgnore(Sql);
-    FDb.Run(FDb.Dialect.Finish(Sql), P, nil, R);
-    Inc(Result, R.Affected);
-    Inc(At, N);
+    FDb.Run(FDb.Dialect.Finish(Sql), Params, nil, Reply);
+    Inc(Result, Reply.Affected);
+    Inc(At, Number);
   end;
 end;
 
@@ -1978,19 +1978,19 @@ end;
 function TQueryCore.Insert(Data: TJson): Boolean;
 var
   Rows: array of TDbValues;
-  C: TJson;
-  N: Integer;
+  Child: TJson;
+  Number: Integer;
 begin
   if (Data <> nil) and (Data.Kind = jkArray) then
   begin
     SetLength(Rows, Data.Count);
-    C := Data.First;
-    N := 0;
-    while C <> nil do
+    Child := Data.First;
+    Number := 0;
+    while Child <> nil do
     begin
-      Rows[N] := JsonToPairs(C);
-      Inc(N);
-      C := C.Next;
+      Rows[Number] := JsonToPairs(Child);
+      Inc(Number);
+      Child := Child.Next;
     end;
     InsertRows(Rows, False);
   end
@@ -2003,25 +2003,25 @@ function TQueryCore.InsertGetId(const Pairs: array of TDbValue): Int64;
 var
   Cols, QCols: TStringArray;
   Data: TRowPairs;
-  P: TDbValues;
+  Params: TDbValues;
   Sql: string;
-  R: TDbResult;
+  Reply: TDbResult;
   Sink: TScalarSink;
 begin
   if Length(Pairs) = 0 then
   begin
-    P := nil;
-    Sql := FDb.Dialect.EmptyInsert(S.QTable);
+    Params := nil;
+    Sql := FDb.Dialect.EmptyInsert(State.QTable);
   end
   else
   begin
     Tabulate([DbParams(Pairs)], Cols, QCols, Data);
-    Sql := InsertSql(QCols, Data, P);
+    Sql := InsertSql(QCols, Data, Params);
   end;
   Sink := TScalarSink.Create;
   try
-    FDb.Run(FDb.Dialect.Finish(Sql + FDb.Dialect.ReturningKey(FDb.Dialect.Quote(KeyCol))), P, Sink, R);
-    if Sink.Got then Result := Sink.Value.AsInt else Result := R.LastId;
+    FDb.Run(FDb.Dialect.Finish(Sql + FDb.Dialect.ReturningKey(FDb.Dialect.Quote(KeyCol))), Params, Sink, Reply);
+    if Sink.Got then Result := Sink.Value.AsInt else Result := Reply.LastId;
   finally
     Sink.Free;
   end;
@@ -2039,33 +2039,33 @@ end;
 
 function TQueryCore.InsertUsing(const Cols: array of string; Sub: TQueryCore): Int64;
 var
-  P: TDbValues;
-  C, L, Sql: string;
-  R: TDbResult;
+  Params: TDbValues;
+  Column, Line, Sql: string;
+  Reply: TDbResult;
 begin
-  L := '';
-  for C in Cols do Append(L, QuoteName(FDb.Dialect, C));
-  Sql := 'INSERT INTO ' + S.QTable + ' (' + L + ') ' + Resolve(Embed(Sub, P));
-  FDb.Run(FDb.Dialect.Finish(Sql), P, nil, R);
-  Result := R.Affected;
+  Line := '';
+  for Column in Cols do Append(Line, QuoteName(FDb.Dialect, Column));
+  Sql := 'INSERT INTO ' + State.QTable + ' (' + Line + ') ' + Resolve(Embed(Sub, Params));
+  FDb.Run(FDb.Dialect.Finish(Sql), Params, nil, Reply);
+  Result := Reply.Affected;
 end;
 
 function TQueryCore.Upsert(const Rows: array of TDbValues; const UniqueBy, Update_: array of string): Int64;
 var
   Cols, QCols, QK, QU: TStringArray;
   Data: TRowPairs;
-  P: TDbValues;
-  C, K: string;
-  R: TDbResult;
+  Params: TDbValues;
+  Column, Key: string;
+  Reply: TDbResult;
   I: Integer;
   IsKey: Boolean;
   All: TRowPairs;
   Up: TStringArray;
 
-  procedure Add(var L: TStringArray; const Item: string);
+  procedure Add(var Items: TStringArray; const Item: string);
   begin
-    SetLength(L, Length(L) + 1);
-    L[High(L)] := Item;
+    SetLength(Items, Length(Items) + 1);
+    Items[High(Items)] := Item;
   end;
 
 begin
@@ -2074,25 +2074,25 @@ begin
   SetLength(All, Length(Rows));
   for I := 0 to High(Rows) do All[I] := Copy(Rows[I]);
   Up := nil;
-  for C in Update_ do Add(Up, C);
+  for Column in Update_ do Add(Up, Column);
   PrepareUpsert(All, Up);
   Tabulate(All, Cols, QCols, Data);
   QK := nil;
   QU := nil;
-  for K in UniqueBy do Add(QK, InsertCol(K));
+  for Key in UniqueBy do Add(QK, InsertCol(Key));
   if Length(Up) > 0 then
-    for C in Up do Add(QU, InsertCol(C))
+    for Column in Up do Add(QU, InsertCol(Column))
   else
     for I := 0 to High(Cols) do
     begin
       IsKey := False;
-      for K in UniqueBy do IsKey := IsKey or (K = Cols[I]);
+      for Key in UniqueBy do IsKey := IsKey or (Key = Cols[I]);
       if not IsKey then Add(QU, QCols[I]);
     end;
   if (QK = nil) or (QU = nil) then
     raise EQuery.Create('Upsert needs the unique columns and at least one column to update');
-  FDb.Run(FDb.Dialect.Finish(InsertSql(QCols, Data, P) + FDb.Dialect.UpsertTail(QK, QU)), P, nil, R);
-  Result := R.Affected;
+  FDb.Run(FDb.Dialect.Finish(InsertSql(QCols, Data, Params) + FDb.Dialect.UpsertTail(QK, QU)), Params, nil, Reply);
+  Result := Reply.Affected;
 end;
 
 function TQueryCore.Upsert(const Rows: array of TDbValues; const UniqueBy: array of string): Int64;
@@ -2102,11 +2102,11 @@ end;
 
 procedure TQueryCore.NeedWhere(const What: string);
 begin
-  if (S.Where = '') and not S.AllRows then
+  if (State.Where = '') and not State.AllRows then
     raise EQuery.Create(What + ' without Where would affect the whole table. If that is what you want, use AllRows');
-  if (S.Group <> '') or (S.Unions <> '') or (S.Offset > 0) or (S.Distinct) then
+  if (State.Group <> '') or (State.Unions <> '') or (State.Offset > 0) or (State.Distinct) then
     raise EQuery.Create(What + ' does not accept GroupBy, Union, Distinct or Offset');
-  if (S.Joins <> '') and ((S.Limit >= 0) or (S.Order <> '')) then
+  if (State.Joins <> '') and ((State.Limit >= 0) or (State.Order <> '')) then
     raise EQuery.Create(What + ' with Join does not accept OrderBy or Limit');
 end;
 
@@ -2114,41 +2114,41 @@ procedure TQueryCore.RunUpdate(const Sets: string; const SetP: TDbValues; out Af
 var
   Saved: TQueryState;
   Prepared: Boolean;
-  P: TDbValues;
+  Params: TDbValues;
   Tail, Sql: string;
-  R: TDbResult;
+  Reply: TDbResult;
 begin
   CheckOpen;
   Prepared := NeedsPrepare;
   if Prepared then
   begin
-    Saved := S;
+    Saved := State;
     Prepare;
   end;
   try
     Tail := WhereSql;
-    if S.Order <> '' then Tail := Tail + ' ORDER BY ' + S.Order;
-    if S.Limit >= 0 then Tail := Tail + ' LIMIT ' + IntToStr(S.Limit);
-    P := Copy(S.JoinsP);
-    AddParams(P, SetP);
-    AddParams(P, S.WhereP);
-    AddParams(P, S.OrderP);
-    if Sets = '' then Sql := FDb.Dialect.DeleteSql(S.QTable, S.QAlias, S.Joins, Tail)
-    else Sql := FDb.Dialect.UpdateSql(S.QTable, S.QAlias, S.Joins, Sets, Tail);
+    if State.Order <> '' then Tail := Tail + ' ORDER BY ' + State.Order;
+    if State.Limit >= 0 then Tail := Tail + ' LIMIT ' + IntToStr(State.Limit);
+    Params := Copy(State.JoinsP);
+    AddParams(Params, SetP);
+    AddParams(Params, State.WhereP);
+    AddParams(Params, State.OrderP);
+    if Sets = '' then Sql := FDb.Dialect.DeleteSql(State.QTable, State.QAlias, State.Joins, Tail)
+    else Sql := FDb.Dialect.UpdateSql(State.QTable, State.QAlias, State.Joins, Sets, Tail);
     Sql := Resolve(Sql);
   finally
-    if Prepared then S := Saved;
+    if Prepared then State := Saved;
   end;
-  FDb.Run(FDb.Dialect.Finish(Sql), P, nil, R);
-  Affected := R.Affected;
+  FDb.Run(FDb.Dialect.Finish(Sql), Params, nil, Reply);
+  Affected := Reply.Affected;
 end;
 
 function TQueryCore.Update(const Values: array of TDbValue): Int64;
 var
   Sets, Col, Path: string;
-  I: Integer;
-  V: TDbValue;
-  P, Pairs: TDbValues;
+  Index: Integer;
+  Operand: TDbValue;
+  Params, Pairs: TDbValues;
 begin
   NeedWhere('Update');
   if (Length(Values) = 0) or Odd(Length(Values)) then
@@ -2156,27 +2156,27 @@ begin
   Pairs := DbParams(Values);
   PrepareUpdate(Pairs);
   Sets := '';
-  P := nil;
-  I := 0;
-  while I < High(Pairs) do
+  Params := nil;
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    V := Pairs[I + 1];
-    if SplitJson(Pairs[I].AsText, Col, Path) then
+    Operand := Pairs[Index + 1];
+    if SplitJson(Pairs[Index].AsText, Col, Path) then
     begin
-      if V.Kind = dkRaw then raise EQuery.Create('Db.Raw is not allowed for a field inside JSON');
-      if V.Kind in [dkBool, dkJson, dkNull] then V := DbToJsonText(V);
-      Append(Sets, FDb.Dialect.JsonSet(Q(Col), Path, Pairs[I + 1].Kind in [dkBool, dkJson, dkNull]));
-      AddParams(P, [V]);
+      if Operand.Kind = dkRaw then raise EQuery.Create('Db.Raw is not allowed for a field inside JSON');
+      if Operand.Kind in [dkBool, dkJson, dkNull] then Operand := DbToJsonText(Operand);
+      Append(Sets, FDb.Dialect.JsonSet(Quote(Col), Path, Pairs[Index + 1].Kind in [dkBool, dkJson, dkNull]));
+      AddParams(Params, [Operand]);
     end
-    else if V.Kind = dkRaw then Append(Sets, Q(Pairs[I].AsText) + ' = ' + V.S)
+    else if Operand.Kind = dkRaw then Append(Sets, Quote(Pairs[Index].AsText) + ' = ' + Operand.Text)
     else
     begin
-      Append(Sets, Q(Pairs[I].AsText) + ' = ?');
-      AddParams(P, [V]);
+      Append(Sets, Quote(Pairs[Index].AsText) + ' = ?');
+      AddParams(Params, [Operand]);
     end;
-    Inc(I, 2);
+    Inc(Index, 2);
   end;
-  RunUpdate(Sets, P, Result);
+  RunUpdate(Sets, Params, Result);
 end;
 
 function TQueryCore.Update(Data: TJson): Int64;
@@ -2186,38 +2186,38 @@ end;
 
 function TQueryCore.UpdateOrInsert(const Attributes, Values: array of TDbValue): Boolean;
 var
-  F: TQueryCore;
-  P: TDbValues;
+  Query: TQueryCore;
+  Params: TDbValues;
 begin
-  F := CloneCore;
-  F.DoWherePairs('AND', Attributes);
-  if F.Exists then
+  Query := CloneCore;
+  Query.DoWherePairs('AND', Attributes);
+  if Query.Exists then
   begin
-    if Length(Values) > 0 then F.Update(Values);
+    if Length(Values) > 0 then Query.Update(Values);
     Exit(True);
   end;
-  P := DbParams(Attributes);
-  AddParams(P, Values);
-  Result := Insert(P);
+  Params := DbParams(Attributes);
+  AddParams(Params, Values);
+  Result := Insert(Params);
 end;
 
-function Plus(Q: TQueryCore; const Cols, Extra: array of TDbValue; const Sign: string): TDbValues;
+function Plus(Query: TQueryCore; const Cols, Extra: array of TDbValue; const Sign: string): TDbValues;
 var
-  I: Integer;
-  C, N: string;
+  Index: Integer;
+  Column, Name: string;
 begin
   if (Length(Cols) = 0) or Odd(Length(Cols)) then raise EQuery.Create('Provide pairs: column, quantity');
   Result := nil;
-  I := 0;
-  while I < High(Cols) do
+  Index := 0;
+  while Index < High(Cols) do
   begin
-    if not (Cols[I + 1].Kind in [dkInt, dkUInt, dkFloat, dkDecimal]) then
+    if not (Cols[Index + 1].Kind in [dkInt, dkUInt, dkFloat, dkDecimal]) then
       raise EQuery.Create('Increment and Decrement only accept numbers');
-    C := Q.Q(Cols[I].AsText);
-    N := Cols[I + 1].AsText;
+    Column := Query.Quote(Cols[Index].AsText);
+    Name := Cols[Index + 1].AsText;
     { only digits, sign, dot and exponent get here: the value is numeric }
-    AddParams(Result, [Cols[I].AsText, DbRaw('coalesce(' + C + ', 0) ' + Sign + ' (' + N + ')')]);
-    Inc(I, 2);
+    AddParams(Result, [Cols[Index].AsText, DbRaw('coalesce(' + Column + ', 0) ' + Sign + ' (' + Name + ')')]);
+    Inc(Index, 2);
   end;
   AddParams(Result, Extra);
 end;
@@ -2270,7 +2270,7 @@ end;
 
 procedure TQueryCore.Truncate;
 begin
-  FDb.Unprepared(FDb.Dialect.TruncateSql(S.QTable));
+  FDb.Unprepared(FDb.Dialect.TruncateSql(State.QTable));
 end;
 
 { ---- cursor ---- }
@@ -2278,40 +2278,40 @@ end;
 { ensures an order by columns and returns how many there are }
 function TQueryCore.OrderedCols: Integer;
 var
-  O: TOrderCol;
+  Order: TOrderCol;
 begin
-  if S.Order = '' then DoOrder(KeyCol, False);
-  for O in S.OrderCols do
-    if O.Col = '' then raise EQuery.Create('CursorPaginate only accepts ordering by columns');
-  Result := Length(S.OrderCols);
+  if State.Order = '' then DoOrder(KeyCol, False);
+  for Order in State.OrderCols do
+    if Order.Col = '' then raise EQuery.Create('CursorPaginate only accepts ordering by columns');
+  Result := Length(State.OrderCols);
 end;
 
 { (a > ?) or (a = ? and (b > ? ...)); with a backward cursor, reverses the order }
-procedure TQueryCore.CursorWhere(const C: TCursor);
+procedure TQueryCore.CursorWhere(const Cursor: TCursor);
 var
   I: Integer;
   Cols: array of TOrderCol;
   Op: string;
-  V: TDbValues;
+  Params: TDbValues;
 begin
-  Cols := Copy(S.OrderCols);
-  SetLength(V, Length(Cols));
+  Cols := Copy(State.OrderCols);
+  SetLength(Params, Length(Cols));
   { the cursor comes from the client: a null or an object as the value means tampering, or a column that allows NULL }
   for I := 0 to High(Cols) do
   begin
-    if not (C.Values.Find(Cols[I].Col).Kind in [jkNumber, jkString, jkBool]) then
+    if not (Cursor.Values.Find(Cols[I].Col).Kind in [jkNumber, jkString, jkBool]) then
       raise EHttp.Create(422, 'Invalid cursor.');
     try
-      V[I] := JsonToDb(C.Values.Find(Cols[I].Col));
+      Params[I] := JsonToDb(Cursor.Values.Find(Cols[I].Col));
     except
       on EHttp do raise EHttp.Create(422, 'Invalid cursor.');
     end;
   end;
-  if not C.PointsToNext then
+  if not Cursor.PointsToNext then
   begin
     DoReorder;
     for I := 0 to High(Cols) do DoOrder(Cols[I].Col, not Cols[I].Desc);
-    Cols := Copy(S.OrderCols);
+    Cols := Copy(State.OrderCols);
   end;
   Enclose;
   for I := 0 to High(Cols) do
@@ -2319,11 +2319,11 @@ begin
     if I > 0 then
     begin
       DoGroup('OR', False);
-      DoWhere('AND', Cols[I - 1].Col, '=', V[I - 1]);
+      DoWhere('AND', Cols[I - 1].Col, '=', Params[I - 1]);
     end;
     DoGroup('AND', False);
     if Cols[I].Desc then Op := '<' else Op := '>';
-    DoWhere('AND', Cols[I].Col, Op, V[I]);
+    DoWhere('AND', Cols[I].Col, Op, Params[I]);
   end;
   for I := 0 to High(Cols) do
   begin
@@ -2339,65 +2339,65 @@ begin
   Result := TJoinClause.Create;
 end;
 
-function JoinOn(const A, B: string): TJoinClause;
+function JoinOn(const Left, Right: string): TJoinClause;
 begin
   Result := TJoinClause.Create;
-  Result.DoWhereColumn('AND', A, '=', B);
+  Result.DoWhereColumn('AND', Left, '=', Right);
 end;
 
-function JoinOn(const A, Op, B: string): TJoinClause;
+function JoinOn(const Left, Op, Right: string): TJoinClause;
 begin
   Result := TJoinClause.Create;
-  Result.DoWhereColumn('AND', A, Op, B);
+  Result.DoWhereColumn('AND', Left, Op, Right);
 end;
 
-function TJoinClause.On_(const A, B: string): TJoinClause;
+function TJoinClause.On_(const Left, Right: string): TJoinClause;
 begin
-  Result := On_(A, '=', B);
+  Result := On_(Left, '=', Right);
 end;
 
-function TJoinClause.On_(const A, Op, B: string): TJoinClause;
+function TJoinClause.On_(const Left, Op, Right: string): TJoinClause;
 begin
-  DoWhereColumn('AND', A, Op, B);
+  DoWhereColumn('AND', Left, Op, Right);
   Result := Self;
 end;
 
-function TJoinClause.OrOn(const A, B: string): TJoinClause;
+function TJoinClause.OrOn(const Left, Right: string): TJoinClause;
 begin
-  Result := OrOn(A, '=', B);
+  Result := OrOn(Left, '=', Right);
 end;
 
-function TJoinClause.OrOn(const A, Op, B: string): TJoinClause;
+function TJoinClause.OrOn(const Left, Op, Right: string): TJoinClause;
 begin
-  DoWhereColumn('OR', A, Op, B);
+  DoWhereColumn('OR', Left, Op, Right);
   Result := Self;
 end;
 
-function TJoinClause.Where(const Col: string; const V: TDbValue): TJoinClause;
+function TJoinClause.Where(const Col: string; const AValue: TDbValue): TJoinClause;
 begin
-  Result := Where(Col, '=', V);
+  Result := Where(Col, '=', AValue);
 end;
 
-function TJoinClause.Where(const Col, Op: string; const V: TDbValue): TJoinClause;
+function TJoinClause.Where(const Col, Op: string; const AValue: TDbValue): TJoinClause;
 begin
-  DoWhere('AND', Col, Op, V);
+  DoWhere('AND', Col, Op, AValue);
   Result := Self;
 end;
 
-function TJoinClause.OrWhere(const Col: string; const V: TDbValue): TJoinClause;
+function TJoinClause.OrWhere(const Col: string; const AValue: TDbValue): TJoinClause;
 begin
-  Result := OrWhere(Col, '=', V);
+  Result := OrWhere(Col, '=', AValue);
 end;
 
-function TJoinClause.OrWhere(const Col, Op: string; const V: TDbValue): TJoinClause;
+function TJoinClause.OrWhere(const Col, Op: string; const AValue: TDbValue): TJoinClause;
 begin
-  DoWhere('OR', Col, Op, V);
+  DoWhere('OR', Col, Op, AValue);
   Result := Self;
 end;
 
-function TJoinClause.WhereIn(const Col: string; const V: array of TDbValue): TJoinClause;
+function TJoinClause.WhereIn(const Col: string; const Values: array of TDbValue): TJoinClause;
 begin
-  DoWhereIn('AND', Col, V, False);
+  DoWhereIn('AND', Col, Values, False);
   Result := Self;
 end;
 
@@ -2413,9 +2413,9 @@ begin
   Result := Self;
 end;
 
-function TJoinClause.WhereRaw(const Sql: string; const V: array of TDbValue): TJoinClause;
+function TJoinClause.WhereRaw(const Sql: string; const Values: array of TDbValue): TJoinClause;
 begin
-  DoRaw('AND', Sql, V);
+  DoRaw('AND', Sql, Values);
   Result := Self;
 end;
 
@@ -2430,9 +2430,9 @@ begin
   FDesc := Desc;
   FById := Col <> '';
   FLast := DbNull;
-  FMax := Base.S.Limit;
-  FOffset := Base.S.Offset;
-  if FById and ((Base.S.Order <> '') or (Base.S.Offset > 0)) then
+  FMax := Base.State.Limit;
+  FOffset := Base.State.Offset;
+  if FById and ((Base.State.Order <> '') or (Base.State.Offset > 0)) then
     raise EQuery.Create('This iteration already orders by key: do not use OrderBy or Offset');
   FOuter := CurrentScope;
 end;
@@ -2445,7 +2445,7 @@ end;
 
 function TChunkReader.Next: TQueryCore;
 var
-  N: Integer;
+  Limit: Integer;
 begin
   if FOpen then
   begin
@@ -2455,10 +2455,10 @@ begin
   if FDone or (FMax = 0) then Exit(nil);
   BeginScope;
   FOpen := True;
-  N := FSize;
-  if (FMax >= 0) and (FMax < N) then N := FMax;
+  Limit := FSize;
+  if (FMax >= 0) and (FMax < Limit) then Limit := FMax;
   Result := FBase.CloneCore;
-  Result.S.Limit := N;
+  Result.State.Limit := Limit;
   if FById then
   begin
     if not FLast.IsNull then
@@ -2469,7 +2469,7 @@ begin
     Result.DoOrder(FCol, FDesc);
   end
   else
-    Result.S.Offset := FOffset;
+    Result.State.Offset := FOffset;
 end;
 
 procedure TChunkReader.Fetched(Count: Integer; const LastKey: TDbValue);
@@ -2484,20 +2484,20 @@ end;
 
 function RowKey(Rows: TJson; const Col: string): TDbValue;
 var
-  R: TJson;
+  Root: TJson;
 begin
   if (Col = '') or (Rows.Count = 0) then Exit(DbNull);
-  R := Rows[Rows.Count - 1].Find(Copy(Col, LastDelimiter('.', Col) + 1, MaxInt));
-  Result := JsonToDb(R);
+  Root := Rows[Rows.Count - 1].Find(Copy(Col, LastDelimiter('.', Col) + 1, MaxInt));
+  Result := JsonToDb(Root);
 end;
 
 function NextRows(Reader: TChunkReader): TJson;
 var
-  B: TQueryCore;
+  Query: TQueryCore;
 begin
-  B := Reader.Next;
-  if B = nil then Exit(nil);
-  Result := (B as TBuilder).Get;
+  Query := Reader.Next;
+  if Query = nil then Exit(nil);
+  Result := (Query as TBuilder).Get;
   Reader.Fetched(Result.Count, RowKey(Result, Reader.Column));
   if Result.Count = 0 then Result := nil;
 end;
@@ -2544,102 +2544,102 @@ begin
   Result := Pointer(1);
 end;
 
-procedure TTextSink.Describe(const Col: TDbColumn; var R: TColJson);
+procedure TTextSink.Describe(const Col: TDbColumn; var ColumnJson: TColJson);
 begin
 end;
 
 procedure TTextSink.Start(Stmt: TDbStmt);
 var
   I: Integer;
-  M: TTextMap;
+  TextMap: TTextMap;
 begin
   if Stmt.MapKey <> MapKey then
   begin
     Stmt.ColumnsChanged;
-    M := TTextMap.Create;
-    Stmt.Map := M;
-    SetLength(M.Cols, Length(Stmt.Cols));
+    TextMap := TTextMap.Create;
+    Stmt.Map := TextMap;
+    SetLength(TextMap.Cols, Length(Stmt.Cols));
     for I := 0 to High(Stmt.Cols) do
     begin
-      M.Cols[I].Prefix := JsonString(Stmt.Cols[I].Name) + ':';
-      M.Cols[I].Mode := cmPlain;
-      Describe(Stmt.Cols[I], M.Cols[I]);
+      TextMap.Cols[I].Prefix := JsonString(Stmt.Cols[I].Name) + ':';
+      TextMap.Cols[I].Mode := cmPlain;
+      Describe(Stmt.Cols[I], TextMap.Cols[I]);
     end;
     Stmt.MapKey := MapKey;
   end;
   FMap := Stmt.Map;
 end;
 
-procedure WriteCell(var W: TJsonWriter; C: PDbCell; const M: TColJson);
+procedure WriteCell(var Writer: TJsonWriter; Cell: PDbCell; const ColumnJson: TColJson);
 var
-  B: PChar;
+  Cursor: PChar;
   Len: SizeInt;
-  V: Int64;
+  Value: Int64;
 begin
-  if C^.Kind = dkNull then
+  if Cell^.Kind = dkNull then
   begin
-    W.Null;
+    Writer.Null;
     Exit;
   end;
-  case M.Mode of
+  case ColumnJson.Mode of
     cmBool:
       begin
-        if CellToInt(C) <> 0 then W.Raw('true', 4) else W.Raw('false', 5);
+        if CellToInt(Cell) <> 0 then Writer.Raw('true', 4) else Writer.Raw('false', 5);
         Exit;
       end;
     cmDate:
       begin
-        W.DateOnly(CellToFloat(C));
+        Writer.DateOnly(CellToFloat(Cell));
         Exit;
       end;
     cmDateTime:
       begin
-        W.Date(CellToFloat(C));
+        Writer.Date(CellToFloat(Cell));
         Exit;
       end;
     cmFormat:
       begin
-        if C^.D = 0 then W.Null else W.Text(FormatDateChars(M.Format, CellToFloat(C)));
+        if Cell^.Float = 0 then Writer.Null else Writer.Text(FormatDateChars(ColumnJson.Format, CellToFloat(Cell)));
         Exit;
       end;
     cmText:
       begin
-        if C^.Kind in [dkText, dkJson] then W.TextOf(C^.P, C^.Len) else W.Text(CellToText(C));
+        if Cell^.Kind in [dkText, dkJson] then Writer.TextOf(Cell^.Data, Cell^.Len) else Writer.Text(CellToText(Cell));
         Exit;
       end;
     cmEnum:
-      if C^.Kind in [dkInt, dkUInt, dkBool] then
+      if Cell^.Kind in [dkInt, dkUInt, dkBool] then
       begin
-        if (C^.I < 0) or (C^.I > High(M.Names)) then raise EQuery.Create('Value not in the enum: ' + IntToStr(C^.I));
-        W.Text(M.Names[C^.I]);
+        if (Cell^.Int < 0) or (Cell^.Int > High(ColumnJson.Names)) then raise EQuery.Create('Value not in the enum: ' + IntToStr(Cell^.Int));
+        Writer.Text(ColumnJson.Names[Cell^.Int]);
         Exit;
       end;
     cmDecimal:
       begin
-        V := CellToMoney(C);
-        W.Text(FixedMoney(V, M.Decimals));
+        Value := CellToMoney(Cell);
+        Writer.Text(FixedMoney(Value, ColumnJson.Decimals));
         Exit;
       end;
   end;
-  case C^.Kind of
+  case Cell^.Kind of
     dkInt, dkUInt, dkBool:
-      if (C^.Kind = dkUInt) and (C^.I < 0) then W.Add(UIntToStr(QWord(C^.I))) else W.Int(C^.I);
-    dkFloat: W.Float(C^.D);
+      if (Cell^.Kind = dkUInt) and (Cell^.Int < 0) then Writer.Add(UIntToStr(QWord(Cell^.Int))) else Writer.Int(Cell^.Int);
+    dkFloat: Writer.Float(Cell^.Float);
     dkDecimal:
       begin { strips trailing zeros: 10.5000 -> 10.5 }
-        B := C^.P;
-        Len := C^.Len;
-        if IndexByte(B^, Len, Ord('.')) >= 0 then
+        Cursor := Cell^.Data;
+        Len := Cell^.Len;
+        if IndexByte(Cursor^, Len, Ord('.')) >= 0 then
         begin
-          while (B + Len - 1)^ = '0' do Dec(Len);
-          if (B + Len - 1)^ = '.' then Dec(Len);
+          while (Cursor + Len - 1)^ = '0' do Dec(Len);
+          if (Cursor + Len - 1)^ = '.' then Dec(Len);
         end;
-        W.Raw(B, Len);
+        Writer.Raw(Cursor, Len);
       end;
-    dkText: W.TextOf(C^.P, C^.Len);
-    dkJson: W.Raw(C^.P, C^.Len);
+    dkText: Writer.TextOf(Cell^.Data, Cell^.Len);
+    dkJson: Writer.Raw(Cell^.Data, Cell^.Len);
   else
-    W.Text(CellToText(C));
+    Writer.Text(CellToText(Cell));
   end;
 end;
 
@@ -2647,21 +2647,21 @@ procedure TTextSink.Row(Cells: PDbCell);
 var
   I: Integer;
   First: Boolean;
-  M: TTextMap;
-  C: ^TColJson;
+  TextMap: TTextMap;
+  Columns: ^TColJson;
 begin
-  M := TTextMap(FMap);
+  TextMap := TTextMap(FMap);
   if Rows > 0 then Writer.Ch(',');
   Inc(Rows);
   Writer.Ch('{');
   First := True;
-  for I := 0 to High(M.Cols) do
+  for I := 0 to High(TextMap.Cols) do
   begin
-    C := @M.Cols[I];
-    if C^.Mode = cmSkip then Continue;
+    Columns := @TextMap.Cols[I];
+    if Columns^.Mode = cmSkip then Continue;
     if First then First := False else Writer.Ch(',');
-    Writer.Add(C^.Prefix);
-    WriteCell(Writer, @Cells[I], C^);
+    Writer.Add(Columns^.Prefix);
+    WriteCell(Writer, @Cells[I], Columns^);
   end;
   Writer.Ch('}');
 end;
@@ -2715,14 +2715,14 @@ end;
 
 function TBuilder.First: TJson;
 var
-  L: Int64;
+  Size: Int64;
 begin
-  L := S.Limit;
-  S.Limit := 1;
+  Size := State.Limit;
+  State.Limit := 1;
   try
     Result := Get.First;
   finally
-    S.Limit := L;
+    State.Limit := Size;
   end;
 end;
 
@@ -2739,19 +2739,19 @@ end;
 
 function TBuilder.Sole: TJson;
 var
-  L: Int64;
-  R: TJson;
+  Size: Int64;
+  Root: TJson;
 begin
-  L := S.Limit;
-  S.Limit := 2;
+  Size := State.Limit;
+  State.Limit := 2;
   try
-    R := Get;
+    Root := Get;
   finally
-    S.Limit := L;
+    State.Limit := Size;
   end;
-  if R.Count = 0 then NoRows;
-  if R.Count > 1 then raise EMultipleRecordsFound.Create('More than one record found');
-  Result := R.First;
+  if Root.Count = 0 then NoRows;
+  if Root.Count > 1 then raise EMultipleRecordsFound.Create('More than one record found');
+  Result := Root.First;
 end;
 
 function TBuilder.Paginate(PerPage: Integer): TLengthAwarePaginator;
@@ -2781,16 +2781,16 @@ end;
 { array without the last row, read only to know if there are more }
 function DropLast(Rows: TJson; Keep: Integer): TJson;
 var
-  C, N: TJson;
+  Child, Node: TJson;
 begin
   if Rows.Count <= Keep then Exit(Rows);
   Result := TJson.New(jkArray);
-  C := Rows.First;
+  Child := Rows.First;
   while Result.Count < Keep do
   begin
-    N := C.Next;
-    Result.Add('', C.Detach);
-    C := N;
+    Node := Child.Next;
+    Result.Add('', Child.Detach);
+    Child := Node;
   end;
 end;
 
@@ -2808,7 +2808,7 @@ begin
   if PerPage < 1 then PerPage := 1;
   Page_ := Clone;
   Page_.DoForPage(Page, PerPage);
-  Page_.S.Limit := PerPage + 1;
+  Page_.State.Limit := PerPage + 1;
   Rows := Page_.Get;
   Result := TPaginator.Create(DropLast(Rows, PerPage), PerPage, Page, Rows.Count > PerPage, PageName);
 end;
@@ -2821,8 +2821,8 @@ end;
 function TBuilder.CursorPaginate(PerPage: Integer; const Cursor, CursorName: string): TCursorPaginator;
 var
   Page_: TBuilder;
-  C: TCursor;
-  Rows, Back, R, N: TJson;
+  Scan: TCursor;
+  Rows, Back, Root, Node: TJson;
   More: Boolean;
   Names: TStringArray;
   I: Integer;
@@ -2830,43 +2830,43 @@ var
 
   function Encode(Item: TJson; ToNext: Boolean): string;
   var
-    V: TDbValues;
+    Params: TDbValues;
     K: Integer;
-    F: TJson;
+    Json: TJson;
   begin
-    SetLength(V, Length(Names));
+    SetLength(Params, Length(Names));
     for K := 0 to High(Names) do
     begin
-      F := Item.Find(Copy(Names[K], LastDelimiter('.', Names[K]) + 1, MaxInt));
-      if F = nil then raise EQuery.Create('CursorPaginate needs the column ' + Names[K] + ' in the Select');
-      V[K] := JsonToDb(F);
+      Json := Item.Find(Copy(Names[K], LastDelimiter('.', Names[K]) + 1, MaxInt));
+      if Json = nil then raise EQuery.Create('CursorPaginate needs the column ' + Names[K] + ' in the Select');
+      Params[K] := JsonToDb(Json);
     end;
-    Result := EncodeCursor(Names, V, ToNext);
+    Result := EncodeCursor(Names, Params, ToNext);
   end;
 
 begin
   if PerPage < 1 then PerPage := 1;
   Page_ := Clone;
   SetLength(Names, Page_.OrderedCols);
-  for I := 0 to High(Names) do Names[I] := Page_.S.OrderCols[I].Col;
-  C := DecodeCursor(Cursor);
+  for I := 0 to High(Names) do Names[I] := Page_.State.OrderCols[I].Col;
+  Scan := DecodeCursor(Cursor);
   for I := 0 to High(Names) do
-    if (C.Values <> nil) and (C.Values.Find(Names[I]) = nil) then C.Values := nil;
-  if C.Values <> nil then Page_.CursorWhere(C) else C.PointsToNext := True;
-  Page_.S.Limit := PerPage + 1;
+    if (Scan.Values <> nil) and (Scan.Values.Find(Names[I]) = nil) then Scan.Values := nil;
+  if Scan.Values <> nil then Page_.CursorWhere(Scan) else Scan.PointsToNext := True;
+  Page_.State.Limit := PerPage + 1;
   Rows := Page_.Get;
   More := Rows.Count > PerPage;
   Rows := DropLast(Rows, PerPage);
-  if not C.PointsToNext then
+  if not Scan.PointsToNext then
   begin
     { came in reverse order }
     Back := TJson.New(jkArray);
-    R := Rows.First;
-    while R <> nil do
+    Root := Rows.First;
+    while Root <> nil do
     begin
-      N := R.Next;
-      Back.Prepend(R.Detach);
-      R := N;
+      Node := Root.Next;
+      Back.Prepend(Root.Detach);
+      Root := Node;
     end;
     Rows := Back;
   end;
@@ -2874,88 +2874,88 @@ begin
   Next := '';
   if Rows.Count > 0 then
   begin
-    if (C.Values <> nil) and (C.PointsToNext or More) then Prev := Encode(Rows.First, False);
-    if More or not C.PointsToNext then Next := Encode(Rows[Rows.Count - 1], True);
+    if (Scan.Values <> nil) and (Scan.PointsToNext or More) then Prev := Encode(Rows.First, False);
+    if More or not Scan.PointsToNext then Next := Encode(Rows[Rows.Count - 1], True);
   end;
   Result := TCursorPaginator.Create(Rows, PerPage, Prev, Next, CursorName);
 end;
 
 procedure TBuilder.Chunk(Size: Integer; Proc: TRowsProc);
 var
-  R: TChunkReader;
+  ChunkReader: TChunkReader;
   Rows: TJson;
 begin
-  if S.Order = '' then R := TChunkReader.Create(Self, Size, KeyCol, False) else R := TChunkReader.Create(Self, Size, '', False);
+  if State.Order = '' then ChunkReader := TChunkReader.Create(Self, Size, KeyCol, False) else ChunkReader := TChunkReader.Create(Self, Size, '', False);
   try
     repeat
-      Rows := NextRows(R);
+      Rows := NextRows(ChunkReader);
       if Rows <> nil then Proc(Rows);
     until Rows = nil;
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TBuilder.Chunk(Size: Integer; Proc: TRowsMethod);
 var
-  R: TChunkReader;
+  ChunkReader: TChunkReader;
   Rows: TJson;
 begin
-  if S.Order = '' then R := TChunkReader.Create(Self, Size, KeyCol, False) else R := TChunkReader.Create(Self, Size, '', False);
+  if State.Order = '' then ChunkReader := TChunkReader.Create(Self, Size, KeyCol, False) else ChunkReader := TChunkReader.Create(Self, Size, '', False);
   try
     repeat
-      Rows := NextRows(R);
+      Rows := NextRows(ChunkReader);
       if Rows <> nil then Proc(Rows);
     until Rows = nil;
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TBuilder.ChunkById(Size: Integer; Proc: TRowsProc; const Col: string);
 var
-  R: TChunkReader;
+  ChunkReader: TChunkReader;
   Rows: TJson;
 begin
-  R := TChunkReader.Create(Self, Size, Col, False);
+  ChunkReader := TChunkReader.Create(Self, Size, Col, False);
   try
     repeat
-      Rows := NextRows(R);
+      Rows := NextRows(ChunkReader);
       if Rows <> nil then Proc(Rows);
     until Rows = nil;
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TBuilder.ChunkById(Size: Integer; Proc: TRowsMethod; const Col: string);
 var
-  R: TChunkReader;
+  ChunkReader: TChunkReader;
   Rows: TJson;
 begin
-  R := TChunkReader.Create(Self, Size, Col, False);
+  ChunkReader := TChunkReader.Create(Self, Size, Col, False);
   try
     repeat
-      Rows := NextRows(R);
+      Rows := NextRows(ChunkReader);
       if Rows <> nil then Proc(Rows);
     until Rows = nil;
   finally
-    R.Free;
+    ChunkReader.Free;
   end;
 end;
 
 procedure TBuilder.Each(Proc: TRowProc; Size: Integer);
 var
-  R: TJson;
+  Root: TJson;
 begin
-  for R in Lazy(Size) do Proc(R);
+  for Root in Lazy(Size) do Proc(Root);
 end;
 
 procedure TBuilder.Each(Proc: TRowMethod; Size: Integer);
 var
-  R: TJson;
+  Root: TJson;
 begin
-  for R in Lazy(Size) do Proc(R);
+  for Root in Lazy(Size) do Proc(Root);
 end;
 
 function TBuilder.Lazy(Size: Integer): TLazyRows;
@@ -2963,7 +2963,7 @@ begin
   Result := TLazyRows.Create;
   Result.FBase := Self;
   Result.FSize := Size;
-  if S.Order = '' then Result.FCol := KeyCol;
+  if State.Order = '' then Result.FCol := KeyCol;
 end;
 
 function TBuilder.LazyById(Size: Integer; const Col: string): TLazyRows;
@@ -2989,13 +2989,13 @@ end;
 
 function TDatabaseQueries.FromSub(Sub: TQueryCore; const Alias_: string): TBuilder;
 var
-  P: TDbValues;
+  Params: TDbValues;
 begin
   Result := TBuilder.Create;
   Result.FDb := Self;
-  Result.S.QTable := '(' + Result.Embed(Sub, P) + ')';
-  Result.S.QAlias := QuoteName(Dialect, Alias_);
-  Result.S.FromP := P;
+  Result.State.QTable := '(' + Result.Embed(Sub, Params) + ')';
+  Result.State.QAlias := QuoteName(Dialect, Alias_);
+  Result.State.FromP := Params;
 end;
 
 end.

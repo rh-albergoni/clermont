@@ -31,7 +31,7 @@ type
     function Arg(Index: Integer): string;
   end;
 
-  TCliFunc = function(const O: TOptions): Integer;
+  TCliFunc = function(const Options: TOptions): Integer;
   TCliCommand = record
     Name, Signature, Description: string;
     Run: TCliFunc; { returns the exit code }
@@ -52,7 +52,7 @@ type
 
 var
   { output; the text already includes line breaks. nil = terminal }
-  CliWrite: procedure(const S: string) = nil;
+  CliWrite: procedure(const Text: string) = nil;
   { yes/no question. nil = ask in the terminal; without a terminal, the answer is no }
   CliConfirm: function(const Question: string): Boolean = nil;
   { application environment. nil = APP_ENV variable; without it, production }
@@ -62,24 +62,24 @@ threadvar
   { --no-interaction }
   CliNoInteraction: Boolean;
   { output of the command running on this thread; takes precedence over CliWrite. Clermont.Db.Register points it to Clermont's }
-  CliTarget: procedure(const S: string) of object;
+  CliTarget: procedure(const Text: string) of object;
   CliTargetColor: Boolean;
 
 { Finds the command, parses the options, runs it and turns an exception into a message and code 1 }
 function RunCli(const Commands: TCliCommands; const Name: string; const Argv: array of string): Integer;
 
 { a command with its options already parsed }
-function RunCommand(const C: TCliCommand; const O: TOptions): Integer;
+function RunCommand(const CliCommand: TCliCommand; const Options: TOptions): Integer;
 
-procedure CliLine(const S: string = '');
-procedure CliInfo(const S: string);
-procedure CliWarn(const S: string);
-procedure CliError(const S: string);
+procedure CliLine(const Text: string = '');
+procedure CliInfo(const Text: string);
+procedure CliWarn(const Text: string);
+procedure CliError(const Text: string);
 procedure CliTwoColumns(const First, Second: string);
-procedure CliBullet(const S: string);
-function Paint(const S: string; Color: TPaint; Bold: Boolean = False): string;
+procedure CliBullet(const Text: string);
+function Paint(const Text: string; Color: TPaint; Bold: Boolean = False): string;
 { outside production, or with --force, goes straight on; otherwise asks }
-function ConfirmToProceed(const O: TOptions): Boolean;
+function ConfirmToProceed(const Options: TOptions): Boolean;
 function Confirm(const Question: string): Boolean;
 function FileSizeText(Bytes: Int64): string;
 function MicrosecondsNow: Int64;
@@ -93,10 +93,10 @@ uses
 function MicrosecondsNow: Int64;
 {$ifdef unix}
 var
-  T: TTimeVal;
+  Time: TTimeVal;
 begin
-  fpGetTimeOfDay(@T, nil);
-  Result := Int64(T.tv_sec) * 1000000 + T.tv_usec;
+  fpGetTimeOfDay(@Time, nil);
+  Result := Int64(Time.tv_sec) * 1000000 + Time.tv_usec;
 end;
 {$else}
 begin
@@ -122,108 +122,108 @@ end;
 function TerminalWidth: Integer;
 {$ifdef unix}
 var
-  W: TWinSize;
+  Size: TWinSize;
 {$endif}
 begin
   Result := StrToIntDef(GetEnvironmentVariable('COLUMNS'), 0);
   {$ifdef unix}
-  if (Result = 0) and IsTerminal(1) and (fpIOCtl(1, TIOCGWINSZ, @W) = 0) then Result := W.ws_col;
+  if (Result = 0) and IsTerminal(1) and (fpIOCtl(1, TIOCGWINSZ, @Size) = 0) then Result := Size.ws_col;
   {$endif}
   if Result < 40 then Result := 80;
   if Result > 150 then Result := 150;
 end;
 
-procedure Put(const S: string);
+procedure Put(const Text: string);
 begin
   if CliTarget <> nil then
   begin
-    CliTarget(S);
+    CliTarget(Text);
     Exit;
   end;
   if CliWrite <> nil then
   begin
-    CliWrite(S);
+    CliWrite(Text);
     Exit;
   end;
-  Write(S);
+  Write(Text);
   Flush(Output);
 end;
 
-procedure CliLine(const S: string);
+procedure CliLine(const Text: string);
 begin
-  Put(S + LineEnding);
+  Put(Text + LineEnding);
 end;
 
 { width on screen: ignores colors and counts letters, not bytes }
-function Visible(const S: string): Integer;
+function Visible(const Text: string): Integer;
 var
-  I: Integer;
+  Index: Integer;
 begin
   Result := 0;
-  I := 1;
-  while I <= Length(S) do
+  Index := 1;
+  while Index <= Length(Text) do
   begin
-    if S[I] = #27 then
-      while (I <= Length(S)) and (S[I] <> 'm') do Inc(I)
-    else if Ord(S[I]) and $C0 <> $80 then Inc(Result);
-    Inc(I);
+    if Text[Index] = #27 then
+      while (Index <= Length(Text)) and (Text[Index] <> 'm') do Inc(Index)
+    else if Ord(Text[Index]) and $C0 <> $80 then Inc(Result);
+    Inc(Index);
   end;
 end;
 
-function Paint(const S: string; Color: TPaint; Bold: Boolean): string;
+function Paint(const Text: string; Color: TPaint; Bold: Boolean): string;
 const
   Codes: array[TPaint] of string = ('90', '32', '33', '31');
 begin
-  if not Decorated then Exit(S);
+  if not Decorated then Exit(Text);
   Result := #27'[' + Codes[Color];
   if Bold then Result := Result + ';1';
-  Result := Result + 'm' + S + #27'[0m';
+  Result := Result + 'm' + Text + #27'[0m';
 end;
 
-procedure Badge(const Word_, Back, S: string);
+procedure Badge(const Word_, Back, Content: string);
 var
-  W, Text: string;
+  Term, Text: string;
 begin
-  W := ' ' + Word_ + ' ';
-  if Decorated then W := #27'[' + Back + 'm' + W + #27'[0m';
-  Text := S;
+  Term := ' ' + Word_ + ' ';
+  if Decorated then Term := #27'[' + Back + 'm' + Term + #27'[0m';
+  Text := Content;
   if (Text <> '') and not (Text[Length(Text)] in ['.', '?', '!', ':']) then Text := Text + '.';
   CliLine;
-  CliLine('  ' + W + ' ' + Text);
+  CliLine('  ' + Term + ' ' + Text);
   CliLine;
 end;
 
-procedure CliInfo(const S: string);
+procedure CliInfo(const Text: string);
 begin
-  Badge('INFO', '44;37;1', S);
+  Badge('INFO', '44;37;1', Text);
 end;
 
-procedure CliWarn(const S: string);
+procedure CliWarn(const Text: string);
 begin
-  Badge('WARN', '43;30;1', S);
+  Badge('WARN', '43;30;1', Text);
 end;
 
-procedure CliError(const S: string);
+procedure CliError(const Text: string);
 begin
-  Badge('ERROR', '41;37;1', S);
+  Badge('ERROR', '41;37;1', Text);
 end;
 
 procedure CliTwoColumns(const First, Second: string);
 var
   Dots: Integer;
-  S: string;
+  Text: string;
 begin
   Dots := TerminalWidth - 6 - Visible(First) - Visible(Second);
   if Second = '' then Inc(Dots);
   if Dots < 1 then Dots := 1;
-  S := '  ' + First + ' ' + Paint(StringOfChar('.', Dots), pcGray);
-  if Second <> '' then S := S + ' ' + Second;
-  CliLine(S);
+  Text := '  ' + First + ' ' + Paint(StringOfChar('.', Dots), pcGray);
+  if Second <> '' then Text := Text + ' ' + Second;
+  CliLine(Text);
 end;
 
-procedure CliBullet(const S: string);
+procedure CliBullet(const Text: string);
 begin
-  CliLine('  ' + Paint('⇂', pcGray) + ' ' + S);
+  CliLine('  ' + Paint('⇂', pcGray) + ' ' + Text);
 end;
 
 { TCliTask }
@@ -238,23 +238,23 @@ end;
 procedure TCliTask.Finish(const Status: string);
 var
   Ms: Double;
-  T, S: string;
+  Text, Content: string;
   Dots: Integer;
-  F: TFormatSettings;
+  Settings: TFormatSettings;
 begin
-  F := DefaultFormatSettings;
-  F.DecimalSeparator := '.';
+  Settings := DefaultFormatSettings;
+  Settings.DecimalSeparator := '.';
   Ms := (MicrosecondsNow - FStart) / 1000;
-  if Ms < 1000 then T := FormatFloat('0.00', Ms, F) + 'ms'
-  else if Ms < 60000 then T := FormatFloat('0.0', Ms / 1000, F) + 's'
-  else T := IntToStr(Trunc(Ms / 60000)) + 'm ' + IntToStr(Trunc(Ms / 1000) mod 60) + 's';
-  S := '';
-  if Status = 'DONE' then S := Paint(Status, pcGreen, True)
-  else if Status = 'FAIL' then S := Paint(Status, pcRed, True)
-  else S := Paint(Status, pcYellow, True);
-  Dots := TerminalWidth - Visible(FTitle) - Length(T) - 1 - 10;
+  if Ms < 1000 then Text := FormatFloat('0.00', Ms, Settings) + 'ms'
+  else if Ms < 60000 then Text := FormatFloat('0.0', Ms / 1000, Settings) + 's'
+  else Text := IntToStr(Trunc(Ms / 60000)) + 'm ' + IntToStr(Trunc(Ms / 1000) mod 60) + 's';
+  Content := '';
+  if Status = 'DONE' then Content := Paint(Status, pcGreen, True)
+  else if Status = 'FAIL' then Content := Paint(Status, pcRed, True)
+  else Content := Paint(Status, pcYellow, True);
+  Dots := TerminalWidth - Visible(FTitle) - Length(Text) - 1 - 10;
   if Dots < 1 then Dots := 1;
-  Put(Paint(StringOfChar('.', Dots) + ' ' + T, pcGray) + ' ' + S + LineEnding);
+  Put(Paint(StringOfChar('.', Dots) + ' ' + Text, pcGray) + ' ' + Content + LineEnding);
 end;
 
 { ---------- options ---------- }
@@ -265,17 +265,17 @@ type
 (* looks for '{--name' in the signature *)
 function KindOf(const Signature, Name: string): TOptionKind;
 var
-  P: Integer;
+  Position: Integer;
   After: Char;
 begin
   Result := okNone;
-  P := Pos('{--' + Name, Signature);
-  while P > 0 do
+  Position := Pos('{--' + Name, Signature);
+  while Position > 0 do
   begin
-    After := Signature[P + 3 + Length(Name)];
+    After := Signature[Position + 3 + Length(Name)];
     if After = '=' then Exit(okValue);
     if After in [' ', '}'] then Exit(okFlag);
-    P := PosEx('{--' + Name, Signature, P + 1);
+    Position := PosEx('{--' + Name, Signature, Position + 1);
   end;
 end;
 
@@ -295,45 +295,45 @@ end;
 
 procedure TOptions.Parse(const Signature: string; const Argv: array of string);
 var
-  I, P: Integer;
-  S, N, V: string;
-  K: TOptionKind;
+  Index, Position: Integer;
+  Text, Name, Other: string;
+  OptionKind: TOptionKind;
 begin
   FNames := nil;
   FValues := nil;
   FArgs := nil;
-  I := 0;
-  while I <= High(Argv) do
+  Index := 0;
+  while Index <= High(Argv) do
   begin
-    S := Argv[I];
-    Inc(I);
-    if S = '-n' then S := '--no-interaction';
-    if Copy(S, 1, 2) <> '--' then
+    Text := Argv[Index];
+    Inc(Index);
+    if Text = '-n' then Text := '--no-interaction';
+    if Copy(Text, 1, 2) <> '--' then
     begin
-      if (S <> '') and (S[1] = '-') then raise ECli.Create('The option "' + S + '" does not exist');
+      if (Text <> '') and (Text[1] = '-') then raise ECli.Create('The option "' + Text + '" does not exist');
       if Pos('{' , StringReplace(Signature, '{--', '', [rfReplaceAll])) = 0 then
-        raise ECli.Create('Unexpected argument: ' + S);
-      AddArg(S);
+        raise ECli.Create('Unexpected argument: ' + Text);
+      AddArg(Text);
       Continue;
     end;
-    P := Pos('=', S);
-    if P = 0 then P := Length(S) + 1;
-    N := Copy(S, 3, P - 3);
-    V := Copy(S, P + 1, MaxInt);
-    if N = 'no-interaction' then
+    Position := Pos('=', Text);
+    if Position = 0 then Position := Length(Text) + 1;
+    Name := Copy(Text, 3, Position - 3);
+    Other := Copy(Text, Position + 1, MaxInt);
+    if Name = 'no-interaction' then
     begin
-      Add(N);
+      Add(Name);
       Continue;
     end;
-    K := KindOf(Signature, N);
-    if K = okNone then raise ECli.Create('The option "--' + N + '" does not exist');
-    if (K = okFlag) and (P <= Length(S)) then raise ECli.Create('The option "--' + N + '" does not accept a value');
-    if (K = okValue) and (P > Length(S)) and (I <= High(Argv)) and (Copy(Argv[I], 1, 1) <> '-') then
+    OptionKind := KindOf(Signature, Name);
+    if OptionKind = okNone then raise ECli.Create('The option "--' + Name + '" does not exist');
+    if (OptionKind = okFlag) and (Position <= Length(Text)) then raise ECli.Create('The option "--' + Name + '" does not accept a value');
+    if (OptionKind = okValue) and (Position > Length(Text)) and (Index <= High(Argv)) and (Copy(Argv[Index], 1, 1) <> '-') then
     begin
-      V := Argv[I];
-      Inc(I);
+      Other := Argv[Index];
+      Inc(Index);
     end;
-    Add(N, V);
+    Add(Name, Other);
   end;
 end;
 
@@ -357,12 +357,12 @@ end;
 
 function TOptions.Int(const Name: string; Default: Integer): Integer;
 var
-  S: string;
+  Text: string;
 begin
-  S := Value(Name);
-  if S = '' then Exit(Default);
-  if not TryStrToInt(S, Result) or (Result < 0) then
-    raise ECli.Create('--' + Name + ' expects an integer, but got "' + S + '"');
+  Text := Value(Name);
+  if Text = '' then Exit(Default);
+  if not TryStrToInt(Text, Result) or (Result < 0) then
+    raise ECli.Create('--' + Name + ' expects an integer, but got "' + Text + '"');
 end;
 
 function TOptions.All(const Name: string): TStringArray;
@@ -391,39 +391,39 @@ end;
 
 function Confirm(const Question: string): Boolean;
 var
-  S: string;
+  Text: string;
 begin
   if CliNoInteraction then Exit(False);
   if CliConfirm <> nil then Exit(CliConfirm(Question));
   if not IsTerminal(0) then Exit(False);
   Put('  ' + Question + ' (yes/no) [no]: ');
-  ReadLn(S);
-  S := LowerCase(Trim(S));
-  Result := (S = 'y') or (S = 'yes');
+  ReadLn(Text);
+  Text := LowerCase(Trim(Text));
+  Result := (Text = 'y') or (Text = 'yes');
 end;
 
-function ConfirmToProceed(const O: TOptions): Boolean;
+function ConfirmToProceed(const Options: TOptions): Boolean;
 var
-  E: string;
+  Text: string;
 begin
-  if O.Has('force') then Exit(True);
-  if CliEnvironment <> nil then E := CliEnvironment()
-  else E := GetEnvironmentVariable('APP_ENV');
-  if (E <> '') and (E <> 'production') then Exit(True);
+  if Options.Has('force') then Exit(True);
+  if CliEnvironment <> nil then Text := CliEnvironment()
+  else Text := GetEnvironmentVariable('APP_ENV');
+  if (Text <> '') and (Text <> 'production') then Exit(True);
   CliWarn('Application in production');
   Result := Confirm('Are you sure you want to run this command?');
   if not Result then CliWarn('Command canceled. To run without asking, use --force');
 end;
 
-function RunCommand(const C: TCliCommand; const O: TOptions): Integer;
+function RunCommand(const CliCommand: TCliCommand; const Options: TOptions): Integer;
 var
   Was: Boolean;
 begin
   Was := CliNoInteraction;
   try
-    if O.Has('no-interaction') then CliNoInteraction := True;
+    if Options.Has('no-interaction') then CliNoInteraction := True;
     try
-      Result := C.Run(O);
+      Result := CliCommand.Run(Options);
     except
       on E: Exception do
       begin
@@ -439,15 +439,15 @@ end;
 function RunCli(const Commands: TCliCommands; const Name: string; const Argv: array of string): Integer;
 var
   I: Integer;
-  O: TOptions;
+  Options: TOptions;
 begin
   try
     for I := 0 to High(Commands) do
       if Commands[I].Name = Name then
       begin
-        O := Default(TOptions);
-        O.Parse(Commands[I].Signature, Argv);
-        Exit(RunCommand(Commands[I], O));
+        Options := Default(TOptions);
+        Options.Parse(Commands[I].Signature, Argv);
+        Exit(RunCommand(Commands[I], Options));
       end;
     raise ECli.Create('Unknown command: ' + Name);
   except
@@ -463,20 +463,20 @@ function FileSizeText(Bytes: Int64): string;
 const
   Units: array[0..5] of string = ('B', 'KB', 'MB', 'GB', 'TB', 'PB');
 var
-  V: Double;
-  I: Integer;
-  F: TFormatSettings;
+  Number: Double;
+  Index: Integer;
+  Settings: TFormatSettings;
 begin
-  F := DefaultFormatSettings;
-  F.DecimalSeparator := '.';
-  V := Bytes;
-  I := 0;
-  while (V > 900) and (I < High(Units)) do
+  Settings := DefaultFormatSettings;
+  Settings.DecimalSeparator := '.';
+  Number := Bytes;
+  Index := 0;
+  while (Number > 900) and (Index < High(Units)) do
   begin
-    V := V / 1024;
-    Inc(I);
+    Number := Number / 1024;
+    Inc(Index);
   end;
-  Result := FormatFloat('0.00', V, F) + ' ' + Units[I];
+  Result := FormatFloat('0.00', Number, Settings) + ' ' + Units[Index];
 end;
 
 end.

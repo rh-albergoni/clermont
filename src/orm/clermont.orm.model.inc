@@ -109,9 +109,9 @@ function TModelBase.Fire(Event: TModelEvent): Boolean;
 const
   After = [evCreated, evUpdated, evSaved, evDeleted, evTrashed, evForceDeleted, evRestored];
 var
-  O: TObserverBase;
-  D: TDeferredEvent;
-  M: TModelBase;
+  Observer: TObserverBase;
+  DeferredEvent: TDeferredEvent;
+  Model: TModelBase;
   Home, Here: TScope;
 begin
   Result := True;
@@ -134,25 +134,25 @@ begin
       evRestored: Restored;
       evReplicating: Replicating;
     end;
-    for O in Info.FObservers do
-      if (Event in After) and O.AfterCommit and FInfo.Db.InTransaction then
+    for Observer in Info.FObservers do
+      if (Event in After) and Observer.AfterCommit and FInfo.Db.InTransaction then
       begin
         { in an inner scope (Lazy, Chunk) the model dies before the commit: keep a copy in the transaction scope }
         Home := FInfo.Db.TransactionScope;
         Here := SwitchScope(Home);
         try
-          if Home = Here then M := Self else M := Snapshot_;
-          D := TDeferredEvent.Create;
-          D.Observer := O;
-          D.Event := Event;
-          D.Model := M;
+          if Home = Here then Model := Self else Model := Snapshot_;
+          DeferredEvent := TDeferredEvent.Create;
+          DeferredEvent.Observer := Observer;
+          DeferredEvent.Event := Event;
+          DeferredEvent.Model := Model;
         finally
           SwitchScope(Here);
         end;
-        FInfo.Db.AfterCommit(@D.Run);
+        FInfo.Db.AfterCommit(@DeferredEvent.Run);
       end
       else
-        O.Handle(Event, Self);
+        Observer.Handle(Event, Self);
     if ModelEventHook <> nil then ModelEventHook(Event, Self);
   except
     on EModelCancelled do
@@ -186,98 +186,98 @@ begin
   if FOrig = nil then SetLength(FOrig, Length(Info.Props));
 end;
 
-function TModelBase.IsNullAt(I: Integer): Boolean;
+function TModelBase.IsNullAt(Index: Integer): Boolean;
 var
-  P: PModelProp;
-  A: Pointer;
+  Prop: PModelProp;
+  Address: Pointer;
 begin
   { there is almost always a value in a plain field: answers without a local string }
-  P := @Info.Props[I];
-  if P^.Direct and not P^.IsNullable then
+  Prop := @Info.Props[Index];
+  if Prop^.Direct and not Prop^.IsNullable then
   begin
-    A := Pointer(Self) + P^.Offset;
-    case P^.Kind of
-      pkInt64, pkMoney, pkText: if PInt64(A)^ <> 0 then Exit(False);
-      pkInt32: if PLongint(A)^ <> 0 then Exit(False);
-      pkDate, pkDateTime, pkDouble: if PDouble(A)^ <> 0 then Exit(False);
-      pkBool: if OrdAt(A, P^.Size) <> 0 then Exit(False);
+    Address := Pointer(Self) + Prop^.Offset;
+    case Prop^.Kind of
+      pkInt64, pkMoney, pkText: if PInt64(Address)^ <> 0 then Exit(False);
+      pkInt32: if PLongint(Address)^ <> 0 then Exit(False);
+      pkDate, pkDateTime, pkDouble: if PDouble(Address)^ <> 0 then Exit(False);
+      pkBool: if OrdAt(Address, Prop^.Size) <> 0 then Exit(False);
     end;
   end;
-  Result := IsEmptyNull(I);
+  Result := IsEmptyNull(Index);
 end;
 
-function TModelBase.IsEmptyNull(I: Integer): Boolean;
+function TModelBase.IsEmptyNull(Index: Integer): Boolean;
 var
-  P: PModelProp;
-  N: Int64;
-  T: string;
+  Prop: PModelProp;
+  Count: Int64;
+  Text: string;
 begin
-  P := @Info.Props[I];
-  if ReadProp(Self, P, N, T) then Exit(True);
-  if P^.IsNullable or (N <> 0) or (T <> '') then Exit(False);
-  Result := P^.IsForeign or (P^.Kind in [pkDate, pkDateTime]) or
-    ((FOrig <> nil) and (FOrig[I].State in [osNull, osSetNull]));
+  Prop := @Info.Props[Index];
+  if ReadProp(Self, Prop, Count, Text) then Exit(True);
+  if Prop^.IsNullable or (Count <> 0) or (Text <> '') then Exit(False);
+  Result := Prop^.IsForeign or (Prop^.Kind in [pkDate, pkDateTime]) or
+    ((FOrig <> nil) and (FOrig[Index].State in [osNull, osSetNull]));
 end;
 
-function SameJson(const A, B: string): Boolean;
+function SameJson(const Left, Right: string): Boolean;
 begin
-  Result := A = B;
+  Result := Left = Right;
   { the database rewrites the JSON: compare the content, not the spaces }
-  if not Result and (A <> '') then Result := ObjectToJson(ParseJson(A)) = B;
+  if not Result and (Left <> '') then Result := ObjectToJson(ParseJson(Left)) = Right;
 end;
 
-function TModelBase.IsDirtyAt(I: Integer): Boolean;
+function TModelBase.IsDirtyAt(Index: Integer): Boolean;
 var
-  P: PModelProp;
-  N: Int64;
-  T: string;
+  Prop: PModelProp;
+  Count: Int64;
+  Text: string;
   Null_: Boolean;
 begin
   InitOrig;
-  P := @FInfo.Props[I];
-  if P^.IsExtra then Exit(False);
-  Null_ := ReadProp(Self, P, N, T);
-  if P^.IsNullable or (P^.Kind = pkJson) then
-    case FOrig[I].State of
+  Prop := @FInfo.Props[Index];
+  if Prop^.IsExtra then Exit(False);
+  Null_ := ReadProp(Self, Prop, Count, Text);
+  if Prop^.IsNullable or (Prop^.Kind = pkJson) then
+    case FOrig[Index].State of
       osValue:
         if Null_ then Exit(True)
-        else if P^.Kind = pkJson then Exit(not SameJson(FOrig[I].Str, T))
-        else Exit((N <> FOrig[I].Num) or (T <> FOrig[I].Str));
+        else if Prop^.Kind = pkJson then Exit(not SameJson(FOrig[Index].Str, Text))
+        else Exit((Count <> FOrig[Index].Num) or (Text <> FOrig[Index].Str));
       osSetNull, osForced: Exit(True);
     else
       Exit(not Null_);
     end;
-  case FOrig[I].State of
-    osValue: Result := (N <> FOrig[I].Num) or (T <> FOrig[I].Str);
+  case FOrig[Index].State of
+    osValue: Result := (Count <> FOrig[Index].Num) or (Text <> FOrig[Index].Str);
     osSetNull, osForced: Result := True;
   else
-    Result := (N <> 0) or (T <> '');
+    Result := (Count <> 0) or (Text <> '');
   end;
 end;
 
-function TModelBase.ValueAt(I: Integer; Raw: Boolean): TDbValue;
+function TModelBase.ValueAt(Index: Integer; Raw: Boolean): TDbValue;
 var
-  N: Int64;
-  T: string;
+  Count: Int64;
+  Text: string;
 begin
-  if IsNullAt(I) then Exit(DbNull);
-  ReadProp(Self, @FInfo.Props[I], N, T);
-  Result := ToDbValue(@FInfo.Props[I], N, T, Raw);
+  if IsNullAt(Index) then Exit(DbNull);
+  ReadProp(Self, @FInfo.Props[Index], Count, Text);
+  Result := ToDbValue(@FInfo.Props[Index], Count, Text, Raw);
 end;
 
-function TModelBase.OrigAt(I: Integer): TDbValue;
+function TModelBase.OrigAt(Index: Integer): TDbValue;
 begin
-  if (FOrig = nil) or (FOrig[I].State <> osValue) then Exit(DbNull);
-  Result := ToDbValue(@FInfo.Props[I], FOrig[I].Num, FOrig[I].Str, True);
+  if (FOrig = nil) or (FOrig[Index].State <> osValue) then Exit(DbNull);
+  Result := ToDbValue(@FInfo.Props[Index], FOrig[Index].Num, FOrig[Index].Str, True);
 end;
 
-procedure TModelBase.SnapshotAt(I: Integer);
+procedure TModelBase.SnapshotAt(Index: Integer);
 var
   Null_: Boolean;
 begin
-  Null_ := IsNullAt(I);
-  ReadProp(Self, @FInfo.Props[I], FOrig[I].Num, FOrig[I].Str);
-  if Null_ then FOrig[I].State := osNull else FOrig[I].State := osValue;
+  Null_ := IsNullAt(Index);
+  ReadProp(Self, @FInfo.Props[Index], FOrig[Index].Num, FOrig[Index].Str);
+  if Null_ then FOrig[Index].State := osNull else FOrig[Index].State := osValue;
 end;
 
 { the current state becomes the "original" }
@@ -291,9 +291,9 @@ begin
     if not (FExists and not FCreated_ and (FOrig[I].State = osNone) and not IsDirtyAt(I)) then SnapshotAt(I);
 end;
 
-procedure TModelBase.SetNow(I: Integer);
+procedure TModelBase.SetNow(Index: Integer);
 begin
-  WriteValueTo(Self, @FInfo.Props[I], NowSeconds);
+  WriteValueTo(Self, @FInfo.Props[Index], NowSeconds);
 end;
 
 { AppUtcOffset wants the local time, which is what we are looking for: try the offsets from before and after,
@@ -309,93 +309,93 @@ begin
 end;
 
 { assigns with type checking }
-procedure TModelBase.Assign(I: Integer; const V: TDbValue);
+procedure TModelBase.Assign(Index: Integer; const Value: TDbValue);
 var
-  P: PModelProp;
-  C: TDbValue;
-  D: TDateTime;
+  Prop: PModelProp;
+  Operand: TDbValue;
+  Moment: TDateTime;
   Zone, Fits: Boolean;
   Code: Integer;
-  F: Double;
+  Float: Double;
 
   procedure Bad(const What: string);
   begin
-    raise EAttribute.Create(422, 'The field ' + P^.Col + ' must be ' + What);
+    raise EAttribute.Create(422, 'The field ' + Prop^.Col + ' must be ' + What);
   end;
 
-  function IsDigits(const T: string): Boolean;
+  function IsDigits(const Text: string): Boolean;
   var
     K: Integer;
   begin
-    Result := T <> '';
-    for K := 1 to Length(T) do
-      if not (T[K] in ['0'..'9']) and not ((K = 1) and (T[K] = '-') and (Length(T) > 1)) then Exit(False);
+    Result := Text <> '';
+    for K := 1 to Length(Text) do
+      if not (Text[K] in ['0'..'9']) and not ((K = 1) and (Text[K] = '-') and (Length(Text) > 1)) then Exit(False);
   end;
 
 begin
-  P := @Info.Props[I];
+  Prop := @Info.Props[Index];
   InitOrig;
-  if V.IsNull then
+  if Value.IsNull then
   begin
-    ClearProp(Self, P);
-    if FOrig[I].State <> osNull then FOrig[I].State := osSetNull;
-    if P^.IsNullable or (P^.Kind = pkJson) then
-      if not FExists and (FOrig[I].State = osSetNull) then FOrig[I].State := osNone;
+    ClearProp(Self, Prop);
+    if FOrig[Index].State <> osNull then FOrig[Index].State := osSetNull;
+    if Prop^.IsNullable or (Prop^.Kind = pkJson) then
+      if not FExists and (FOrig[Index].State = osSetNull) then FOrig[Index].State := osNone;
     Exit;
   end;
-  if V.Kind = dkRaw then raise EModel.Create('Db.Raw works in the query, not in the object');
-  C := V;
-  case P^.Kind of
+  if Value.Kind = dkRaw then raise EModel.Create('Db.Raw works in the query, not in the object');
+  Operand := Value;
+  case Prop^.Kind of
     pkInt32, pkInt64, pkAnyInt:
       begin
-        case V.Kind of
+        case Value.Kind of
           dkInt, dkUInt, dkBool: ;
           dkText:
             begin
-              if not IsDigits(V.S) then Bad('an integer');
-              Val(V.S, C.I, Code);
+              if not IsDigits(Value.Text) then Bad('an integer');
+              Val(Value.Text, Operand.Int, Code);
               if Code <> 0 then Bad('an integer');
-              C.Kind := dkInt;
+              Operand.Kind := dkInt;
             end;
           dkFloat, dkDecimal:
             begin
-              F := V.AsFloat;
-              if (Frac(F) <> 0) or (Abs(F) > 9e15) then Bad('an integer');
-              C := Trunc(F);
+              Float := Value.AsFloat;
+              if (Frac(Float) <> 0) or (Abs(Float) > 9e15) then Bad('an integer');
+              Operand := Trunc(Float);
             end;
         else
           Bad('an integer');
         end;
-        if (P^.Kind = pkInt32) and ((C.I > High(LongInt)) or (C.I < Low(LongInt))) then Bad('a smaller integer');
+        if (Prop^.Kind = pkInt32) and ((Operand.Int > High(LongInt)) or (Operand.Int < Low(LongInt))) then Bad('a smaller integer');
       end;
     pkBool:
-      case V.Kind of
+      case Value.Kind of
         dkBool, dkInt: ;
         dkText:
-          if (V.S = '1') or (V.S = 'true') then C := True
-          else if (V.S = '0') or (V.S = 'false') or (V.S = '') then C := False
+          if (Value.Text = '1') or (Value.Text = 'true') then Operand := True
+          else if (Value.Text = '0') or (Value.Text = 'false') or (Value.Text = '') then Operand := False
           else Bad('true or false');
       else
         Bad('true or false');
       end;
     pkDouble, pkAnyFloat:
-      case V.Kind of
+      case Value.Kind of
         dkInt, dkUInt, dkFloat: ;
         dkText, dkDecimal:
           begin
-            if not TryTextToFloat(V.S, C.D) then Bad('numeric');
-            C.Kind := dkFloat;
+            if not TryTextToFloat(Value.Text, Operand.Float) then Bad('numeric');
+            Operand.Kind := dkFloat;
           end;
       else
         Bad('numeric');
       end;
     pkMoney:
-      case V.Kind of
+      case Value.Kind of
         dkInt, dkUInt, dkFloat:
           begin
             Fits := True;
             try
-              V.AsMoney;
+              Value.AsMoney;
             except
               on ERangeError do Fits := False;
             end;
@@ -403,9 +403,9 @@ begin
           end;
         dkText, dkDecimal:
           try
-            C := V.S;
-            C.S := MoneyToText(TextToMoney(PChar(V.S), Length(V.S)));
-            C.Kind := dkDecimal;
+            Operand := Value.Text;
+            Operand.Text := MoneyToText(TextToMoney(PChar(Value.Text), Length(Value.Text)));
+            Operand.Kind := dkDecimal;
           except
             on EConvertError do Bad('numeric');
             on ERangeError do Bad('a smaller number');
@@ -414,64 +414,64 @@ begin
         Bad('numeric');
       end;
     pkDate, pkDateTime:
-      case V.Kind of
-        dkDate, dkDateTime: if P^.Kind = pkDate then C.D := Trunc(V.D);
+      case Value.Kind of
+        dkDate, dkDateTime: if Prop^.Kind = pkDate then Operand.Float := Trunc(Value.Float);
         dkText:
           begin
-            if not ParseIsoDate(V.S, D, Zone) then Bad('a date in the format YYYY-MM-DD');
+            if not ParseIsoDate(Value.Text, Moment, Zone) then Bad('a date in the format YYYY-MM-DD');
             { date without time: the written day counts, whatever the time zone ("2026-12-31T00:00:00Z" is the 31st) }
-            if P^.Kind = pkDate then ParseIsoDate(Copy(V.S, 1, 10), D)
+            if Prop^.Kind = pkDate then ParseIsoDate(Copy(Value.Text, 1, 10), Moment)
             { with a time zone: comes in UTC and becomes the application time }
-            else if Zone then D := UtcToApp(D);
-            C := D;
+            else if Zone then Moment := UtcToApp(Moment);
+            Operand := Moment;
           end;
       else
         Bad('a date in the format YYYY-MM-DD');
       end;
     pkEnum:
-      if V.Kind = dkText then
+      if Value.Kind = dkText then
       begin
-        if EnumIndex(P, V.S) < 0 then Bad('a value from the list');
+        if EnumIndex(Prop, Value.Text) < 0 then Bad('a value from the list');
       end
-      else if (V.Kind <> dkInt) or (V.I < 0) or (V.I > High(P^.Names)) then Bad('a value from the list');
+      else if (Value.Kind <> dkInt) or (Value.Int < 0) or (Value.Int > High(Prop^.Names)) then Bad('a value from the list');
     pkJson:
-      if not (V.Kind in [dkJson, dkText]) then Bad('an object or list')
+      if not (Value.Kind in [dkJson, dkText]) then Bad('an object or list')
       else
         try
-          ParseJson(V.S);
+          ParseJson(Value.Text);
         except
           on EJson do Bad('valid JSON');
         end;
   else
-    if V.Kind = dkJson then Bad('text');
-    if V.Kind <> dkText then C := V.AsText;
-    if P^.Cast = ckEncrypted then
+    if Value.Kind = dkJson then Bad('text');
+    if Value.Kind <> dkText then Operand := Value.AsText;
+    if Prop^.Cast = ckEncrypted then
     begin { the text here is the decrypted one, not the one in the database }
-      if P^.IsNullable then PBoolean(Pointer(Self) + P^.HasOffset)^ := True;
-      if P^.Direct then PAnsiString(Pointer(Self) + P^.Offset)^ := C.S else SetStrProp(Self, P^.Info, C.S);
+      if Prop^.IsNullable then PBoolean(Pointer(Self) + Prop^.HasOffset)^ := True;
+      if Prop^.Direct then PAnsiString(Pointer(Self) + Prop^.Offset)^ := Operand.Text else SetStrProp(Self, Prop^.Info, Operand.Text);
       Exit;
     end;
   end;
-  WriteValueTo(Self, P, C);
+  WriteValueTo(Self, Prop, Operand);
   { zero or empty on purpose in a plain field that was null: it has to count as a value }
-  if not P^.IsNullable and (FOrig[I].State in [osNull, osSetNull]) then
-    if IsNullAt(I) and not P^.IsForeign and not (P^.Kind in [pkDate, pkDateTime, pkJson]) then
-      FOrig[I].State := osForced;
+  if not Prop^.IsNullable and (FOrig[Index].State in [osNull, osSetNull]) then
+    if IsNullAt(Index) and not Prop^.IsForeign and not (Prop^.Kind in [pkDate, pkDateTime, pkJson]) then
+      FOrig[Index].State := osForced;
 end;
 
 procedure TModelBase.DoFill(const Pairs: array of TDbValue; Force: Boolean);
 var
-  I, K: Integer;
+  Index, Slot: Integer;
   Name: string;
 begin
   if Odd(Length(Pairs)) then raise EModel.Create('Provide pairs: field, value, field, value...');
   Info;
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    Name := Pairs[I].AsText;
-    K := FInfo.PropOf(Name);
-    if (K < 0) or not (Force or FInfo.Props[K].Fillable or (GuardOff > 0)) then
+    Name := Pairs[Index].AsText;
+    Slot := FInfo.PropOf(Name);
+    if (Slot < 0) or not (Force or FInfo.Props[Slot].Fillable or (GuardOff > 0)) then
     begin
       if Force then
         raise EModel.CreateFmt('%s has no property %s', [ClassName, Name]);
@@ -481,65 +481,65 @@ begin
         raise EMassAssignment.CreateFmt('Field %s is not in Model.Fillable of %s', [Name, ClassName]);
     end
     else
-      Assign(K, Pairs[I + 1]);
-    Inc(I, 2);
+      Assign(Slot, Pairs[Index + 1]);
+    Inc(Index, 2);
   end;
 end;
 
 procedure TModelBase.ApplyHash;
 var
   I: Integer;
-  P: PModelProp;
-  N: Int64;
-  T: string;
-  V: TDbValue;
+  Prop: PModelProp;
+  Count: Int64;
+  Text: string;
+  Value: TDbValue;
 begin
   for I := 0 to High(FInfo.Props) do
   begin
-    P := @FInfo.Props[I];
-    if (P^.Cast <> ckHashed) or not IsDirtyAt(I) then Continue;
-    if ReadProp(Self, P, N, T) or (T = '') then Continue;
+    Prop := @FInfo.Props[I];
+    if (Prop^.Cast <> ckHashed) or not IsDirtyAt(I) then Continue;
+    if ReadProp(Self, Prop, Count, Text) or (Text = '') then Continue;
     if (HashMake = nil) or (HashIsHashed = nil) then
       raise EModel.Create('Hashed cast without Clermont.Hash: set HashMake and HashIsHashed');
-    if HashIsHashed(T) then Continue;
-    V := HashMake(T);
-    WriteValueTo(Self, P, V);
+    if HashIsHashed(Text) then Continue;
+    Value := HashMake(Text);
+    WriteValueTo(Self, Prop, Value);
   end;
 end;
 
 { Empty text that nobody set through Fill: left out of the INSERT, so the column default applies (usually NULL).
   Without this, two records with no email would clash on the unique key. }
-function TModelBase.IsUnset(I: Integer): Boolean;
+function TModelBase.IsUnset(Index: Integer): Boolean;
 var
-  P: PModelProp;
+  Prop: PModelProp;
 begin
-  P := @FInfo.Props[I];
-  Result := (P^.Kind = pkText) and not P^.IsNullable and (I <> FInfo.FKey) and
-    (FOrig[I].State in [osNone, osNull, osSetNull]) and (ValueAt(I, True).AsText = '');
+  Prop := @FInfo.Props[Index];
+  Result := (Prop^.Kind = pkText) and not Prop^.IsNullable and (Index <> FInfo.FKey) and
+    (FOrig[Index].State in [osNone, osNull, osSetNull]) and (ValueAt(Index, True).AsText = '');
 end;
 
 procedure TModelBase.SetStampsForInsert;
 var
-  I: Integer;
-  V: TDbValue;
+  Index: Integer;
+  Ulid: TDbValue;
 begin
-  for I in FInfo.FUnique do
-    if IsNullAt(I) or (ValueAt(I, True).S = '') then
+  for Index in FInfo.FUnique do
+    if IsNullAt(Index) or (ValueAt(Index, True).Text = '') then
     begin
-      if FInfo.FUlid then V := NewUlid else V := NewUuid7;
-      WriteValueTo(Self, @FInfo.Props[I], V);
+      if FInfo.FUlid then Ulid := NewUlid else Ulid := NewUuid7;
+      WriteValueTo(Self, @FInfo.Props[Index], Ulid);
     end;
 end;
 
 function TModelBase.Insert_: Boolean;
 var
-  I, K: Integer;
+  I, Key: Integer;
   Cols, Marks_, Sql: string;
-  P: TDbValues;
-  R: TDbResult;
-  D: TDbDialect;
+  Params: TDbValues;
+  Reply: TDbResult;
+  Dialect: TDbDialect;
   Sink: TScalarSink;
-  V: TDbValue;
+  Value: TDbValue;
 begin
   SetStampsForInsert;
   if not Fire(evCreating) then Exit(False);
@@ -549,17 +549,17 @@ begin
     if (FInfo.FUpdated >= 0) and not IsDirtyAt(FInfo.FUpdated) then SetNow(FInfo.FUpdated);
   end;
   if FInfo.FHashed then ApplyHash;
-  D := FInfo.Db.Dialect;
-  K := FInfo.FKey;
+  Dialect := FInfo.Db.Dialect;
+  Key := FInfo.FKey;
   Cols := '';
   Marks_ := '';
-  P := nil;
-  SetLength(P, Length(FInfo.Props));
-  R.LastId := 0;
+  Params := nil;
+  SetLength(Params, Length(FInfo.Props));
+  Reply.LastId := 0;
   for I := 0 to High(FInfo.Props) do
   begin
     if FInfo.Props[I].IsExtra then Continue;
-    if (I = K) and FInfo.FIncrementing and not IsDirtyAt(I) then Continue; { generated by the database }
+    if (I = Key) and FInfo.FIncrementing and not IsDirtyAt(I) then Continue; { generated by the database }
     if IsUnset(I) then
     begin
       FOrig[I].State := osNull;
@@ -572,23 +572,23 @@ begin
     end;
     Cols := Cols + FInfo.Props[I].Quoted;
     Marks_ := Marks_ + '?';
-    P[R.LastId] := ValueAt(I);
-    Inc(R.LastId);
+    Params[Reply.LastId] := ValueAt(I);
+    Inc(Reply.LastId);
   end;
-  SetLength(P, R.LastId);
+  SetLength(Params, Reply.LastId);
   Sql := 'INSERT INTO ' + FInfo.QTable + ' (' + Cols + ') VALUES (' + Marks_ + ')';
-  if FInfo.FIncrementing and (K >= 0) then Sql := Sql + D.ReturningKey(FInfo.Props[K].Quoted);
+  if FInfo.FIncrementing and (Key >= 0) then Sql := Sql + Dialect.ReturningKey(FInfo.Props[Key].Quoted);
   Sink := TScalarSink.Create;
   try
-    FInfo.Db.Run(D.Finish(Sql), P, Sink, R);
-    if Sink.Got then R.LastId := Sink.Value.AsInt;
+    FInfo.Db.Run(Dialect.Finish(Sql), Params, Sink, Reply);
+    if Sink.Got then Reply.LastId := Sink.Value.AsInt;
   finally
     Sink.Free;
   end;
-  if FInfo.FIncrementing and (K >= 0) and not IsDirtyAt(K) and (R.LastId <> 0) then
+  if FInfo.FIncrementing and (Key >= 0) and not IsDirtyAt(Key) and (Reply.LastId <> 0) then
   begin
-    V := R.LastId;
-    WriteValueTo(Self, @FInfo.Props[K], V);
+    Value := Reply.LastId;
+    WriteValueTo(Self, @FInfo.Props[Key], Value);
   end;
   FExists := True;
   FCreated_ := True;
@@ -600,45 +600,45 @@ end;
 
 function TModelBase.Update_(out Wrote: Boolean): Boolean;
 var
-  I, K, N: Integer;
+  I, Key, Count: Integer;
   Sql: string;
-  P: TDbValues;
-  R: TDbResult;
-  M: PModelMore;
+  Params: TDbValues;
+  Reply: TDbResult;
+  CurrentMore: PModelMore;
 begin
   Wrote := False;
   if not IsDirty then Exit(True);
   if not Fire(evUpdating) then Exit(False);
   if FInfo.FHashed then ApplyHash;
-  K := FInfo.FKey;
-  if K < 0 then raise EModel.Create(ClassName + ' has no primary key');
-  if IsDirtyAt(K) then
+  Key := FInfo.FKey;
+  if Key < 0 then raise EModel.Create(ClassName + ' has no primary key');
+  if IsDirtyAt(Key) then
     raise EModel.Create('The key of an existing record cannot change');
-  if FOrig[K].State = osNone then
+  if FOrig[Key].State = osNone then
     raise EModel.Create('To save, the query must return the key (' + FInfo.KeyColumn + ')');
   if (StampsOff = 0) and (FInfo.FUpdated >= 0) and not IsDirtyAt(FInfo.FUpdated) then SetNow(FInfo.FUpdated);
   Sql := '';
-  P := nil;
-  SetLength(P, Length(FInfo.Props) + 1);
-  N := 0;
-  M := More;
-  M^.Changes := nil;
+  Params := nil;
+  SetLength(Params, Length(FInfo.Props) + 1);
+  Count := 0;
+  CurrentMore := More;
+  CurrentMore^.Changes := nil;
   for I := 0 to High(FInfo.Props) do
     if IsDirtyAt(I) then
     begin
       if Sql <> '' then Sql := Sql + ', ';
       Sql := Sql + FInfo.Props[I].Quoted + ' = ?';
-      P[N] := ValueAt(I);
-      SetLength(M^.Changes, N + 1);
-      M^.Changes[N].Index := I;
-      M^.Changes[N].Before := OrigAt(I);
-      Inc(N);
+      Params[Count] := ValueAt(I);
+      SetLength(CurrentMore^.Changes, Count + 1);
+      CurrentMore^.Changes[Count].Index := I;
+      CurrentMore^.Changes[Count].Before := OrigAt(I);
+      Inc(Count);
     end;
-  if N = 0 then Exit(True);
-  P[N] := ValueAt(K);
-  SetLength(P, N + 1);
-  FInfo.Db.Run(FInfo.Db.Dialect.Finish('UPDATE ' + FInfo.QTable + ' SET ' + Sql + ' WHERE ' + FInfo.Props[K].Quoted + ' = ?'), P, nil, R);
-  if R.Affected = 0 then
+  if Count = 0 then Exit(True);
+  Params[Count] := ValueAt(Key);
+  SetLength(Params, Count + 1);
+  FInfo.Db.Run(FInfo.Db.Dialect.Finish('UPDATE ' + FInfo.QTable + ' SET ' + Sql + ' WHERE ' + FInfo.Props[Key].Quoted + ' = ?'), Params, nil, Reply);
+  if Reply.Affected = 0 then
     raise EModelNotFound.Create(404, 'Record not found');
   Snapshot;
   Wrote := True;
@@ -707,8 +707,8 @@ end;
 
 function TModelBase.Push: Boolean;
 var
-  R: TRelationDef;
-  O: TObject;
+  Relation: TRelationDef;
+  Instance: TObject;
   I: Integer;
 begin
   Result := Save;
@@ -716,18 +716,18 @@ begin
   if FWriting then Exit; { inverse relation }
   FWriting := True;
   try
-    for R in FInfo.Relations do
+    for Relation in FInfo.Relations do
     begin
-      if not IsLoaded(R) then Continue;
-      O := GetRelated(R);
-      if O = nil then Continue;
-      if O is TModelBase then
+      if not IsLoaded(Relation) then Continue;
+      Instance := GetRelated(Relation);
+      if Instance = nil then Continue;
+      if Instance is TModelBase then
       begin
-        if not TModelBase(O).Push then Exit(False);
+        if not TModelBase(Instance).Push then Exit(False);
       end
       else
-        for I := 0 to TManagedList(O).Count - 1 do
-          if not TModelBase(TManagedList(O)[I]).Push then Exit(False);
+        for I := 0 to TManagedList(Instance).Count - 1 do
+          if not TModelBase(TManagedList(Instance)[I]).Push then Exit(False);
     end;
   finally
     FWriting := False;
@@ -763,7 +763,7 @@ end;
 function TModelBase.Delete_(Force: Boolean): Boolean;
 var
   Key: TModelQuery;
-  P: TDbValues;
+  Params: TDbValues;
 begin
   if not FExists then Exit(False);
   Info;
@@ -779,14 +779,14 @@ begin
   else
   begin
     SetNow(FInfo.FDeleted);
-    P := Clermont.Db.Driver.DbParams([FInfo.Props[FInfo.FDeleted].Col, ValueAt(FInfo.FDeleted)]);
+    Params := Clermont.Db.Driver.DbParams([FInfo.Props[FInfo.FDeleted].Col, ValueAt(FInfo.FDeleted)]);
     if (StampsOff = 0) and (FInfo.FUpdated >= 0) then
     begin
       SetNow(FInfo.FUpdated);
-      AddParams(P, [FInfo.Props[FInfo.FUpdated].Col, ValueAt(FInfo.FUpdated)]);
+      AddParams(Params, [FInfo.Props[FInfo.FUpdated].Col, ValueAt(FInfo.FUpdated)]);
       SnapshotAt(FInfo.FUpdated);
     end;
-    Key.Update(P);
+    Key.Update(Params);
     SnapshotAt(FInfo.FDeleted);
     Fire(evTrashed);
   end;
@@ -842,26 +842,26 @@ begin
   Result := (Info.FDeleted >= 0) and not IsNullAt(FInfo.FDeleted);
 end;
 
-procedure ReloadModel(M: TModelBase; Lock: Boolean);
+procedure ReloadModel(Model: TModelBase; Lock: Boolean);
 var
   Sink: TModelSink;
   Key: TModelQuery;
   Found: Boolean;
 begin
-  if not M.FExists then raise EModel.Create('Refresh on a record that did not come from the database');
-  Key := M.KeyQuery;
+  if not Model.FExists then raise EModel.Create('Refresh on a record that did not come from the database');
+  Key := Model.KeyQuery;
   if Lock then Key.DoLock(True);
   Sink := TModelSink.Create;
   try
-    Sink.Info := M.FInfo;
-    Sink.One := M;
-    M.FExists := False;
-    M.FLoaded := 0;
+    Sink.Info := Model.FInfo;
+    Sink.One := Model;
+    Model.FExists := False;
+    Model.FLoaded := 0;
     Key.Run(Sink);
-    Found := M.FExists;
+    Found := Model.FExists;
   finally
     { on an error or a missing row, it is still a record that came from the database: a Save must not become an INSERT }
-    M.FExists := True;
+    Model.FExists := True;
     Sink.Free;
   end;
   if not Found then raise EModelNotFound.Create(404, 'Record not found');
@@ -892,10 +892,10 @@ begin
   Result := Save;
 end;
 
-procedure StepValue(M: TModelBase; const Col: string; const By: TDbValue; const Extra: array of TDbValue; Sign: Integer);
+procedure StepValue(Model: TModelBase; const Col: string; const By: TDbValue; const Extra: array of TDbValue; Sign: Integer);
 var
-  I, K: Integer;
-  V, N: TDbValue;
+  Prop, Slot: Integer;
+  Value, Operand: TDbValue;
   Key: TModelQuery;
   Also: TDbValues;
   Changes: PModelMore;
@@ -905,43 +905,43 @@ var
   begin
     SetLength(Changes^.Changes, Length(Changes^.Changes) + 1);
     Changes^.Changes[High(Changes^.Changes)].Index := Index;
-    Changes^.Changes[High(Changes^.Changes)].Before := M.OrigAt(Index);
-    M.SnapshotAt(Index);
+    Changes^.Changes[High(Changes^.Changes)].Before := Model.OrigAt(Index);
+    Model.SnapshotAt(Index);
   end;
 
 begin
-  if not M.FExists then raise EModel.Create('Increment on a record that did not come from the database');
-  I := M.Info.NeedProp(Col);
-  Key := M.KeyQuery;
-  V := M.ValueAt(I);
-  if (V.Kind in [dkInt, dkNull]) and (By.Kind = dkInt) then N := V.AsInt + Sign * By.I
-  else if (V.Kind in [dkDecimal, dkInt, dkNull]) and (By.Kind in [dkDecimal, dkInt]) then N := V.AsMoney + Sign * By.AsMoney
-  else N := V.AsFloat + Sign * By.AsFloat;
-  M.Assign(I, N);
-  M.DoFill(Extra, True);
-  if not M.Fire(evUpdating) then Exit;
+  if not Model.FExists then raise EModel.Create('Increment on a record that did not come from the database');
+  Prop := Model.Info.NeedProp(Col);
+  Key := Model.KeyQuery;
+  Value := Model.ValueAt(Prop);
+  if (Value.Kind in [dkInt, dkNull]) and (By.Kind = dkInt) then Operand := Value.AsInt + Sign * By.Int
+  else if (Value.Kind in [dkDecimal, dkInt, dkNull]) and (By.Kind in [dkDecimal, dkInt]) then Operand := Value.AsMoney + Sign * By.AsMoney
+  else Operand := Value.AsFloat + Sign * By.AsFloat;
+  Model.Assign(Prop, Operand);
+  Model.DoFill(Extra, True);
+  if not Model.Fire(evUpdating) then Exit;
   Also := Clermont.Db.Driver.DbParams(Extra);
-  if (StampsOff = 0) and (M.FInfo.FUpdated >= 0) then
+  if (StampsOff = 0) and (Model.FInfo.FUpdated >= 0) then
   begin
-    K := 0;
-    while (K < Length(Also)) and (M.FInfo.PropOf(Also[K].AsText) <> M.FInfo.FUpdated) do Inc(K, 2);
-    if K >= Length(Also) then
+    Slot := 0;
+    while (Slot < Length(Also)) and (Model.FInfo.PropOf(Also[Slot].AsText) <> Model.FInfo.FUpdated) do Inc(Slot, 2);
+    if Slot >= Length(Also) then
     begin
-      M.SetNow(M.FInfo.FUpdated);
-      AddParams(Also, [M.FInfo.Props[M.FInfo.FUpdated].Col, M.ValueAt(M.FInfo.FUpdated)]);
+      Model.SetNow(Model.FInfo.FUpdated);
+      AddParams(Also, [Model.FInfo.Props[Model.FInfo.FUpdated].Col, Model.ValueAt(Model.FInfo.FUpdated)]);
     end;
   end;
   if Sign > 0 then Key.Increment(Col, By, Also) else Key.Decrement(Col, By, Also);
-  Changes := M.More;
+  Changes := Model.More;
   Changes^.Changes := nil;
-  Done(I);
-  K := 0;
-  while K < Length(Also) do
+  Done(Prop);
+  Slot := 0;
+  while Slot < Length(Also) do
   begin
-    Done(M.FInfo.PropOf(Also[K].AsText));
-    Inc(K, 2);
+    Done(Model.FInfo.PropOf(Also[Slot].AsText));
+    Inc(Slot, 2);
   end;
-  M.Fire(evUpdated);
+  Model.Fire(evUpdated);
 end;
 
 procedure TModelBase.Increment(const Col: string);
@@ -976,31 +976,31 @@ end;
 
 procedure TModelBase.TouchOwners(Depth: Integer);
 var
-  N: string;
-  R: TRelationDef;
+  Name: string;
+  Relation: TRelationDef;
   Owners: TModelQuery;
   Owner: TModelBase;
 begin
   if (StampsOff > 0) or (Depth > 16) then Exit;
-  for N in FInfo.FTouches do
+  for Name in FInfo.FTouches do
   begin
-    R := FInfo.Relation(N);
-    if R.FKind = rkBelongsTo then
+    Relation := FInfo.Relation(Name);
+    if Relation.FKind = rkBelongsTo then
     begin
-      if IsNullAt(R.FParentProp) then Continue;
-      Owners := R.FTarget.UnguardedQuery;
-      Owners.DoWhere('AND', R.FLocalKey, '=', ValueAt(R.FParentProp));
-      if R.FTargetInfo.FUpdated >= 0 then Owners.Update([R.FTargetInfo.Props[R.FTargetInfo.FUpdated].Col, NowSeconds]);
+      if IsNullAt(Relation.FParentProp) then Continue;
+      Owners := Relation.FTarget.UnguardedQuery;
+      Owners.DoWhere('AND', Relation.FLocalKey, '=', ValueAt(Relation.FParentProp));
+      if Relation.FTargetInfo.FUpdated >= 0 then Owners.Update([Relation.FTargetInfo.Props[Relation.FTargetInfo.FUpdated].Col, NowSeconds]);
       { the owner also touches its own }
-      if R.FTargetInfo.FTouches = nil then Continue;
+      if Relation.FTargetInfo.FTouches = nil then Continue;
       Owner := Owners.FetchFirst(False);
       if Owner <> nil then Owner.TouchOwners(Depth + 1);
     end
-    else if R.Many and (R.FTargetInfo.FUpdated >= 0) then
+    else if Relation.Many and (Relation.FTargetInfo.FUpdated >= 0) then
     begin
-      Owners := TModelQuery.CreateFor(R.FTarget);
-      Owners.InitRelation(R, Self);
-      Owners.Update([R.FTargetInfo.Props[R.FTargetInfo.FUpdated].Col, NowSeconds]);
+      Owners := TModelQuery.CreateFor(Relation.FTarget);
+      Owners.InitRelation(Relation, Self);
+      Owners.Update([Relation.FTargetInfo.Props[Relation.FTargetInfo.FUpdated].Col, NowSeconds]);
     end;
   end;
 end;
@@ -1025,12 +1025,12 @@ procedure TModelBase.DoReplicate(Copy_: TModelBase; const Except_: array of stri
 var
   I: Integer;
   Skip_: array of Boolean;
-  N: string;
+  Name: string;
 begin
   Info;
   Copy_.InitOrig;
   SetLength(Skip_, Length(FInfo.Props));
-  for N in Except_ do Skip_[FInfo.NeedProp(N)] := True;
+  for Name in Except_ do Skip_[FInfo.NeedProp(Name)] := True;
   for I in FInfo.FUnique do Skip_[I] := True;
   if FInfo.FKey >= 0 then Skip_[FInfo.FKey] := True;
   if FInfo.FCreated >= 0 then Skip_[FInfo.FCreated] := True;

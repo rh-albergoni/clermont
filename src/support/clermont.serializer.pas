@@ -52,12 +52,12 @@ function SerializeObject(Obj: TObject): string;
 { fills an existing object; whatever is missing from the JSON stays as is. Needs a scope }
 procedure RestoreObject(Obj: TObject; Source: TJson); overload;
 procedure RestoreObject(Obj: TObject; const Source: string); overload;
-{ for tests: does the object stored in Source have these values? DataMatches(S, ['InvoiceId', 5, 'Customer', Customer]) }
+{ for tests: does the object stored in Source have these values? DataMatches(Source, ['InvoiceId', 5, 'Customer', Customer]) }
 function DataMatches(const Source: string; const Values: array of TJsonValue): Boolean;
 { raises ESerializer now if the class has something that cannot be stored }
-procedure CheckType(C: TClass);
+procedure CheckType(ClassRef: TClass);
 { interfaces and classes like these are left to the container }
-function IsDependency(C: TClass): Boolean;
+function IsDependency(ClassRef: TClass): Boolean;
 
 implementation
 
@@ -126,9 +126,9 @@ begin
     raise ESerializer.CreateFmt('Class %s is not registered: use RegisterJob, RegisterEvent or RegisterTypes at boot', [Name]);
 end;
 
-function IsDependency(C: TClass): Boolean;
+function IsDependency(ClassRef: TClass): Boolean;
 begin
-  Result := C.InheritsFrom(TInjectable) or Container.Bound(C);
+  Result := ClassRef.InheritsFrom(TInjectable) or Container.Bound(ClassRef);
 end;
 
 { ---------- models ---------- }
@@ -154,79 +154,79 @@ end;
 
 { ---------- class layout ---------- }
 
-function KindOf(T: PTypeInfo; const Where: string): TKind;
+function KindOf(Info: PTypeInfo; const Where: string): TKind;
 begin
-  case T^.Kind of
+  case Info^.Kind of
     tkInteger, tkInt64: Result := skInt;
     tkQWord: Result := skQWord;
     tkBool: Result := skBool;
     tkAString: Result := skText;
     tkEnumeration: Result := skEnum;
     tkFloat:
-      if (T = TypeInfo(TDateTime)) or (T = TypeInfo(TDate)) or (T = TypeInfo(TTime)) then Result := skDate
-      else if GetTypeData(T)^.FloatType = ftCurr then Result := skMoney
+      if (Info = TypeInfo(TDateTime)) or (Info = TypeInfo(TDate)) or (Info = TypeInfo(TTime)) then Result := skDate
+      else if GetTypeData(Info)^.FloatType = ftCurr then Result := skMoney
       else Result := skFloat;
   else
-    raise ESerializer.CreateFmt('%s: type %s cannot be sent to the queue', [Where, T^.Name]);
+    raise ESerializer.CreateFmt('%s: type %s cannot be sent to the queue', [Where, Info^.Name]);
   end;
 end;
 
-function BuildShape(C: TClass): PShape;
+function BuildShape(ClassRef: TClass): PShape;
 var
   Props: PPropList;
-  I, N, K: Integer;
-  P: PPropInfo;
-  F: TField;
+  I, Count, Index: Integer;
+  Prop: PPropInfo;
+  Field: TField;
   Where: string;
 begin
   New(Result);
   try
-    Result^.Cls := C;
+    Result^.Cls := ClassRef;
     Result^.Next := nil;
     Props := nil;
-    N := 0;
-    if C.ClassInfo <> nil then N := GetPropList(PTypeInfo(C.ClassInfo), Props);
+    Count := 0;
+    if ClassRef.ClassInfo <> nil then Count := GetPropList(PTypeInfo(ClassRef.ClassInfo), Props);
     try
-      K := 0;
-      SetLength(Result^.Fields, N);
-      for I := 0 to N - 1 do
+      Index := 0;
+      SetLength(Result^.Fields, Count);
+      for I := 0 to Count - 1 do
       begin
-        P := Props^[I];
+        Prop := Props^[I];
         { a constant stored value lives in StoredProc itself }
-        if (P^.SetProc = nil) or (P^.GetProc = nil) or (P^.PropType^.Kind in [tkInterface, tkInterfaceRaw]) or
-          ((((P^.PropProcs shr 4) and 3) = ptConst) and (P^.StoredProc = nil)) then Continue;
-        F := Default(TField);
-        F.Info := P;
-        F.Name := P^.Name;
-        Where := C.ClassName + '.' + P^.Name;
-        case P^.PropType^.Kind of
+        if (Prop^.SetProc = nil) or (Prop^.GetProc = nil) or (Prop^.PropType^.Kind in [tkInterface, tkInterfaceRaw]) or
+          ((((Prop^.PropProcs shr 4) and 3) = ptConst) and (Prop^.StoredProc = nil)) then Continue;
+        Field := Default(TField);
+        Field.Info := Prop;
+        Field.Name := Prop^.Name;
+        Where := ClassRef.ClassName + '.' + Prop^.Name;
+        case Prop^.PropType^.Kind of
           tkClass:
             begin
-              F.Cls := GetTypeData(P^.PropType)^.ClassType;
-              if IsDependency(F.Cls) then Continue;
-              if F.Cls.InheritsFrom(TJson) then F.Kind := skJson
-              else if F.Cls.InheritsFrom(TBindable) then F.Kind := skModel
-              else if F.Cls.InheritsFrom(TManagedList) then F.Kind := skList
-              else if F.Cls.InheritsFrom(TManaged) then F.Kind := skObject
+              Field.Cls := GetTypeData(Prop^.PropType)^.ClassType;
+              if IsDependency(Field.Cls) then Continue;
+              if Field.Cls.InheritsFrom(TJson) then Field.Kind := skJson
+              else if Field.Cls.InheritsFrom(TBindable) then Field.Kind := skModel
+              else if Field.Cls.InheritsFrom(TManagedList) then Field.Kind := skList
+              else if Field.Cls.InheritsFrom(TManaged) then Field.Kind := skObject
               else
                 raise ESerializer.CreateFmt('%s: %s is neither data (inherit from TManaged) nor a dependency (App.Bind or TInjectable)',
-                  [Where, F.Cls.ClassName]);
+                  [Where, Field.Cls.ClassName]);
             end;
-          tkSet: F.Kind := skSet;
+          tkSet: Field.Kind := skSet;
           tkDynArray:
             begin
-              F.Kind := skArray;
-              F.Item := GetTypeData(P^.PropType)^.ElType2;
-              if F.Item = nil then raise ESerializer.CreateFmt('%s: list without type information', [Where]);
-              F.ItemKind := KindOf(F.Item, Where);
+              Field.Kind := skArray;
+              Field.Item := GetTypeData(Prop^.PropType)^.ElType2;
+              if Field.Item = nil then raise ESerializer.CreateFmt('%s: list without type information', [Where]);
+              Field.ItemKind := KindOf(Field.Item, Where);
             end;
         else
-          F.Kind := KindOf(P^.PropType, Where);
+          Field.Kind := KindOf(Prop^.PropType, Where);
         end;
-        Result^.Fields[K] := F;
-        Inc(K);
+        Result^.Fields[Index] := Field;
+        Inc(Index);
       end;
-      SetLength(Result^.Fields, K);
+      SetLength(Result^.Fields, Index);
     finally
       if Props <> nil then FreeMem(Props);
     end;
@@ -237,300 +237,300 @@ begin
 end;
 
 { lock-free read: a published layout never changes or leaves the list }
-function ShapeOf(C: TClass): PShape;
+function ShapeOf(ClassRef: TClass): PShape;
 var
-  H: Integer;
+  Last: Integer;
 
   function Search: PShape;
   begin
-    Result := Shapes[H];
-    while (Result <> nil) and (Result^.Cls <> C) do Result := Result^.Next;
+    Result := Shapes[Last];
+    while (Result <> nil) and (Result^.Cls <> ClassRef) do Result := Result^.Next;
   end;
 
 begin
-  H := (PtrUInt(C) shr 4) and High(Shapes);
+  Last := (PtrUInt(ClassRef) shr 4) and High(Shapes);
   Result := Search;
   if Result <> nil then Exit;
   EnterCriticalSection(Lock);
   try
     Result := Search;
     if Result <> nil then Exit;
-    Result := BuildShape(C);
-    Result^.Next := Shapes[H];
+    Result := BuildShape(ClassRef);
+    Result^.Next := Shapes[Last];
     WriteBarrier;
-    Shapes[H] := Result;
+    Shapes[Last] := Result;
   finally
     LeaveCriticalSection(Lock);
   end;
 end;
 
-procedure CheckType(C: TClass);
+procedure CheckType(ClassRef: TClass);
 begin
-  ShapeOf(C);
+  ShapeOf(ClassRef);
 end;
 
 { ---------- writing ---------- }
 
-procedure WriteText(var W: TJsonWriter; const S, Where: string);
+procedure WriteText(var Writer: TJsonWriter; const Text, Where: string);
 var
   I: Integer;
 begin
-  for I := 1 to Length(S) do
-    if S[I] >= #128 then
+  for I := 1 to Length(Text) do
+    if Text[I] >= #128 then
     begin
-      if ValidUtf8(S) <> S then
+      if ValidUtf8(Text) <> Text then
         raise ESerializer.CreateFmt('%s has bytes that are not UTF-8 text: encode it as base64', [Where]);
       Break;
     end;
-  W.Text(S);
+  Writer.Text(Text);
 end;
 
-procedure WriteDate(var W: TJsonWriter; V: TDateTime);
+procedure WriteDate(var Writer: TJsonWriter; Moment: TDateTime);
 begin
-  if V = 0 then W.Null else W.Text(FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"."zzz', V, Dot));
+  if Moment = 0 then Writer.Null else Writer.Text(FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"."zzz', Moment, Dot));
 end;
 
-procedure WriteOrd(var W: TJsonWriter; T: PTypeInfo; P: Pointer);
+procedure WriteOrd(var Writer: TJsonWriter; Info: PTypeInfo; Address: Pointer);
 begin
-  case GetTypeData(T)^.OrdType of
-    otSByte: W.Int(PShortInt(P)^);
-    otUByte: W.Int(PByte(P)^);
-    otSWord: W.Int(PSmallInt(P)^);
-    otUWord: W.Int(PWord(P)^);
-    otULong: W.Int(PLongWord(P)^);
+  case GetTypeData(Info)^.OrdType of
+    otSByte: Writer.Int(PShortInt(Address)^);
+    otUByte: Writer.Int(PByte(Address)^);
+    otSWord: Writer.Int(PSmallInt(Address)^);
+    otUWord: Writer.Int(PWord(Address)^);
+    otULong: Writer.Int(PLongWord(Address)^);
   else
-    W.Int(PLongInt(P)^);
+    Writer.Int(PLongInt(Address)^);
   end;
 end;
 
-procedure WriteArray(var W: TJsonWriter; const F: TField; Data: Pointer; const Where: string);
+procedure WriteArray(var Writer: TJsonWriter; const Field: TField; Data: Pointer; const Where: string);
 var
   I: Integer;
-  P: Pointer;
+  Address: Pointer;
   Step: SizeInt;
 begin
-  Step := GetTypeData(F.Info^.PropType)^.ElSize;
-  W.Ch('[');
+  Step := GetTypeData(Field.Info^.PropType)^.ElSize;
+  Writer.Ch('[');
   for I := 0 to DynArraySize(Data) - 1 do
   begin
-    if I > 0 then W.Ch(',');
-    P := Data + I * Step;
-    case F.ItemKind of
-      skInt: if F.Item^.Kind = tkInt64 then W.Int(PInt64(P)^) else WriteOrd(W, F.Item, P);
-      skQWord: W.Add(UIntToStr(PQWord(P)^));
-      skBool: if PByte(P)^ <> 0 then W.Add('true') else W.Add('false');
-      skText: WriteText(W, PAnsiString(P)^, Where);
-      skDate: WriteDate(W, PDateTime(P)^);
-      skMoney: W.Money(PInt64(P)^);
+    if I > 0 then Writer.Ch(',');
+    Address := Data + I * Step;
+    case Field.ItemKind of
+      skInt: if Field.Item^.Kind = tkInt64 then Writer.Int(PInt64(Address)^) else WriteOrd(Writer, Field.Item, Address);
+      skQWord: Writer.Add(UIntToStr(PQWord(Address)^));
+      skBool: if PByte(Address)^ <> 0 then Writer.Add('true') else Writer.Add('false');
+      skText: WriteText(Writer, PAnsiString(Address)^, Where);
+      skDate: WriteDate(Writer, PDateTime(Address)^);
+      skMoney: Writer.Money(PInt64(Address)^);
       skFloat:
-        case GetTypeData(F.Item)^.FloatType of
-          ftSingle: W.Float(PSingle(P)^);
-          ftDouble: W.Float(PDouble(P)^);
+        case GetTypeData(Field.Item)^.FloatType of
+          ftSingle: Writer.Float(PSingle(Address)^);
+          ftDouble: Writer.Float(PDouble(Address)^);
         else
           raise ESerializer.CreateFmt('%s: use Double', [Where]);
         end;
     else
-      raise ESerializer.CreateFmt('%s: a list of %s cannot be sent to the queue', [Where, F.Item^.Name]);
+      raise ESerializer.CreateFmt('%s: a list of %s cannot be sent to the queue', [Where, Field.Item^.Name]);
     end;
   end;
-  W.Ch(']');
+  Writer.Ch(']');
 end;
 
-procedure WriteObj(var W: TJsonWriter; Obj: TObject; Depth: Integer; Declared: TClass); forward;
+procedure WriteObj(var Writer: TJsonWriter; Obj: TObject; Depth: Integer; Declared: TClass); forward;
 
 { the class is only written when it differs from the declared one, and then it must be registered to be rebuilt }
-procedure WriteClassName(var W: TJsonWriter; Obj: TObject; Declared: TClass);
+procedure WriteClassName(var Writer: TJsonWriter; Obj: TObject; Declared: TClass);
 begin
   if Obj.ClassType = Declared then Exit;
   if LookupType(Obj.ClassName) <> Obj.ClassType then FindType(Obj.ClassName + ' (use RegisterTypes)');
-  W.Add('"$class":');
-  W.Text(Obj.ClassName);
-  W.Ch(',');
+  Writer.Add('"$class":');
+  Writer.Text(Obj.ClassName);
+  Writer.Ch(',');
 end;
 
-procedure WriteModel(var W: TJsonWriter; Model: TBindable; Declared: TClass);
+procedure WriteModel(var Writer: TJsonWriter; Model: TBindable; Declared: TClass);
 begin
-  W.Ch('{');
-  WriteClassName(W, Model, Declared);
-  W.Add('"$key":');
-  W.Text(ModelKey(Model));
-  W.Ch('}');
+  Writer.Ch('{');
+  WriteClassName(Writer, Model, Declared);
+  Writer.Add('"$key":');
+  Writer.Text(ModelKey(Model));
+  Writer.Ch('}');
 end;
 
-procedure WriteObj(var W: TJsonWriter; Obj: TObject; Depth: Integer; Declared: TClass);
+procedure WriteObj(var Writer: TJsonWriter; Obj: TObject; Depth: Integer; Declared: TClass);
 var
-  S: PShape;
-  F: ^TField;
+  Shape: PShape;
+  Fields: ^TField;
   I, J: Integer;
-  O: TObject;
+  Instance: TObject;
   Where: string;
   List: TManagedList;
 begin
   if Depth > MaxDepth then raise ESerializer.Create('Circular reference in ' + Obj.ClassName);
-  S := ShapeOf(Obj.ClassType);
-  W.Ch('{');
-  WriteClassName(W, Obj, Declared);
-  if (W.Len > 0) and (W.Buf[W.Len] = ',') then Dec(W.Len);
-  for I := 0 to High(S^.Fields) do
+  Shape := ShapeOf(Obj.ClassType);
+  Writer.Ch('{');
+  WriteClassName(Writer, Obj, Declared);
+  if (Writer.Len > 0) and (Writer.Buf[Writer.Len] = ',') then Dec(Writer.Len);
+  for I := 0 to High(Shape^.Fields) do
   begin
-    F := @S^.Fields[I];
-    if W.Buf[W.Len] <> '{' then W.Ch(',');
-    W.Text(F^.Name);
-    W.Ch(':');
+    Fields := @Shape^.Fields[I];
+    if Writer.Buf[Writer.Len] <> '{' then Writer.Ch(',');
+    Writer.Text(Fields^.Name);
+    Writer.Ch(':');
     Where := '';
-    if F^.Kind in [skText, skArray] then Where := Obj.ClassName + '.' + F^.Name;
-    case F^.Kind of
-      skInt: W.Int(GetInt64Prop(Obj, F^.Info));
-      skQWord: W.Add(UIntToStr(QWord(GetInt64Prop(Obj, F^.Info))));
-      skBool: if GetOrdProp(Obj, F^.Info) <> 0 then W.Add('true') else W.Add('false');
-      skText: WriteText(W, GetStrProp(Obj, F^.Info), Where);
-      skDate: WriteDate(W, GetFloatProp(Obj, F^.Info));
-      skMoney: W.Add(CurrToStr(GetFloatProp(Obj, F^.Info), Dot));
-      skFloat: W.Float(GetFloatProp(Obj, F^.Info));
-      skEnum: W.Text(GetEnumProp(Obj, F^.Info));
-      skSet: W.Text(GetSetProp(Obj, F^.Info, False));
-      skArray: WriteArray(W, F^, GetDynArrayProp(Obj, F^.Info), Where);
+    if Fields^.Kind in [skText, skArray] then Where := Obj.ClassName + '.' + Fields^.Name;
+    case Fields^.Kind of
+      skInt: Writer.Int(GetInt64Prop(Obj, Fields^.Info));
+      skQWord: Writer.Add(UIntToStr(QWord(GetInt64Prop(Obj, Fields^.Info))));
+      skBool: if GetOrdProp(Obj, Fields^.Info) <> 0 then Writer.Add('true') else Writer.Add('false');
+      skText: WriteText(Writer, GetStrProp(Obj, Fields^.Info), Where);
+      skDate: WriteDate(Writer, GetFloatProp(Obj, Fields^.Info));
+      skMoney: Writer.Add(CurrToStr(GetFloatProp(Obj, Fields^.Info), Dot));
+      skFloat: Writer.Float(GetFloatProp(Obj, Fields^.Info));
+      skEnum: Writer.Text(GetEnumProp(Obj, Fields^.Info));
+      skSet: Writer.Text(GetSetProp(Obj, Fields^.Info, False));
+      skArray: WriteArray(Writer, Fields^, GetDynArrayProp(Obj, Fields^.Info), Where);
     else
-      O := GetObjectProp(Obj, F^.Info);
-      if O = nil then W.Null
+      Instance := GetObjectProp(Obj, Fields^.Info);
+      if Instance = nil then Writer.Null
       else
-        case F^.Kind of
-          skJson: W.Obj(O, 0);
-          skModel: WriteModel(W, TBindable(O), F^.Cls);
+        case Fields^.Kind of
+          skJson: Writer.Obj(Instance, 0);
+          skModel: WriteModel(Writer, TBindable(Instance), Fields^.Cls);
           skList:
             begin
-              List := TManagedList(O);
-              W.Ch('[');
+              List := TManagedList(Instance);
+              Writer.Ch('[');
               for J := 0 to List.Count - 1 do
               begin
-                if J > 0 then W.Ch(',');
-                if List[J] is TBindable then WriteModel(W, TBindable(List[J]), nil)
-                else WriteObj(W, List[J], Depth + 1, nil);
+                if J > 0 then Writer.Ch(',');
+                if List[J] is TBindable then WriteModel(Writer, TBindable(List[J]), nil)
+                else WriteObj(Writer, List[J], Depth + 1, nil);
               end;
-              W.Ch(']');
+              Writer.Ch(']');
             end;
         else
-          WriteObj(W, O, Depth + 1, F^.Cls);
+          WriteObj(Writer, Instance, Depth + 1, Fields^.Cls);
         end;
     end;
   end;
-  W.Ch('}');
+  Writer.Ch('}');
 end;
 
 function SerializeObject(Obj: TObject): string;
 var
-  W: TJsonWriter;
+  Writer: TJsonWriter;
 begin
-  W.Len := 0;
-  W.Buf := '';
-  SetLength(W.Buf, 256);
-  WriteObj(W, Obj, 0, Obj.ClassType);
-  Result := W.Done;
+  Writer.Len := 0;
+  Writer.Buf := '';
+  SetLength(Writer.Buf, 256);
+  WriteObj(Writer, Obj, 0, Obj.ClassType);
+  Result := Writer.Done;
 end;
 
 { ---------- reading ---------- }
 
-function ReadInt(J: TJson; const Where: string): Int64;
+function ReadInt(Json: TJson; const Where: string): Int64;
 begin
-  if not J.TryInt(Result) then raise ESerializer.CreateFmt('%s: invalid number', [Where]);
+  if not Json.TryInt(Result) then raise ESerializer.CreateFmt('%s: invalid number', [Where]);
 end;
 
-function ReadFloat(J: TJson; const Where: string): Double;
+function ReadFloat(Json: TJson; const Where: string): Double;
 begin
-  if not J.TryFloat(Result) then raise ESerializer.CreateFmt('%s: invalid number', [Where]);
+  if not Json.TryFloat(Result) then raise ESerializer.CreateFmt('%s: invalid number', [Where]);
 end;
 
-function ReadMoney(J: TJson; const Where: string): Currency;
+function ReadMoney(Json: TJson; const Where: string): Currency;
 begin
-  if not TryStrToCurr(J.AsString, Result, Dot) then raise ESerializer.CreateFmt('%s: invalid value', [Where]);
+  if not TryStrToCurr(Json.AsString, Result, Dot) then raise ESerializer.CreateFmt('%s: invalid value', [Where]);
 end;
 
-function ReadDate(J: TJson; const Where: string): TDateTime;
+function ReadDate(Json: TJson; const Where: string): TDateTime;
 var
-  S: string;
+  Text: string;
 
-  function N(At, Len: Integer): Word;
+  function NumberAt(At, Len: Integer): Word;
   begin
-    Result := StrToIntDef(Copy(S, At, Len), 9999);
+    Result := StrToIntDef(Copy(Text, At, Len), 9999);
   end;
 
 var
-  D, T: TDateTime;
+  Moment, Instant: TDateTime;
 begin
-  if J.Kind = jkNull then Exit(0);
-  S := J.AsString;
-  if not TryEncodeDate(N(1, 4), N(6, 2), N(9, 2), D) or not TryEncodeTime(N(12, 2), N(15, 2), N(18, 2), N(21, 3), T) then
+  if Json.Kind = jkNull then Exit(0);
+  Text := Json.AsString;
+  if not TryEncodeDate(NumberAt(1, 4), NumberAt(6, 2), NumberAt(9, 2), Moment) or not TryEncodeTime(NumberAt(12, 2), NumberAt(15, 2), NumberAt(18, 2), NumberAt(21, 3), Instant) then
     raise ESerializer.CreateFmt('%s: invalid date', [Where]);
-  Result := ComposeDateTime(D, T);
+  Result := ComposeDateTime(Moment, Instant);
 end;
 
-procedure ReadArray(Obj: TObject; const F: TField; J: TJson; const Where: string);
+procedure ReadArray(Obj: TObject; const Field: TField; Json: TJson; const Where: string);
 var
-  Data, P: Pointer;
+  Data, Address: Pointer;
   Len: SizeInt;
   Step: SizeInt;
-  C: TJson;
-  V: Int64;
+  Child: TJson;
+  Value: Int64;
 begin
   Data := nil;
-  Len := J.Count;
-  Step := GetTypeData(F.Info^.PropType)^.ElSize;
-  DynArraySetLength(Data, F.Info^.PropType, 1, @Len);
+  Len := Json.Count;
+  Step := GetTypeData(Field.Info^.PropType)^.ElSize;
+  DynArraySetLength(Data, Field.Info^.PropType, 1, @Len);
   try
-    P := Data;
-    C := J.First;
-    while C <> nil do
+    Address := Data;
+    Child := Json.First;
+    while Child <> nil do
     begin
-      case F.ItemKind of
+      case Field.ItemKind of
         skInt:
           begin
-            V := ReadInt(C, Where);
+            Value := ReadInt(Child, Where);
             case Step of
-              1: PByte(P)^ := Byte(V);
-              2: PWord(P)^ := Word(V);
-              4: PLongWord(P)^ := LongWord(V);
+              1: PByte(Address)^ := Byte(Value);
+              2: PWord(Address)^ := Word(Value);
+              4: PLongWord(Address)^ := LongWord(Value);
             else
-              PInt64(P)^ := V;
+              PInt64(Address)^ := Value;
             end;
           end;
-        skQWord: PQWord(P)^ := StrToQWord(C.AsString);
-        skBool: PByte(P)^ := Ord(C.AsBool);
-        skText: PAnsiString(P)^ := C.AsString;
-        skDate: PDateTime(P)^ := ReadDate(C, Where);
-        skMoney: PCurrency(P)^ := ReadMoney(C, Where);
-        skFloat: if Step = 4 then PSingle(P)^ := ReadFloat(C, Where) else PDouble(P)^ := ReadFloat(C, Where);
+        skQWord: PQWord(Address)^ := StrToQWord(Child.AsString);
+        skBool: PByte(Address)^ := Ord(Child.AsBool);
+        skText: PAnsiString(Address)^ := Child.AsString;
+        skDate: PDateTime(Address)^ := ReadDate(Child, Where);
+        skMoney: PCurrency(Address)^ := ReadMoney(Child, Where);
+        skFloat: if Step = 4 then PSingle(Address)^ := ReadFloat(Child, Where) else PDouble(Address)^ := ReadFloat(Child, Where);
       end;
-      Inc(P, Step);
-      C := C.Next;
+      Inc(Address, Step);
+      Child := Child.Next;
     end;
-    SetDynArrayProp(Obj, F.Info, Data);
+    SetDynArrayProp(Obj, Field.Info, Data);
   finally
-    DynArrayClear(Data, F.Info^.PropType);
+    DynArrayClear(Data, Field.Info^.PropType);
   end;
 end;
 
-function ReadObj(J: TJson; Declared: TClass): TObject;
+function ReadObj(Json: TJson; Declared: TClass): TObject;
 var
-  C: TClass;
-  N: TJson;
+  ClassRef: TClass;
+  Node: TJson;
 begin
-  if J.Kind = jkNull then Exit(nil);
-  C := Declared;
-  N := J.Find('$class');
-  if N <> nil then C := FindType(N.AsString);
-  if C = nil then raise ESerializer.Create('List item without a class');
-  if (Declared <> nil) and not C.InheritsFrom(Declared) then
-    raise ESerializer.CreateFmt('%s does not inherit from %s', [C.ClassName, Declared.ClassName]);
-  N := J.Find('$key');
-  if C.InheritsFrom(TBindable) and (N <> nil) then Exit(FindModel(TBindableClass(C), N.AsString));
-  Result := TManagedClass(C).Create;
-  RestoreObject(Result, J);
+  if Json.Kind = jkNull then Exit(nil);
+  ClassRef := Declared;
+  Node := Json.Find('$class');
+  if Node <> nil then ClassRef := FindType(Node.AsString);
+  if ClassRef = nil then raise ESerializer.Create('List item without a class');
+  if (Declared <> nil) and not ClassRef.InheritsFrom(Declared) then
+    raise ESerializer.CreateFmt('%s does not inherit from %s', [ClassRef.ClassName, Declared.ClassName]);
+  Node := Json.Find('$key');
+  if ClassRef.InheritsFrom(TBindable) and (Node <> nil) then Exit(FindModel(TBindableClass(ClassRef), Node.AsString));
+  Result := TManagedClass(ClassRef).Create;
+  RestoreObject(Result, Json);
 end;
 
 { Models of the same class are loaded in a single query, in the order they were stored. Those that no longer exist are left out }
-procedure ReadList(J: TJson; List: TManagedList);
+procedure ReadList(Json: TJson; List: TManagedList);
 var
-  C, K, N: TJson;
+  Child, Node, Document: TJson;
   Cls: TBindableClass;
   Keys: TStringArray;
   Found: TManagedList;
@@ -538,26 +538,26 @@ var
   I, At: Integer;
   Same: Boolean;
 begin
-  C := J.First;
+  Child := Json.First;
   Cls := nil;
-  Same := C <> nil;
+  Same := Child <> nil;
   Keys := nil;
-  while (C <> nil) and Same do
+  while (Child <> nil) and Same do
   begin
-    K := nil;
-    N := nil;
-    if C.Kind = jkObject then
+    Node := nil;
+    Document := nil;
+    if Child.Kind = jkObject then
     begin
-      K := C.Find('$key');
-      N := C.Find('$class');
+      Node := Child.Find('$key');
+      Document := Child.Find('$class');
     end;
-    Same := (K <> nil) and (N <> nil) and FindType(N.AsString).InheritsFrom(TBindable);
+    Same := (Node <> nil) and (Document <> nil) and FindType(Document.AsString).InheritsFrom(TBindable);
     if not Same then Break;
-    if Cls = nil then Cls := TBindableClass(FindType(N.AsString));
-    Same := FindType(N.AsString) = TClass(Cls);
+    if Cls = nil then Cls := TBindableClass(FindType(Document.AsString));
+    Same := FindType(Document.AsString) = TClass(Cls);
     SetLength(Keys, Length(Keys) + 1);
-    Keys[High(Keys)] := K.AsString;
-    C := C.Next;
+    Keys[High(Keys)] := Node.AsString;
+    Child := Child.Next;
   end;
   if Same and (ModelLoadHook <> nil) then
   begin
@@ -576,55 +576,55 @@ begin
     end;
     Exit;
   end;
-  C := J.First;
-  while C <> nil do
+  Child := Json.First;
+  while Child <> nil do
   begin
     try
-      List.Add(ReadObj(C, nil));
+      List.Add(ReadObj(Child, nil));
     except
       on EModelMissing do ;
     end;
-    C := C.Next;
+    Child := Child.Next;
   end;
 end;
 
 procedure RestoreObject(Obj: TObject; Source: TJson);
 var
-  S: PShape;
-  F: ^TField;
+  Shape: PShape;
+  Fields: ^TField;
   I: Integer;
-  J: TJson;
+  Json: TJson;
   Where: string;
   List: TManagedList;
 begin
   Scope;
-  S := ShapeOf(Obj.ClassType);
-  for I := 0 to High(S^.Fields) do
+  Shape := ShapeOf(Obj.ClassType);
+  for I := 0 to High(Shape^.Fields) do
   begin
-    F := @S^.Fields[I];
-    J := Source.Find(F^.Name);
-    if J = nil then Continue;
-    Where := F^.Name;
-    case F^.Kind of
-      skInt: SetInt64Prop(Obj, F^.Info, ReadInt(J, Where));
-      skQWord: SetInt64Prop(Obj, F^.Info, Int64(StrToQWord(J.AsString)));
-      skBool: SetOrdProp(Obj, F^.Info, Ord(J.AsBool));
-      skText: SetStrProp(Obj, F^.Info, J.AsString);
-      skDate: SetFloatProp(Obj, F^.Info, ReadDate(J, Where));
-      skMoney: SetFloatProp(Obj, F^.Info, ReadMoney(J, Where));
-      skFloat: SetFloatProp(Obj, F^.Info, ReadFloat(J, Where));
-      skEnum: SetEnumProp(Obj, F^.Info, J.AsString);
-      skSet: SetSetProp(Obj, F^.Info, J.AsString);
-      skArray: ReadArray(Obj, F^, J, Where);
-      skJson: if J.Kind = jkNull then SetObjectProp(Obj, F^.Info, nil) else SetObjectProp(Obj, F^.Info, J);
-      skModel, skObject: SetObjectProp(Obj, F^.Info, ReadObj(J, F^.Cls));
+    Fields := @Shape^.Fields[I];
+    Json := Source.Find(Fields^.Name);
+    if Json = nil then Continue;
+    Where := Fields^.Name;
+    case Fields^.Kind of
+      skInt: SetInt64Prop(Obj, Fields^.Info, ReadInt(Json, Where));
+      skQWord: SetInt64Prop(Obj, Fields^.Info, Int64(StrToQWord(Json.AsString)));
+      skBool: SetOrdProp(Obj, Fields^.Info, Ord(Json.AsBool));
+      skText: SetStrProp(Obj, Fields^.Info, Json.AsString);
+      skDate: SetFloatProp(Obj, Fields^.Info, ReadDate(Json, Where));
+      skMoney: SetFloatProp(Obj, Fields^.Info, ReadMoney(Json, Where));
+      skFloat: SetFloatProp(Obj, Fields^.Info, ReadFloat(Json, Where));
+      skEnum: SetEnumProp(Obj, Fields^.Info, Json.AsString);
+      skSet: SetSetProp(Obj, Fields^.Info, Json.AsString);
+      skArray: ReadArray(Obj, Fields^, Json, Where);
+      skJson: if Json.Kind = jkNull then SetObjectProp(Obj, Fields^.Info, nil) else SetObjectProp(Obj, Fields^.Info, Json);
+      skModel, skObject: SetObjectProp(Obj, Fields^.Info, ReadObj(Json, Fields^.Cls));
       skList:
-        if J.Kind = jkNull then SetObjectProp(Obj, F^.Info, nil)
+        if Json.Kind = jkNull then SetObjectProp(Obj, Fields^.Info, nil)
         else
         begin
-          if ModelListHook <> nil then List := ModelListHook(F^.Cls) else List := TListClass(F^.Cls).Create;
-          ReadList(J, List);
-          SetObjectProp(Obj, F^.Info, List);
+          if ModelListHook <> nil then List := ModelListHook(Fields^.Cls) else List := TListClass(Fields^.Cls).Create;
+          ReadList(Json, List);
+          SetObjectProp(Obj, Fields^.Info, List);
         end;
     end;
   end;
@@ -637,25 +637,25 @@ end;
 
 function DataMatches(const Source: string; const Values: array of TJsonValue): Boolean;
 var
-  Data, V: TJson;
-  K: Integer;
+  Data, Value: TJson;
+  Index: Integer;
   Want: string;
 begin
   Result := False;
   if Odd(Length(Values)) then raise ESerializer.Create('Expected values go in pairs: name, value');
   Data := ParseJson(Source);
-  K := 0;
-  while K < High(Values) do
+  Index := 0;
+  while Index < High(Values) do
   begin
-    V := Data.Find(Values[K].AsText);
-    if (Values[K + 1].AsObject <> nil) and (Values[K + 1].AsObject is TBindable) then
+    Value := Data.Find(Values[Index].AsText);
+    if (Values[Index + 1].AsObject <> nil) and (Values[Index + 1].AsObject is TBindable) then
     begin
-      Want := ModelKey(TBindable(Values[K + 1].AsObject));
-      if (V <> nil) and (V.Kind = jkObject) then V := V.Find('$key');
+      Want := ModelKey(TBindable(Values[Index + 1].AsObject));
+      if (Value <> nil) and (Value.Kind = jkObject) then Value := Value.Find('$key');
     end
-    else Want := TJson.From(Values[K + 1]).AsString;
-    if (V = nil) or (V.AsString <> Want) then Exit;
-    Inc(K, 2);
+    else Want := TJson.From(Values[Index + 1]).AsString;
+    if (Value = nil) or (Value.AsString <> Want) then Exit;
+    Inc(Index, 2);
   end;
   Result := True;
 end;
@@ -663,14 +663,14 @@ end;
 procedure FreeShapes;
 var
   I: Integer;
-  S: PShape;
+  Shape: PShape;
 begin
   for I := 0 to High(Shapes) do
     while Shapes[I] <> nil do
     begin
-      S := Shapes[I];
-      Shapes[I] := S^.Next;
-      Dispose(S);
+      Shape := Shapes[I];
+      Shapes[I] := Shape^.Next;
+      Dispose(Shape);
     end;
 end;
 

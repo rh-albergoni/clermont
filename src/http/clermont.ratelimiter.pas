@@ -242,17 +242,17 @@ end;
 
 procedure TRateLimiter.Define(const Name: string; Func: TLimiterFunc);
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := IndexOf(Name);
-  if I < 0 then
+  Position := IndexOf(Name);
+  if Position < 0 then
   begin
-    I := Length(FNames);
-    SetLength(FNames, I + 1);
+    Position := Length(FNames);
+    SetLength(FNames, Position + 1);
   end;
-  FNames[I].Name := Name;
-  FNames[I].Plain := Func;
-  FNames[I].Method := nil;
+  FNames[Position].Name := Name;
+  FNames[Position].Plain := Func;
+  FNames[Position].Method := nil;
 end;
 
 procedure TRateLimiter.Define(const Name: string; Func: TLimiterMethod);
@@ -268,12 +268,12 @@ end;
 
 function TRateLimiter.Resolve(const Name: string; Request: TObject): TLimits;
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := IndexOf(Name);
-  if I < 0 then raise Exception.Create('Limiter not defined: ' + Name);
-  if Assigned(FNames[I].Method) then Result := FNames[I].Method(Request)
-  else Result := FNames[I].Plain(Request);
+  Position := IndexOf(Name);
+  if Position < 0 then raise Exception.Create('Limiter not defined: ' + Name);
+  if Assigned(FNames[Position].Method) then Result := FNames[Position].Method(Request)
+  else Result := FNames[Position].Plain(Request);
 end;
 
 function TRateLimiter.Throttle(const Name: string; const Limits: TLimits): TThrottleResult;
@@ -281,13 +281,13 @@ var
   I, J: Integer;
   Total, Reset, Left: Int64;
   Keys: TStringArray;
-  D: TCacheStore;
+  CacheStore: TCacheStore;
 begin
   Result := Default(TThrottleResult);
   Result.Allowed := True;
   Result.Blocked := -1;
   Result.Remaining := High(Int64);
-  D := Driver;
+  CacheStore := Driver;
   Keys := nil;
   SetLength(Keys, Length(Limits));
   for I := 0 to High(Limits) do
@@ -302,11 +302,11 @@ begin
         Break;
       end;
     Result.Allowed := (Limits[I].MaxAttempts > 0) and
-      D.Hit(Keys[I], 1, Limits[I].MaxAttempts, Limits[I].DecaySeconds, Total, Reset);
+      CacheStore.Hit(Keys[I], 1, Limits[I].MaxAttempts, Limits[I].DecaySeconds, Total, Reset);
     if not Result.Allowed then
     begin
       for J := 0 to I - 1 do
-        if Keys[J] <> '' then D.Hit(Keys[J], -1, 0, Limits[J].DecaySeconds, Total, Left);
+        if Keys[J] <> '' then CacheStore.Hit(Keys[J], -1, 0, Limits[J].DecaySeconds, Total, Left);
       if Limits[I].MaxAttempts <= 0 then Reset := Limits[I].DecaySeconds * 1000;
       Result.Blocked := I;
       Result.MaxAttempts := Limits[I].MaxAttempts;
@@ -333,12 +333,12 @@ end;
 
 function TRateLimiter.Throttle(const Key: string; MaxAttempts, DecaySeconds: Int64): TThrottleResult;
 var
-  L: TLimits;
+  Limits: TLimits;
 begin
-  L := nil;
-  SetLength(L, 1);
-  L[0] := Limit.PerSecond(MaxAttempts, DecaySeconds).By(Key);
-  Result := Throttle('throttle', L);
+  Limits := nil;
+  SetLength(Limits, 1);
+  Limits[0] := Limit.PerSecond(MaxAttempts, DecaySeconds).By(Key);
+  Result := Throttle('throttle', Limits);
 end;
 
 initialization

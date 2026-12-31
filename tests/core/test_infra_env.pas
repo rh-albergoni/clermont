@@ -8,56 +8,56 @@ uses
   Clermont.RateLimiter, Clermont.Log, Clermont.Storage, Clermont.Storage.S3, Clermont.Mail, Clermont.Db, Clermont.Db.MySql, InfraKit;
 
 var
-  V: TStringList;
+  Vars: TStringList;
   Dir, Name: string;
   Server: TProcess;
 
 function Read(const Name, Default: string): string;
 begin
-  Result := V.Values[Name];
+  Result := Vars.Values[Name];
   if Result = '' then Result := Default;
 end;
 
 procedure WrongStore;
 begin
-  V.Values['CACHE_STORE'] := 'nothing';
+  Vars.Values['CACHE_STORE'] := 'nothing';
   Cache.ConfigureFromEnv;
 end;
 
 procedure WrongPort;
 begin
-  V.Values['REDIS_PORT'] := 'abc';
+  Vars.Values['REDIS_PORT'] := 'abc';
   Redis.ConfigureFromEnv;
 end;
 
 begin
   Dir := TempDir('env');
-  V := TStringList.Create;
+  Vars := TStringList.Create;
   Server := Spawn('/usr/bin/redis-server', ['--port', '18261', '--bind', '127.0.0.1', '--appendonly', 'no', '--dir', Dir, '--logfile', Dir + '/r.log']);
   try
     WaitPort(18261);
     BeginScope;
     EnvReader := @Read;
-    V.Values['APP_NAME'] := 'My Store';
-    V.Values['APP_KEY'] := TEncrypter.GenerateKey;
-    V.Values['APP_URL'] := 'https://api.store.test:8443/';
-    V.Values['BCRYPT_ROUNDS'] := '5';
-    V.Values['REDIS_HOST'] := '127.0.0.1';
-    V.Values['REDIS_PORT'] := '18261';
-    V.Values['CACHE_STORE'] := 'redis';
-    V.Values['CACHE_PATH'] := Dir + '/cache';
-    V.Values['CACHE_LIMITER'] := 'array';
-    V.Values['LOG_PATH'] := Dir + '/logs/clermont.log';
-    V.Values['LOG_STACK'] := 'single,daily';
-    V.Values['LOG_LEVEL'] := 'warning';
-    V.Values['APP_ENV'] := 'local';
-    V.Values['STORAGE_PATH'] := Dir + '/storage';
-    V.Values['AWS_BUCKET'] := 'bucket';
-    V.Values['AWS_ACCESS_KEY_ID'] := 'k';
-    V.Values['AWS_SECRET_ACCESS_KEY'] := 's';
-    V.Values['MAIL_MAILER'] := 'array';
-    V.Values['MAIL_PORT'] := '465';
-    V.Values['MAIL_FROM_ADDRESS'] := 'store@store.test';
+    Vars.Values['APP_NAME'] := 'My Store';
+    Vars.Values['APP_KEY'] := TEncrypter.GenerateKey;
+    Vars.Values['APP_URL'] := 'https://api.store.test:8443/';
+    Vars.Values['BCRYPT_ROUNDS'] := '5';
+    Vars.Values['REDIS_HOST'] := '127.0.0.1';
+    Vars.Values['REDIS_PORT'] := '18261';
+    Vars.Values['CACHE_STORE'] := 'redis';
+    Vars.Values['CACHE_PATH'] := Dir + '/cache';
+    Vars.Values['CACHE_LIMITER'] := 'array';
+    Vars.Values['LOG_PATH'] := Dir + '/logs/clermont.log';
+    Vars.Values['LOG_STACK'] := 'single,daily';
+    Vars.Values['LOG_LEVEL'] := 'warning';
+    Vars.Values['APP_ENV'] := 'local';
+    Vars.Values['STORAGE_PATH'] := Dir + '/storage';
+    Vars.Values['AWS_BUCKET'] := 'bucket';
+    Vars.Values['AWS_ACCESS_KEY_ID'] := 'k';
+    Vars.Values['AWS_SECRET_ACCESS_KEY'] := 's';
+    Vars.Values['MAIL_MAILER'] := 'array';
+    Vars.Values['MAIL_PORT'] := '465';
+    Vars.Values['MAIL_FROM_ADDRESS'] := 'store@store.test';
 
     Crypt.ConfigureFromEnv;
     Same(Crypt.Decrypt(Crypt.Encrypt('x')), 'x', 'APP_KEY');
@@ -74,11 +74,11 @@ begin
     Ok((Cache.Store('array').Get('limiter:z').AsInt = 1) and Cache.Missing('limiter:z'), 'CACHE_LIMITER');
     { the real database }
     for Name in TStringArray.Create('DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD') do
-      V.Values[Name] := GetEnvironmentVariable(Name);
+      Vars.Values[Name] := GetEnvironmentVariable(Name);
     Db.ConfigureFromEnv;
     Db.Execute('DROP TABLE IF EXISTS cache');
     Db.Execute(CacheTableSql);
-    V.Values['CACHE_STORE'] := 'database';
+    Vars.Values['CACHE_STORE'] := 'database';
     Cache.ConfigureFromEnv;
     Cache.Forget('e');
     Ok(Cache.Add('e', 3, 60) and (Cache.Get('e').AsInt = 3), 'CACHE_STORE=database');
@@ -104,7 +104,7 @@ begin
   finally
     EnvReader := nil;
     Stop(Server);
-    V.Free;
+    Vars.Free;
   end;
   Finish;
 end.

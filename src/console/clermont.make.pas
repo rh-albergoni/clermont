@@ -26,7 +26,7 @@ function ReadStub(const Name: string): string;
 { create_x_table, create_x -> x, creating; add_y_to_x_table, add_y_to_x, alter_x -> x, altering }
 function GuessTable(const Name: string; out Table: string; out Creating: Boolean): Boolean;
 { create_customers_table -> CreateCustomersTable }
-function Studly(const S: string): string;
+function Studly(const Text: string): string;
 
 { They return the path of the created file. Empty Dir = default project folder }
 function MakeMigration(const Name: string; const Table: string = ''; Creating: Boolean = False; const Dir: string = ''): string;
@@ -56,113 +56,113 @@ end;
 
 function ReadFile_(const FileName: string): string;
 var
-  F: TStringStream;
+  Stream: TStringStream;
 begin
-  F := TStringStream.Create('');
+  Stream := TStringStream.Create('');
   try
-    F.LoadFromFile(FileName);
-    Result := F.DataString;
+    Stream.LoadFromFile(FileName);
+    Result := Stream.DataString;
   finally
-    F.Free;
+    Stream.Free;
   end;
 end;
 
 procedure WriteFile_(const FileName, Text: string);
 var
-  F: TStringStream;
+  Stream: TStringStream;
 begin
   if ExtractFileDir(FileName) <> '' then ForceDirectories(ExtractFileDir(FileName));
-  F := TStringStream.Create(Text);
+  Stream := TStringStream.Create(Text);
   try
-    F.SaveToFile(FileName);
+    Stream.SaveToFile(FileName);
   finally
-    F.Free;
+    Stream.Free;
   end;
 end;
 
 function FillStub(const Text: string; const Pairs: array of string): string;
 var
-  I: Integer;
+  Index: Integer;
 begin
   Result := Text;
-  I := 0;
-  while I < High(Pairs) do
+  Index := 0;
+  while Index < High(Pairs) do
   begin
-    Result := StringReplace(Result, '{{ ' + Pairs[I] + ' }}', Pairs[I + 1], [rfReplaceAll]);
-    Result := StringReplace(Result, '{{' + Pairs[I] + '}}', Pairs[I + 1], [rfReplaceAll]);
-    Inc(I, 2);
+    Result := StringReplace(Result, '{{ ' + Pairs[Index] + ' }}', Pairs[Index + 1], [rfReplaceAll]);
+    Result := StringReplace(Result, '{{' + Pairs[Index] + '}}', Pairs[Index + 1], [rfReplaceAll]);
+    Inc(Index, 2);
   end;
 end;
 
 function ReadStub(const Name: string): string;
 var
-  F, Base: string;
+  FileName, Base: string;
 begin
-  F := InProject('stubs/' + Name + '.stub');
-  if not FileExists(F) then
+  FileName := InProject('stubs/' + Name + '.stub');
+  if not FileExists(FileName) then
   begin
     Base := StubPath;
     if (Base = '') and (GetEnvironmentVariable('CLERMONT_PATH') <> '') then Base := GetEnvironmentVariable('CLERMONT_PATH') + '/stubs';
     if Base = '' then Base := InProject('vendor/clermont/stubs');
-    F := IncludeTrailingPathDelimiter(Base) + Name + '.stub';
+    FileName := IncludeTrailingPathDelimiter(Base) + Name + '.stub';
   end;
-  if not FileExists(F) then raise EMake.Create('Stub not found: ' + F);
-  Result := ReadFile_(F);
+  if not FileExists(FileName) then raise EMake.Create('Stub not found: ' + FileName);
+  Result := ReadFile_(FileName);
 end;
 
-function Studly(const S: string): string;
+function Studly(const Text: string): string;
 var
   I: Integer;
   Up: Boolean;
 begin
   Result := '';
   Up := True;
-  for I := 1 to Length(S) do
-    if S[I] = '_' then Up := True
+  for I := 1 to Length(Text) do
+    if Text[I] = '_' then Up := True
     else
     begin
-      if Up then Result := Result + UpCase(S[I]) else Result := Result + S[I];
+      if Up then Result := Result + UpCase(Text[I]) else Result := Result + Text[I];
       Up := False;
     end;
 end;
 
 { CustomerSeeder -> customer_seeder }
-function Snake(const S: string): string;
+function Snake(const Text: string): string;
 var
   I: Integer;
 begin
   Result := '';
-  for I := 1 to Length(S) do
+  for I := 1 to Length(Text) do
   begin
-    if (S[I] in ['A'..'Z']) and (I > 1) and not (S[I - 1] in ['A'..'Z', '_']) then Result := Result + '_';
-    Result := Result + LowerCase(S[I]);
+    if (Text[I] in ['A'..'Z']) and (I > 1) and not (Text[I - 1] in ['A'..'Z', '_']) then Result := Result + '_';
+    Result := Result + LowerCase(Text[I]);
   end;
 end;
 
-procedure CheckName(const S: string);
+procedure CheckName(const Text: string);
 var
   I: Integer;
 begin
-  if (S = '') or not (S[1] in ['a'..'z', 'A'..'Z']) or (Length(S) > 100) then
+  if (Text = '') or not (Text[1] in ['a'..'z', 'A'..'Z']) or (Length(Text) > 100) then
     raise EMake.Create('Invalid name: start with a letter and use letters, digits and _');
-  for I := 1 to Length(S) do
-    if not (S[I] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+  for I := 1 to Length(Text) do
+    if not (Text[I] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
       raise EMake.Create('Invalid name: use only letters, digits and _');
 end;
 
-function StartsWith(const S, Prefix: string): Boolean;
+function StartsWith(const Text, Prefix: string): Boolean;
 begin
-  Result := Copy(S, 1, Length(Prefix)) = Prefix;
+  Result := Copy(Text, 1, Length(Prefix)) = Prefix;
 end;
 
-function EndsWith(const S, Tail: string): Boolean;
+function EndsWith(const Text, Tail: string): Boolean;
 begin
-  Result := (Length(S) > Length(Tail)) and (Copy(S, Length(S) - Length(Tail) + 1, MaxInt) = Tail);
+  Result := (Length(Text) > Length(Tail)) and (Copy(Text, Length(Text) - Length(Tail) + 1, MaxInt) = Tail);
 end;
 
 function GuessTable(const Name: string; out Table: string; out Creating: Boolean): Boolean;
 var
-  S: string;
+  Text: string;
   Best, At: Integer;
 
   { the last occurrence counts: add_date_added_to_cart_to_customers }
@@ -170,8 +170,8 @@ var
   var
     I: Integer;
   begin
-    for I := Length(S) - Length(Sep) downto 2 do
-      if Copy(S, I, Length(Sep)) = Sep then
+    for I := Length(Text) - Length(Sep) downto 2 do
+      if Copy(Text, I, Length(Sep)) = Sep then
       begin
         if I + Length(Sep) > Best then Best := I + Length(Sep);
         Exit;
@@ -179,22 +179,22 @@ var
   end;
 
 begin
-  S := Name;
-  if EndsWith(S, '_table') then SetLength(S, Length(S) - 6);
-  Creating := StartsWith(S, 'create_');
+  Text := Name;
+  if EndsWith(Text, '_table') then SetLength(Text, Length(Text) - 6);
+  Creating := StartsWith(Text, 'create_');
   At := 0;
-  if Creating or StartsWith(S, 'alter_') or StartsWith(S, 'change_') then At := Pos('_', S) + 1;
+  if Creating or StartsWith(Text, 'alter_') or StartsWith(Text, 'change_') then At := Pos('_', Text) + 1;
   if not Creating then
   begin
     Best := 0;
     Try_('_to_');
     Try_('_in_');
     { "from" is common in column names (valid_from_date): it only counts when the migration removes something }
-    if StartsWith(S, 'remove_') or StartsWith(S, 'delete_') or StartsWith(S, 'drop_') then Try_('_from_');
+    if StartsWith(Text, 'remove_') or StartsWith(Text, 'delete_') or StartsWith(Text, 'drop_') then Try_('_from_');
     if Best > 0 then At := Best;
   end;
   Table := '';
-  if At > 0 then Table := Copy(S, At, MaxInt);
+  if At > 0 then Table := Copy(Text, At, MaxInt);
   Result := Table <> '';
 end;
 
@@ -207,15 +207,15 @@ end;
 
 function FindFiles(const Dir, Mask: string): TStringList;
 var
-  R: TSearchRec;
+  Entry: TSearchRec;
 begin
   Result := TStringList.Create;
-  if FindFirst(Dir + Mask, faAnyFile and not faDirectory, R) = 0 then
+  if FindFirst(Dir + Mask, faAnyFile and not faDirectory, Entry) = 0 then
   begin
     repeat
-      Result.Add(R.Name);
-    until FindNext(R) <> 0;
-    FindClose(R);
+      Result.Add(Entry.Name);
+    until FindNext(Entry) <> 0;
+    FindClose(Entry);
   end;
   Result.CaseSensitive := True;
   Result.Sort;
@@ -234,57 +234,57 @@ end;
 
 function HasFiles(const Dir, Mask: string): Boolean;
 var
-  L: TStringList;
+  Files: TStringList;
 begin
-  L := FindFiles(Dir, Mask);
+  Files := FindFiles(Dir, Mask);
   try
-    Result := L.Count > 0;
+    Result := Files.Count > 0;
   finally
-    L.Free;
+    Files.Free;
   end;
 end;
 
 { a date with no migration in the folder yet, so the order does not depend on the name }
 function FreeStamp(const Dir: string): string;
 var
-  D: TDateTime;
+  Moment: TDateTime;
 begin
-  D := Now;
+  Moment := Now;
   repeat
-    Result := FormatDateTime('yyyy"_"mm"_"dd"_"hhnnss', D);
-    D := D + 1 / 86400;
+    Result := FormatDateTime('yyyy"_"mm"_"dd"_"hhnnss', Moment);
+    Moment := Moment + 1 / 86400;
   until not HasFiles(Dir, 'm' + Result + '_*.pas');
 end;
 
 function SaveMigration(const Stub, Name, Table, Stamp, Dir: string): string;
 var
-  D, S, Full: string;
+  Text, Content, Full: string;
 begin
-  D := MigrationDir(Dir);
-  if HasFiles(D, 'm????_??_??_??????_' + Name + '.pas') then
+  Text := MigrationDir(Dir);
+  if HasFiles(Text, 'm????_??_??_??????_' + Name + '.pas') then
     raise EMake.Create('A migration already exists with the name ' + Name);
-  S := Stamp;
-  if S = '' then S := FreeStamp(D);
-  Full := S + '_' + Name;
-  Result := D + 'm' + Full + '.pas';
+  Content := Stamp;
+  if Content = '' then Content := FreeStamp(Text);
+  Full := Content + '_' + Name;
+  Result := Text + 'm' + Full + '.pas';
   WriteFile_(Result, FillStub(ReadStub(Stub), ['unit', 'm' + Full, 'name', Full, 'class', 'T' + Studly(Name), 'table', Table]));
   if Dir = '' then WriteMigrationIndex;
 end;
 
 function MakeMigration(const Name: string; const Table: string; Creating: Boolean; const Dir: string): string;
 var
-  N, T, Stub: string;
-  C: Boolean;
+  Title, Text, Stub: string;
+  Flag: Boolean;
 begin
-  N := Snake(Trim(Name));
-  CheckName(N);
-  T := Table;
-  C := Creating;
-  if T = '' then GuessTable(N, T, C) else CheckName(T);
+  Title := Snake(Trim(Name));
+  CheckName(Title);
+  Text := Table;
+  Flag := Creating;
+  if Text = '' then GuessTable(Title, Text, Flag) else CheckName(Text);
   Stub := 'migration';
-  if T <> '' then
-    if C then Stub := 'migration.create' else Stub := 'migration.update';
-  Result := SaveMigration(Stub, N, T, '', Dir);
+  if Text <> '' then
+    if Flag then Stub := 'migration.create' else Stub := 'migration.update';
+  Result := SaveMigration(Stub, Title, Text, '', Dir);
 end;
 
 function MakeStockMigration(const Table: string; const Stamp: string; const Dir: string): string;
@@ -320,22 +320,22 @@ end;
 
 function MakeSeeder(const Name: string): string;
 var
-  N: string;
+  Title: string;
 begin
-  N := ClassBase(Name);
-  Result := SaveNew(InProject('database/seeders/' + N + '.pas'), FillStub(ReadStub('seeder'), ['unit', N, 'class', 'T' + N]));
+  Title := ClassBase(Name);
+  Result := SaveNew(InProject('database/seeders/' + Title + '.pas'), FillStub(ReadStub('seeder'), ['unit', Title, 'class', 'T' + Title]));
   WriteSeederIndex;
 end;
 
 function MakeFactory(const Name: string; const Model: string): string;
 var
-  N, M: string;
+  Title, Text: string;
 begin
-  N := ClassBase(Name);
-  if not EndsWith(N, 'Factory') then N := N + 'Factory';
-  if Model <> '' then M := ClassBase(Model) else M := Copy(N, 1, Length(N) - 7);
-  Result := SaveNew(InProject('database/factories/' + N + '.pas'),
-    FillStub(ReadStub('factory'), ['unit', N, 'class', 'T' + N, 'modelUnit', M, 'model', 'T' + M]));
+  Title := ClassBase(Name);
+  if not EndsWith(Title, 'Factory') then Title := Title + 'Factory';
+  if Model <> '' then Text := ClassBase(Model) else Text := Copy(Title, 1, Length(Title) - 7);
+  Result := SaveNew(InProject('database/factories/' + Title + '.pas'),
+    FillStub(ReadStub('factory'), ['unit', Title, 'class', 'T' + Title, 'modelUnit', Text, 'model', 'T' + Text]));
 end;
 
 { ---------- indexes ---------- }
@@ -343,69 +343,69 @@ end;
 procedure WriteIndex(const UnitName_, Source: string; Files: TStringList);
 var
   I: Integer;
-  S, FileName: string;
+  Text, FileName: string;
 begin
-  S := '{ Generated by clermont from ' + Source + '. Do not edit. }'#10'unit ' + UnitName_ + ';'#10#10 +
+  Text := '{ Generated by clermont from ' + Source + '. Do not edit. }'#10'unit ' + UnitName_ + ';'#10#10 +
     '{$mode objfpc}{$H+}'#10#10'interface'#10#10;
   if Files.Count > 0 then
   begin
-    S := S + 'uses'#10;
+    Text := Text + 'uses'#10;
     for I := 0 to Files.Count - 1 do
     begin
-      S := S + '  ' + ChangeFileExt(Files[I], '');
-      if I < Files.Count - 1 then S := S + ','#10 else S := S + ';'#10#10;
+      Text := Text + '  ' + ChangeFileExt(Files[I], '');
+      if I < Files.Count - 1 then Text := Text + ','#10 else Text := Text + ';'#10#10;
     end;
   end;
-  S := S + 'implementation'#10#10'end.'#10;
+  Text := Text + 'implementation'#10#10'end.'#10;
   FileName := InProject('bootstrap/cache/' + LowerCase(UnitName_) + '.pas');
   { with no change, the file date stays and nothing is recompiled }
-  if FileExists(FileName) and (ReadFile_(FileName) = S) then Exit;
-  WriteFile_(FileName, S);
+  if FileExists(FileName) and (ReadFile_(FileName) = Text) then Exit;
+  WriteFile_(FileName, Text);
 end;
 
 procedure WriteMigrationIndex;
 var
-  L: TStringList;
+  Files: TStringList;
   I: Integer;
 begin
-  L := FindFiles(MigrationDir(''), '*.pas');
+  Files := FindFiles(MigrationDir(''), '*.pas');
   try
-    for I := L.Count - 1 downto 0 do
-      if not IsMigrationFile(L[I]) then L.Delete(I);
-    WriteIndex('Migrations', 'database/migrations', L);
+    for I := Files.Count - 1 downto 0 do
+      if not IsMigrationFile(Files[I]) then Files.Delete(I);
+    WriteIndex('Migrations', 'database/migrations', Files);
   finally
-    L.Free;
+    Files.Free;
   end;
 end;
 
 procedure WriteSeederIndex;
 var
-  L: TStringList;
+  Files: TStringList;
 begin
-  L := FindFiles(IncludeTrailingPathDelimiter(InProject('database/seeders')), '*.pas');
+  Files := FindFiles(IncludeTrailingPathDelimiter(InProject('database/seeders')), '*.pas');
   try
-    WriteIndex('Seeders', 'database/seeders', L);
+    WriteIndex('Seeders', 'database/seeders', Files);
   finally
-    L.Free;
+    Files.Free;
   end;
 end;
 
 function PruneMigrations: Integer;
 var
-  L: TStringList;
+  Files: TStringList;
   I: Integer;
 begin
   Result := 0;
-  L := FindFiles(MigrationDir(''), '*.pas');
+  Files := FindFiles(MigrationDir(''), '*.pas');
   try
-    for I := 0 to L.Count - 1 do
-      if IsMigrationFile(L[I]) then
+    for I := 0 to Files.Count - 1 do
+      if IsMigrationFile(Files[I]) then
       begin
-        if not DeleteFile(MigrationDir('') + L[I]) then raise EMake.Create('Could not delete ' + L[I]);
+        if not DeleteFile(MigrationDir('') + Files[I]) then raise EMake.Create('Could not delete ' + Files[I]);
         Inc(Result);
       end;
   finally
-    L.Free;
+    Files.Free;
   end;
   WriteMigrationIndex;
 end;
@@ -417,46 +417,46 @@ begin
   CliInfo(What + ' [' + FileName + '] created');
 end;
 
-function CmdMigration(const O: TOptions): Integer;
+function CmdMigration(const Options: TOptions): Integer;
 var
-  T: string;
-  C: Boolean;
+  Table: string;
+  Flag: Boolean;
 begin
-  if O.Arg(0) = '' then raise EMake.Create('Enter the name: make:migration create_customers_table');
-  T := O.Value('table');
-  C := O.Has('create');
-  if O.Value('create') <> '' then T := O.Value('create');
-  Created('Migration', MakeMigration(O.Arg(0), T, C, O.Value('path')));
+  if Options.Arg(0) = '' then raise EMake.Create('Enter the name: make:migration create_customers_table');
+  Table := Options.Value('table');
+  Flag := Options.Has('create');
+  if Options.Value('create') <> '' then Table := Options.Value('create');
+  Created('Migration', MakeMigration(Options.Arg(0), Table, Flag, Options.Value('path')));
   Result := 0;
 end;
 
-function CmdSeeder(const O: TOptions): Integer;
+function CmdSeeder(const Options: TOptions): Integer;
 begin
-  if O.Arg(0) = '' then raise EMake.Create('Enter the name: make:seeder CustomerSeeder');
-  Created('Seeder', MakeSeeder(O.Arg(0)));
+  if Options.Arg(0) = '' then raise EMake.Create('Enter the name: make:seeder CustomerSeeder');
+  Created('Seeder', MakeSeeder(Options.Arg(0)));
   Result := 0;
 end;
 
-function CmdFactory(const O: TOptions): Integer;
+function CmdFactory(const Options: TOptions): Integer;
 begin
-  if O.Arg(0) = '' then raise EMake.Create('Enter the name: make:factory CustomerFactory');
-  Created('Factory', MakeFactory(O.Arg(0), O.Value('model')));
+  if Options.Arg(0) = '' then raise EMake.Create('Enter the name: make:factory CustomerFactory');
+  Created('Factory', MakeFactory(Options.Arg(0), Options.Value('model')));
   Result := 0;
 end;
 
-function CmdCacheTable(const O: TOptions): Integer;
+function CmdCacheTable(const Options: TOptions): Integer;
 begin
   Created('Migration', MakeStockMigration('cache'));
   Result := 0;
 end;
 
-function CmdQueueTable(const O: TOptions): Integer;
+function CmdQueueTable(const Options: TOptions): Integer;
 begin
   Created('Migration', MakeStockMigration('jobs'));
   Result := 0;
 end;
 
-function CmdNotificationsTable(const O: TOptions): Integer;
+function CmdNotificationsTable(const Options: TOptions): Integer;
 begin
   Created('Migration', MakeStockMigration('notifications'));
   Result := 0;

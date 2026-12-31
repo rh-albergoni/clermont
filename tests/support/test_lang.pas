@@ -25,14 +25,14 @@ end;
 
 procedure WriteText(const FileName, Text: string);
 var
-  F: TFileStream;
+  Stream: TFileStream;
 begin
   ForceDirectories(ExtractFilePath(FileName));
-  F := TFileStream.Create(FileName, fmCreate);
+  Stream := TFileStream.Create(FileName, fmCreate);
   try
-    if Text <> '' then F.WriteBuffer(Text[1], Length(Text));
+    if Text <> '' then Stream.WriteBuffer(Text[1], Length(Text));
   finally
-    F.Free;
+    Stream.Free;
   end;
 end;
 
@@ -42,22 +42,22 @@ var
   Other: string;
 
   { the placeholders of one translation must exist in the other }
-  procedure SameMarks(const Key, A, B: string);
+  procedure SameMarks(const Key, Left, Right: string);
   var
-    P, Q: PChar;
-    M: string;
+    Cursor, Scan: PChar;
+    Text: string;
   begin
-    P := PChar(A);
-    while P^ <> #0 do
+    Cursor := PChar(Left);
+    while Cursor^ <> #0 do
     begin
-      if (P^ = ':') and (P[1] in ['a'..'z']) then
+      if (Cursor^ = ':') and (Cursor[1] in ['a'..'z']) then
       begin
-        Q := P + 1;
-        while Q^ in ['a'..'z', '_'] do Inc(Q);
-        SetString(M, P, Q - P);
-        Check(Pos(M, B) > 0, Key + ' without ' + M);
+        Scan := Cursor + 1;
+        while Scan^ in ['a'..'z', '_'] do Inc(Scan);
+        SetString(Text, Cursor, Scan - Cursor);
+        Check(Pos(Text, Right) > 0, Key + ' without ' + Text);
       end;
-      Inc(P);
+      Inc(Cursor);
     end;
   end;
 
@@ -91,13 +91,13 @@ end;
 
 procedure Plurals;
 var
-  L: string;
+  Line: string;
 begin
-  L := '{0} None|{1} One|[2,19] Some (:count)|[20,*] Many';
-  Same(TransChoice(L, 0), 'None', 'plural 0');
-  Same(TransChoice(L, 1), 'One', 'plural 1');
-  Same(TransChoice(L, 5), 'Some (5)', 'plural 5');
-  Same(TransChoice(L, 20), 'Many', 'plural 20');
+  Line := '{0} None|{1} One|[2,19] Some (:count)|[20,*] Many';
+  Same(TransChoice(Line, 0), 'None', 'plural 0');
+  Same(TransChoice(Line, 1), 'One', 'plural 1');
+  Same(TransChoice(Line, 5), 'Some (5)', 'plural 5');
+  Same(TransChoice(Line, 20), 'Many', 'plural 20');
   Same(TransChoice('One apple|:count apples', 1), 'One apple', 'singular');
   Same(TransChoice('One apple|:count apples', 0), '0 apples', 'zero');
   Same(TransChoice('One apple|:count apples', 7), '7 apples', 'plural');
@@ -114,7 +114,7 @@ end;
 
 procedure Locales;
 var
-  A: TStringArray;
+  Available: TStringArray;
 begin
   BeginScope;
   Check(Lang.SetLocale('en-US'), 'en-US becomes en');
@@ -138,28 +138,28 @@ begin
   Same(Lang.Preferred(''), '', 'empty');
   Same(Lang.Preferred(StringOfChar(',', 100000)), '', 'hostile');
   Same(Lang.Preferred(StringOfChar('a', 100000) + ';q=99999999999999999999'), '', 'hostile 2');
-  A := Lang.Available;
-  Same(string.Join(',', A), 'en,pt_BR', 'Available');
+  Available := Lang.Available;
+  Same(string.Join(',', Available), 'en,pt_BR', 'Available');
   WriteLn('ok locales');
 end;
 
 procedure Files;
 var
   Dir, Bad: string;
-  D: TJson;
-  F: TStringList;
+  Data: TJson;
+  Lines: TStringList;
 begin
   Dir := IncludeTrailingPathDelimiter(GetTempDir) + 'fw_lang_' + IntToStr(GetProcessID);
   Same(IntToStr(Lang.Publish(Dir)), '11', 'Publish writes the files');
   Same(IntToStr(Lang.Publish(Dir)), '0', 'Publish does not replace existing files');
-  F := TStringList.Create;
-  F.LoadFromFile(Dir + '/pt_BR/validation.json');
+  Lines := TStringList.Create;
+  Lines.LoadFromFile(Dir + '/pt_BR/validation.json');
   BeginScope;
-  D := ParseJson(F.Text);
-  Same(D.Find('required').AsString, 'O campo :attribute é obrigatório.', 'published file');
-  Check((D.Find('attributes') <> nil) and (D.Find('custom') <> nil), 'sections to fill in');
+  Data := ParseJson(Lines.Text);
+  Same(Data.Find('required').AsString, 'O campo :attribute é obrigatório.', 'published file');
+  Check((Data.Find('attributes') <> nil) and (Data.Find('custom') <> nil), 'sections to fill in');
   EndScope;
-  F.Free;
+  Lines.Free;
   Lang.Load(Dir);
   Same(Trans('validation.min.string', ['attribute', 'x', 'min', 3]), 'O campo x deve ter no mínimo 3 caracteres.', 'round trip');
 
@@ -222,15 +222,15 @@ const
   Locales: array[0..2] of string = ('pt_BR', 'en', 'es');
   Texts: array[0..2] of string = ('Oi, x', 'Hi, x', 'Hola, x');
 var
-  I, K: Integer;
+  I, Index: Integer;
 begin
   for I := 1 to 20000 do
   begin
-    K := (Id + I) mod 3;
+    Index := (Id + I) mod 3;
     BeginScope;
-    Lang.SetLocale(Locales[K]);
-    if Trans('messages.hello', ['name', 'x']) <> Texts[K] then Inc(Bad);
-    if Lang.Locale <> Locales[K] then Inc(Bad);
+    Lang.SetLocale(Locales[Index]);
+    if Trans('messages.hello', ['name', 'x']) <> Texts[Index] then Inc(Bad);
+    if Lang.Locale <> Locales[Index] then Inc(Bad);
     EndScope;
     if Lang.Locale <> 'pt_BR' then Inc(Bad);
   end;
@@ -239,23 +239,23 @@ end;
 
 procedure Threads;
 var
-  W: array[0..5] of TWorker;
+  Workers: array[0..5] of TWorker;
   I, Bad: Integer;
 begin
   Bad := 0;
-  for I := 0 to High(W) do
+  for I := 0 to High(Workers) do
   begin
-    W[I] := TWorker.Create(True);
-    W[I].Id := I;
-    W[I].Start;
+    Workers[I] := TWorker.Create(True);
+    Workers[I].Id := I;
+    Workers[I].Start;
   end;
   { reloading while threads read must not crash any of them }
   for I := 1 to 20 do Lang.AddLines('pt_BR', ['messages.extra' + IntToStr(I), 'x']);
-  for I := 0 to High(W) do
+  for I := 0 to High(Workers) do
   begin
-    W[I].WaitFor;
-    Inc(Bad, W[I].Bad);
-    W[I].Free;
+    Workers[I].WaitFor;
+    Inc(Bad, Workers[I].Bad);
+    Workers[I].Free;
   end;
   Same(IntToStr(Bad), '0', '6 threads, each in its own locale');
   WriteLn('ok threads');

@@ -20,7 +20,7 @@ type
 
 var
   Dir, Waiting: string;
-  P: array[0..3] of TProcess;
+  Processes: array[0..3] of TProcess;
 
 constructor TWelcome.Create(const AName: string);
 begin
@@ -54,22 +54,22 @@ begin
   Result.TimeoutMs := 5000;
 end;
 
-function Received(const Mode: string; N: Integer): TJson;
+function Received(const Mode: string; Count: Integer): TJson;
 var
-  S: TStringStream;
+  Stream: TStringStream;
 begin
-  S := TStringStream.Create('');
+  Stream := TStringStream.Create('');
   try
-    S.LoadFromFile(Dir + '/' + Mode + '/' + IntToStr(N) + '.json');
-    Result := ParseJson(S.DataString);
+    Stream.LoadFromFile(Dir + '/' + Mode + '/' + IntToStr(Count) + '.json');
+    Result := ParseJson(Stream.DataString);
   finally
-    S.Free;
+    Stream.Free;
   end;
 end;
 
-function Part(J: TJson; I: Integer; const Field: string): string;
+function Part(Json: TJson; Index: Integer; const Field: string): string;
 begin
-  Result := StringReplace(Arr.GetString(J, 'parts.' + IntToStr(I) + '.' + Field), #13#10, #10, [rfReplaceAll]);
+  Result := StringReplace(Arr.GetString(Json, 'parts.' + IntToStr(Index) + '.' + Field), #13#10, #10, [rfReplaceAll]);
 end;
 
 procedure Inject; begin Mail.Raw('a@b.com'#13#10'RCPT TO:<x@y.z>', 's', 't'); end;
@@ -97,39 +97,39 @@ end;
 
 procedure Messages;
 var
-  J: TJson;
-  M: TMailable;
-  S: string;
+  Json: TJson;
+  Mailable: TMailable;
+  Raw: string;
 begin
-  M := TWelcome.Create('Joe');
-  Mail.ToAddress('anna@x.test', 'Anna Araújo').ToAddress('beth@x.test').Cc('carl@x.test', 'Silva, Carl "C"').Bcc('hidden@x.test').Bcc('ANNA@x.test').Send(M);
-  J := Received('starttls', 1);
-  Same(Arr.GetString(J, 'from') + Arr.GetString(J, 'to') + Arr.GetString(J, 'tls') + Arr.GetString(J, 'auth') + Arr.GetString(J, 'flaws'),
+  Mailable := TWelcome.Create('Joe');
+  Mail.ToAddress('anna@x.test', 'Anna Araújo').ToAddress('beth@x.test').Cc('carl@x.test', 'Silva, Carl "C"').Bcc('hidden@x.test').Bcc('ANNA@x.test').Send(Mailable);
+  Json := Received('starttls', 1);
+  Same(Arr.GetString(Json, 'from') + Arr.GetString(Json, 'to') + Arr.GetString(Json, 'tls') + Arr.GetString(Json, 'auth') + Arr.GetString(Json, 'flaws'),
     'app@app.test["anna@x.test","beth@x.test","carl@x.test","hidden@x.test"]trueuser[]', 'envelope with STARTTLS and login');
-  Same(Arr.GetString(J, 'hdr.subject'), 'Hello, Joe! Welcome to our café management platform for orders, billing and à la carte menus 🎉', 'long subject with accents and emoji');
-  Same(Arr.GetString(J, 'hdr.from') + '|' + Arr.GetString(J, 'hdr.to') + '|' + Arr.GetString(J, 'hdr.cc') + '|' + Arr.GetString(J, 'hdr.reply-to') + '|' + Arr.GetString(J, 'hdr.x-order'),
+  Same(Arr.GetString(Json, 'hdr.subject'), 'Hello, Joe! Welcome to our café management platform for orders, billing and à la carte menus 🎉', 'long subject with accents and emoji');
+  Same(Arr.GetString(Json, 'hdr.from') + '|' + Arr.GetString(Json, 'hdr.to') + '|' + Arr.GetString(Json, 'hdr.cc') + '|' + Arr.GetString(Json, 'hdr.reply-to') + '|' + Arr.GetString(Json, 'hdr.x-order'),
     'Façade <app@app.test>|Anna Araújo <anna@x.test>, beth@x.test|"Silva, Carl \"C\"" <carl@x.test>|"Support, Team" <support@app.test>|42', 'headers');
-  Ok(not Str.Contains(Arr.GetString(J, 'raw'), 'hidden'), 'Bcc does not appear in the message');
-  Same(Arr.GetString(J, 'tree'), '["multipart/mixed","multipart/alternative","text/plain","multipart/related","text/html","image/png","application/pdf"]', 'MIME structure');
-  Same(Part(J, 0, 'body'), 'Hi & hello, Joe'#10'Line 1'#10'Line 2', 'plain text from the HTML');
-  Ok(Str.Contains(Part(J, 1, 'body'), '<h1>Hi &amp; hello, Joe</h1>'), 'HTML');
-  Same(Part(J, 2, 'cid') + Part(J, 2, 'disp') + Str.FromBase64(Part(J, 2, 'body')), '<logo>inline'#$89'PNG'#0#1#2, 'embedded image');
-  Same(Part(J, 3, 'name') + Part(J, 3, 'disp') + Str.FromBase64(Part(J, 3, 'body')), 'résumé "final".pdfattachment%PDF-'#0#255'content', 'attachment with an accented name');
-  Ok(Arr.GetInt(J, 'longest_line') <= 78, 'short lines (' + Arr.GetString(J, 'longest_line') + ')');
+  Ok(not Str.Contains(Arr.GetString(Json, 'raw'), 'hidden'), 'Bcc does not appear in the message');
+  Same(Arr.GetString(Json, 'tree'), '["multipart/mixed","multipart/alternative","text/plain","multipart/related","text/html","image/png","application/pdf"]', 'MIME structure');
+  Same(Part(Json, 0, 'body'), 'Hi & hello, Joe'#10'Line 1'#10'Line 2', 'plain text from the HTML');
+  Ok(Str.Contains(Part(Json, 1, 'body'), '<h1>Hi &amp; hello, Joe</h1>'), 'HTML');
+  Same(Part(Json, 2, 'cid') + Part(Json, 2, 'disp') + Str.FromBase64(Part(Json, 2, 'body')), '<logo>inline'#$89'PNG'#0#1#2, 'embedded image');
+  Same(Part(Json, 3, 'name') + Part(Json, 3, 'disp') + Str.FromBase64(Part(Json, 3, 'body')), 'résumé "final".pdfattachment%PDF-'#0#255'content', 'attachment with an accented name');
+  Ok(Arr.GetInt(Json, 'longest_line') <= 78, 'short lines (' + Arr.GetString(Json, 'longest_line') + ')');
 
   Mail.ToAddress('a@x.test').Send(TOther.Create);
-  J := Received('starttls', 2);
-  Same(Part(J, 0, 'body'), '.dot at the start'#10'..two'#10'.'#10'finish', 'lines with a dot');
+  Json := Received('starttls', 2);
+  Same(Part(Json, 0, 'body'), '.dot at the start'#10'..two'#10'.'#10'finish', 'lines with a dot');
 
   { texts from outside do not create headers }
-  M := TMailable.Create;
-  M.Subject('hi'#13#10'Bcc: victim@x.test'#10#10'body').From('app@app.test', 'Name'#13#10'X-Evil: 1').Text('t');
-  M.Attach('a'#13#10'X-Evil: 2.txt', 'x').Header('X-Free', 'v'#13#10'X-Evil: 3');
-  Mail.ToAddress('a@x.test', 'Z'#10'X-Evil: 4').Send(M);
-  J := Received('starttls', 3);
-  S := Arr.GetString(J, 'raw');
-  Ok((Pos(#10'X-Evil', S) = 0) and (Pos(#10'Bcc', S) = 0) and (Arr.GetString(J, 'to') = '["a@x.test"]') and
-    (Arr.GetString(J, 'hdr.subject') = 'hi  Bcc: victim@x.test  body'), 'header injection through subject, name and attachment');
+  Mailable := TMailable.Create;
+  Mailable.Subject('hi'#13#10'Bcc: victim@x.test'#10#10'body').From('app@app.test', 'Name'#13#10'X-Evil: 1').Text('t');
+  Mailable.Attach('a'#13#10'X-Evil: 2.txt', 'x').Header('X-Free', 'v'#13#10'X-Evil: 3');
+  Mail.ToAddress('a@x.test', 'Z'#10'X-Evil: 4').Send(Mailable);
+  Json := Received('starttls', 3);
+  Raw := Arr.GetString(Json, 'raw');
+  Ok((Pos(#10'X-Evil', Raw) = 0) and (Pos(#10'Bcc', Raw) = 0) and (Arr.GetString(Json, 'to') = '["a@x.test"]') and
+    (Arr.GetString(Json, 'hdr.subject') = 'hi  Bcc: victim@x.test  body'), 'header injection through subject, name and attachment');
   Raises(@Inject, EMail, 'injection in the address');
   Raises(@InjectList, EMail, 'list in a single address');
   Raises(@InjectBigger, EMail, 'SMTP parameter in the address');
@@ -141,23 +141,23 @@ end;
 
 procedure Servers;
 var
-  J: TJson;
-  C: TMailConfig;
+  Json: TJson;
+  Settings: TMailConfig;
 begin
   Permanent('nobody@x.test', True, 'permanent rejection (5xx)');
   Permanent('full@x.test', False, 'temporary rejection (4xx)');
   Mail.Mailer('smtps').Raw('a@x.test', 'direct', 'x');
-  J := Received('smtps', 1);
-  Ok(Arr.GetBool(J, 'tls') and (Arr.GetString(J, 'auth') = 'user'), 'SMTPS');
+  Json := Received('smtps', 1);
+  Ok(Arr.GetBool(Json, 'tls') and (Arr.GetString(Json, 'auth') = 'user'), 'SMTPS');
   Mail.Mailer('login').Raw('a@x.test', 'login', 'x');
   Ok(Arr.GetString(Received('login', 1), 'auth') = 'user', 'AUTH LOGIN');
-  C := Conf(18254);
-  C.Username := '';
-  C.AlwaysTo := 'staging@x.test';
-  Mail.AddMailer('nologin', C);
+  Settings := Conf(18254);
+  Settings.Username := '';
+  Settings.AlwaysTo := 'staging@x.test';
+  Mail.AddMailer('nologin', Settings);
   Mail.Mailer('nologin').ToAddress('customer@real.test').Cc('other@real.test').Send(TOther.Create);
-  J := Received('login', 2);
-  Same(Arr.GetString(J, 'to') + Arr.GetString(J, 'hdr.to') + Arr.GetString(J, 'auth', '-'), '["staging@x.test"]staging@x.test-', 'AlwaysTo and no login');
+  Json := Received('login', 2);
+  Same(Arr.GetString(Json, 'to') + Arr.GetString(Json, 'hdr.to') + Arr.GetString(Json, 'auth', '-'), '["staging@x.test"]staging@x.test-', 'AlwaysTo and no login');
   Raises(@WrongPassword, EMailTransport, 'wrong password', '535');
   Raises(@WithoutServer, EMailTransport, 'server down');
   Raises(@RequireTls, EMail, 'requires TLS and the server does not have it', 'STARTTLS');
@@ -172,13 +172,13 @@ end;
 
 procedure QueueAndTests;
 var
-  J: TJson;
+  Json: TJson;
 begin
   MailQueueHook := @Keep;
   Mail.ToAddress('waiting@x.test').Bcc('b@x.test').Later(60, TWelcome.Create('Waiting'), 'emails');
   Mail.SendPayload(Waiting);
-  J := Received('starttls', 4);
-  Ok((Arr.GetString(J, 'to') = '["waiting@x.test","b@x.test"]') and Str.Contains(Arr.GetString(J, 'hdr.subject'), 'Waiting'), 'delivery through the queue');
+  Json := Received('starttls', 4);
+  Ok((Arr.GetString(Json, 'to') = '["waiting@x.test","b@x.test"]') and Str.Contains(Arr.GetString(Json, 'hdr.subject'), 'Waiting'), 'delivery through the queue');
   Mail.Fake;
   Mail.AssertNothingSent;
   Mail.ToAddress('x@y.test').Send(TOther.Create);
@@ -208,26 +208,26 @@ end;
 
 procedure Configure;
 var
-  C: TMailConfig;
+  Settings: TMailConfig;
 begin
-  C := Conf(18251);
-  C.CaFile := Dir + '/ca.pem';
-  Mail.AddMailer('smtp', C);
+  Settings := Conf(18251);
+  Settings.CaFile := Dir + '/ca.pem';
+  Mail.AddMailer('smtp', Settings);
   Mail.SetDefault('smtp');
-  C.Password := 'no';
-  Mail.AddMailer('wrong', C);
-  C := Conf(18251);
-  Mail.AddMailer('noca', C);
-  C := Conf(18252);
-  C.CaFile := Dir + '/ca.pem';
-  C.Encryption := 'smtps';
-  Mail.AddMailer('smtps', C);
-  C := Conf(18254);
-  Mail.AddMailer('login', C);
-  C.Encryption := 'tls';
-  Mail.AddMailer('require', C);
-  C := Conf(18299);
-  Mail.AddMailer('dead', C);
+  Settings.Password := 'no';
+  Mail.AddMailer('wrong', Settings);
+  Settings := Conf(18251);
+  Mail.AddMailer('noca', Settings);
+  Settings := Conf(18252);
+  Settings.CaFile := Dir + '/ca.pem';
+  Settings.Encryption := 'smtps';
+  Mail.AddMailer('smtps', Settings);
+  Settings := Conf(18254);
+  Mail.AddMailer('login', Settings);
+  Settings.Encryption := 'tls';
+  Mail.AddMailer('require', Settings);
+  Settings := Conf(18299);
+  Mail.AddMailer('dead', Settings);
 end;
 
 var
@@ -241,7 +241,7 @@ begin
   for I := 0 to 2 do
   begin
     ForceDirectories(Dir + '/' + Modes[I]);
-    P[I] := Spawn('/usr/bin/env', ['python3', '-I', FixturesDir + 'smtp.py', IntToStr(Ports[I]), Modes[I], Dir + '/' + Modes[I], Dir + '/localhost-all.pem']);
+    Processes[I] := Spawn('/usr/bin/env', ['python3', '-I', FixturesDir + 'smtp.py', IntToStr(Ports[I]), Modes[I], Dir + '/' + Modes[I], Dir + '/localhost-all.pem']);
   end;
   try
     BeginScope;
@@ -254,7 +254,7 @@ begin
     Ok(InThreads(5, @Parallel) and FileExists(Dir + '/starttls/55.json'), '50 messages in 5 threads');
     EndScope;
   finally
-    for I := 0 to 2 do Stop(P[I]);
+    for I := 0 to 2 do Stop(Processes[I]);
   end;
   Finish;
 end.

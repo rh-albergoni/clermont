@@ -13,30 +13,30 @@ begin
   Result := T(List.Items[Index]);
 end;
 
-function TCollection.TGroups.At(I: Integer): TCollection;
+function TCollection.TGroups.At(Index: Integer): TCollection;
 begin
-  Result := TCollection(FItems[I]);
+  Result := TCollection(FItems[Index]);
 end;
 
 function TCollection.TGroups.Get(const Key: TDbValue): TCollection;
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := IndexOf(Key);
-  if I < 0 then Result := nil else Result := TCollection(FItems[I]);
+  Position := IndexOf(Key);
+  if Position < 0 then Result := nil else Result := TCollection(FItems[Position]);
 end;
 
-function TCollection.TKeyed.At(I: Integer): T;
+function TCollection.TKeyed.At(Index: Integer): T;
 begin
-  Result := T(FItems[I]);
+  Result := T(FItems[Index]);
 end;
 
 function TCollection.TKeyed.Get(const Key: TDbValue): T;
 var
-  I: Integer;
+  Position: Integer;
 begin
-  I := IndexOf(Key);
-  if I < 0 then Result := nil else Result := T(FItems[I]);
+  Position := IndexOf(Key);
+  if Position < 0 then Result := nil else Result := T(FItems[Position]);
 end;
 
 class function TCollection.DefaultClass: TModelClass;
@@ -44,9 +44,9 @@ begin
   Result := TModelClass(Pointer(T));
 end;
 
-function TCollection.At(I: Integer): T;
+function TCollection.At(Index: Integer): T;
 begin
-  Result := T(GetItem(I));
+  Result := T(GetItem(Index));
 end;
 
 function TCollection.GetEnumerator: TEnum;
@@ -80,9 +80,9 @@ begin
   if Result = nil then raise EModelNotFound.Create(404, 'Record not found');
 end;
 
-function TCollection.FirstWhere(const Col: string; const V: TDbValue): T;
+function TCollection.FirstWhere(const Col: string; const Value: TDbValue): T;
 begin
-  Result := Where(Col, V).First;
+  Result := Where(Col, Value).First;
 end;
 
 function TCollection.Push(Item: T): TCollection;
@@ -195,28 +195,28 @@ begin
   for I := 0 to Count - 1 do Result.Add('', Func(T(GetItem(I))));
 end;
 
-function TCollection.Where(const Col: string; const V: TDbValue): TCollection;
+function TCollection.Where(const Col: string; const Value: TDbValue): TCollection;
 begin
   Result := TCollection(NewLike);
-  DoWhere(Result, Col, '=', V);
+  DoWhere(Result, Col, '=', Value);
 end;
 
-function TCollection.Where(const Col, Op: string; const V: TDbValue): TCollection;
+function TCollection.Where(const Col, Op: string; const Value: TDbValue): TCollection;
 begin
   Result := TCollection(NewLike);
-  DoWhere(Result, Col, Op, V);
+  DoWhere(Result, Col, Op, Value);
 end;
 
-function TCollection.WhereIn(const Col: string; const V: array of TDbValue): TCollection;
+function TCollection.WhereIn(const Col: string; const Values: array of TDbValue): TCollection;
 begin
   Result := TCollection(NewLike);
-  DoWhereIn(Result, Col, V, False);
+  DoWhereIn(Result, Col, Values, False);
 end;
 
-function TCollection.WhereNotIn(const Col: string; const V: array of TDbValue): TCollection;
+function TCollection.WhereNotIn(const Col: string; const Values: array of TDbValue): TCollection;
 begin
   Result := TCollection(NewLike);
-  DoWhereIn(Result, Col, V, True);
+  DoWhereIn(Result, Col, Values, True);
 end;
 
 function TCollection.WhereNull(const Col: string): TCollection;
@@ -251,22 +251,22 @@ begin
   DoUnique(Result, Col);
 end;
 
-function TCollection.Take(N: Integer): TCollection;
+function TCollection.Take(Value: Integer): TCollection;
 begin
   Result := TCollection(NewLike);
-  if N < 0 then DoSlice(Result, N, -N) else DoSlice(Result, 0, N);
+  if Value < 0 then DoSlice(Result, Value, -Value) else DoSlice(Result, 0, Value);
 end;
 
-function TCollection.Skip(N: Integer): TCollection;
+function TCollection.Skip(Value: Integer): TCollection;
 begin
   Result := TCollection(NewLike);
-  DoSlice(Result, N, Count);
+  DoSlice(Result, Value, Count);
 end;
 
-function TCollection.Slice(From, N: Integer): TCollection;
+function TCollection.Slice(From, Value: Integer): TCollection;
 begin
   Result := TCollection(NewLike);
-  DoSlice(Result, From, N);
+  DoSlice(Result, From, Value);
 end;
 
 function TCollection.Reverse: TCollection;
@@ -326,16 +326,16 @@ end;
 
 function TCollection.Chunk(Size: Integer): TChunks;
 var
-  N: Integer;
+  Value: Integer;
 begin
   Result := nil;
   if Size < 1 then raise EModel.Create('Chunk size must be greater than zero');
-  N := 0;
-  while N < Count do
+  Value := 0;
+  while Value < Count do
   begin
     SetLength(Result, Length(Result) + 1);
-    Result[High(Result)] := Slice(N, Size);
-    Inc(N, Size);
+    Result[High(Result)] := Slice(Value, Size);
+    Inc(Value, Size);
   end;
 end;
 

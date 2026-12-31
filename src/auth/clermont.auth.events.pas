@@ -37,14 +37,14 @@ const
   Classes: array[TAuthEvent] of TEventClass = (TLogin, TLogout, TFailed, TLockout, TRegistered, TPasswordReset,
     TPasswordResetLinkSent, TVerified);
 
-procedure Fire(Kind: TAuthEvent; U: TAuthenticatable; const Guard: string);
+procedure Fire(Kind: TAuthEvent; User: TAuthenticatable; const Guard: string);
 var
-  E: TAuthenticationEvent;
+  Event: TAuthenticationEvent;
 begin
-  E := TAuthenticationEvent(Classes[Kind].Create);
-  E.FUser := U;
-  E.FGuard := Guard;
-  E.Dispatch;
+  Event := TAuthenticationEvent(Classes[Kind].Create);
+  Event.FUser := User;
+  Event.FGuard := Guard;
+  Event.Dispatch;
 end;
 
 initialization

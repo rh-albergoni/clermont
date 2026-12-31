@@ -20,7 +20,7 @@ type
     FCreatedAt, FUpdatedAt, FDeletedAt: TDateTime;
     FOrders: TCollection<TOrder>;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
@@ -39,7 +39,7 @@ type
     FCode: string;
     FCustomer: TCustomer;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property CustomerId: Int64 read FCustomerId write FCustomerId;
@@ -68,27 +68,27 @@ type
 
 var
   Failures: Integer = 0;
-  R: TResponse;
+  Reply: TResponse;
 
-procedure Ok(C: Boolean; const N: string; const Extra: string = '');
+procedure Ok(Condition: Boolean; const Name: string; const Extra: string = '');
 begin
-  if C then WriteLn('ok    ', N) else begin WriteLn('FAILURE ', N, '  ', Extra); Inc(Failures); end;
+  if Condition then WriteLn('ok    ', Name) else begin WriteLn('FAILURE ', Name, '  ', Extra); Inc(Failures); end;
 end;
 
-class procedure TCustomer.Configure(M: TModelInfo);
+class procedure TCustomer.Configure(Model: TModelInfo);
 begin
-  M.Table('a_customers');
-  M.Fillable(['name', 'email', 'password', 'document']);
-  M.Hidden(['password', 'deleted_at']);
-  M.Casts(['password', 'hashed', 'document', 'encrypted']);
-  M.SoftDeletes;
+  Model.Table('a_customers');
+  Model.Fillable(['name', 'email', 'password', 'document']);
+  Model.Hidden(['password', 'deleted_at']);
+  Model.Casts(['password', 'hashed', 'document', 'encrypted']);
+  Model.SoftDeletes;
 end;
 
-class procedure TOrder.Configure(M: TModelInfo);
+class procedure TOrder.Configure(Model: TModelInfo);
 begin
-  M.Table('a_orders');
-  M.Unguarded;
-  M.RouteKey('code');
+  Model.Table('a_orders');
+  Model.Unguarded;
+  Model.RouteKey('code');
 end;
 
 function TOrderResource.ToArray: TJson;
@@ -117,56 +117,56 @@ function TCustomerController.Plan(Request: TRequest): TObject; begin Result := T
 
 procedure Routes;
 var
-  C: TCustomerController;
+  Controller: TCustomerController;
 begin
-  C := Route.Controller<TCustomerController>;
-  Route.Get('/customers', C.Index);
-  Route.Post('/customers', C.Store);
-  Route.Get<TCustomer>('/customers/{customer}', C.Show);
-  Route.Delete<TCustomer>('/customers/{customer}', C.Destroy);
-  Route.Get<TCustomer, TOrder>('/customers/{customer}/orders/{order}', C.Order).ScopeBindings;
-  Route.Get('/raw', C.Raw);
-  Route.Get('/plan', C.Plan);
+  Controller := Route.Controller<TCustomerController>;
+  Route.Get('/customers', Controller.Index);
+  Route.Post('/customers', Controller.Store);
+  Route.Get<TCustomer>('/customers/{customer}', Controller.Show);
+  Route.Delete<TCustomer>('/customers/{customer}', Controller.Destroy);
+  Route.Get<TCustomer, TOrder>('/customers/{customer}/orders/{order}', Controller.Order).ScopeBindings;
+  Route.Get('/raw', Controller.Raw);
+  Route.Get('/plan', Controller.Plan);
 end;
 
 procedure Ask(const Method, Url: string; const Body: string = '');
 begin
-  R := App.Handle(Method, Url, Body, ['Host', 'x.com', 'Accept', 'application/json', 'Content-Type', 'application/json']);
+  Reply := App.Handle(Method, Url, Body, ['Host', 'x.com', 'Accept', 'application/json', 'Content-Type', 'application/json']);
 end;
 
-procedure V(const N, Method, Url: string; Status: Integer; const Expected: string; const Body: string = '');
+procedure CheckStatus(const Name, Method, Url: string; Status: Integer; const Expected: string; const Body: string = '');
 begin
   Ask(Method, Url, Body);
-  Ok((R.Status = Status) and ((Expected = '*') or (R.Content = Expected)), N, IntToStr(R.Status) + ' ' + R.Content);
+  Ok((Reply.Status = Status) and ((Expected = '*') or (Reply.Content = Expected)), Name, IntToStr(Reply.Status) + ' ' + Reply.Content);
 end;
 
 procedure All;
 var
-  C: TCustomer;
+  Customer: TCustomer;
 begin
-  V('store with a resource', 'POST', '/customers', 201, '{"data":{"id":1,"name":"Anna"}}', '{"name":"Anna","email":"a@x","password":"secret","document":"123","id":77}');
-  Ok(Pos('X-New: 1', R.Headers) > 0, 'resource header', R.Headers);
-  C := TCustomer.Find(1);
-  Ok(Hash.Check('secret', C.Password) and (C.Document = '123'), 'hashed and encrypted hooked up');
+  CheckStatus('store with a resource', 'POST', '/customers', 201, '{"data":{"id":1,"name":"Anna"}}', '{"name":"Anna","email":"a@x","password":"secret","document":"123","id":77}');
+  Ok(Pos('X-New: 1', Reply.Headers) > 0, 'resource header', Reply.Headers);
+  Customer := TCustomer.Find(1);
+  Ok(Hash.Check('secret', Customer.Password) and (Customer.Document = '123'), 'hashed and encrypted hooked up');
   Ok(Crypt.Decrypt(Db.Scalar('SELECT document FROM a_customers', []).AsText) = '123', 'encrypted in the database');
   Ask('POST', '/customers', '{"name":"Other","email":"a@x"}');
-  Ok((R.Status = 409) and (Pos('a@x', R.Content) = 0), 'duplicate unique key becomes 409, without showing the value', IntToStr(R.Status) + R.Content);
+  Ok((Reply.Status = 409) and (Pos('a@x', Reply.Content) = 0), 'duplicate unique key becomes 409, without showing the value', IntToStr(Reply.Status) + Reply.Content);
   TOrder.New(['customer_id', 1, 'code', 'P1']); TOrder.New(['customer_id', 1, 'code', 'P2']);
   TCustomer.New(['name', 'Beth']); TCustomer.New(['name', 'Carl']); TOrder.New(['customer_id', 4, 'code', 'P3']);
-  V('show with relation', 'GET', '/customers/1', 200, '{"data":{"id":1,"name":"Anna","orders":[{"code":"P1"},{"code":"P2"}]}}');
-  V('missing model', 'GET', '/customers/99', 404, '*');
-  V('id that is not a number', 'GET', '/customers/1abc', 404, '*');
-  V('child of the right parent', 'GET', '/customers/1/orders/P2', 200, '{"id":2,"customer_id":1,"code":"P2"}');
-  V('child of another parent', 'GET', '/customers/1/orders/P3', 404, '*');
+  CheckStatus('show with relation', 'GET', '/customers/1', 200, '{"data":{"id":1,"name":"Anna","orders":[{"code":"P1"},{"code":"P2"}]}}');
+  CheckStatus('missing model', 'GET', '/customers/99', 404, '*');
+  CheckStatus('id that is not a number', 'GET', '/customers/1abc', 404, '*');
+  CheckStatus('child of the right parent', 'GET', '/customers/1/orders/P2', 200, '{"id":2,"customer_id":1,"code":"P2"}');
+  CheckStatus('child of another parent', 'GET', '/customers/1/orders/P3', 404, '*');
   Ask('GET', '/customers?page=2&sort=name%20x');
-  Ok(Pos('{"data":[{"id":4,"name":"Carl","orders":[{"code":"P3"}]}],"links":{"first":"http://x.com/customers?sort=name%20x&page=1","last":"http://x.com/customers?sort=name%20x&page=2","prev":"http://x.com/customers?sort=name%20x&page=1","next":null}', R.Content) = 1, 'page from the query, path and repeated query', R.Content);
-  Ok((Pos('"label":"&laquo; Previous"', R.Content) > 0) and (Pos('"label":"Pr\u', R.Content) = 0), 'labels in the locale', R.Content);
-  Ask('GET', '/customers?page=-5'); Ok(Pos('"current_page":1', R.Content) > 0, 'invalid page becomes 1');
-  Ask('GET', '/customers?page[]=1'); Ok(R.Status = 200, 'page as a list does not break', R.Content);
-  V('direct collection', 'GET', '/raw', 200, '[{"id":1,"name":"Anna"},{"id":3,"name":"Beth"},{"id":4,"name":"Carl"}]');
-  Ask('GET', '/plan'); Ok(Pos('{"current_page":1,"data":[{"code":"P1"}],"first_page_url":"http://x.com/plan?page=1"', R.Content) = 1, 'direct paginator', R.Content);
-  V('delete', 'DELETE', '/customers/1', 204, '');
-  V('deleted one is gone from the binding', 'GET', '/customers/1', 404, '*');
+  Ok(Pos('{"data":[{"id":4,"name":"Carl","orders":[{"code":"P3"}]}],"links":{"first":"http://x.com/customers?sort=name%20x&page=1","last":"http://x.com/customers?sort=name%20x&page=2","prev":"http://x.com/customers?sort=name%20x&page=1","next":null}', Reply.Content) = 1, 'page from the query, path and repeated query', Reply.Content);
+  Ok((Pos('"label":"&laquo; Previous"', Reply.Content) > 0) and (Pos('"label":"Pr\u', Reply.Content) = 0), 'labels in the locale', Reply.Content);
+  Ask('GET', '/customers?page=-5'); Ok(Pos('"current_page":1', Reply.Content) > 0, 'invalid page becomes 1');
+  Ask('GET', '/customers?page[]=1'); Ok(Reply.Status = 200, 'page as a list does not break', Reply.Content);
+  CheckStatus('direct collection', 'GET', '/raw', 200, '[{"id":1,"name":"Anna"},{"id":3,"name":"Beth"},{"id":4,"name":"Carl"}]');
+  Ask('GET', '/plan'); Ok(Pos('{"current_page":1,"data":[{"code":"P1"}],"first_page_url":"http://x.com/plan?page=1"', Reply.Content) = 1, 'direct paginator', Reply.Content);
+  CheckStatus('delete', 'DELETE', '/customers/1', 204, '');
+  CheckStatus('deleted one is gone from the binding', 'GET', '/customers/1', 404, '*');
 end;
 
 begin

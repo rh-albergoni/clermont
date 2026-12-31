@@ -82,32 +82,32 @@ end;
 
 { ---------- files ---------- }
 
-{ collects in L the .pas/.inc files of Dir (with a trailing slash), or only those with extension Ext; path relative to Root }
-procedure Scan(const Root, Dir: string; Deep: Boolean; L: TStringList; const Ext: string = '');
+{ collects in Lines the .pas/.inc files of Dir (with a trailing slash), or only those with extension Ext; path relative to Root }
+procedure Scan(const Root, Dir: string; Deep: Boolean; Lines: TStringList; const Ext: string = '');
 var
-  R: TSearchRec;
+  CurrentEntry: TSearchRec;
 begin
-  if FindFirst(Root + Dir + '*', faAnyFile, R) <> 0 then
+  if FindFirst(Root + Dir + '*', faAnyFile, CurrentEntry) <> 0 then
   begin
-    FindClose(R);
+    FindClose(CurrentEntry);
     Exit;
   end;
   repeat
-    if (R.Name = '') or (R.Name[1] = '.') then Continue;
-    if (R.Attr and faDirectory) <> 0 then
+    if (CurrentEntry.Name = '') or (CurrentEntry.Name[1] = '.') then Continue;
+    if (CurrentEntry.Attr and faDirectory) <> 0 then
     begin
-      if Deep then Scan(Root, Dir + R.Name + '/', True, L, Ext);
+      if Deep then Scan(Root, Dir + CurrentEntry.Name + '/', True, Lines, Ext);
     end
     else if Ext <> '' then
     begin
-      if CompareText(ExtractFileExt(R.Name), Ext) = 0 then L.Add(Dir + R.Name);
+      if CompareText(ExtractFileExt(CurrentEntry.Name), Ext) = 0 then Lines.Add(Dir + CurrentEntry.Name);
     end
     else
-      case LowerCase(ExtractFileExt(R.Name)) of
-        '.pas', '.inc', '.pp': L.Add(Dir + R.Name);
+      case LowerCase(ExtractFileExt(CurrentEntry.Name)) of
+        '.pas', '.inc', '.pp': Lines.Add(Dir + CurrentEntry.Name);
       end;
-  until FindNext(R) <> 0;
-  FindClose(R);
+  until FindNext(CurrentEntry) <> 0;
+  FindClose(CurrentEntry);
 end;
 
 { folder of the generated units }
@@ -118,63 +118,63 @@ begin
 end;
 
 { app source files, without the generated ones }
-procedure ProjectFiles(L: TStringList; WithTests: Boolean);
+procedure ProjectFiles(Lines: TStringList; WithTests: Boolean);
 begin
-  L.CaseSensitive := True;
-  Scan(BasePath, 'app/', True, L);
-  Scan(BasePath, 'bootstrap/', False, L);
-  Scan(BasePath, 'config/', True, L);
-  Scan(BasePath, 'database/', True, L);
-  Scan(BasePath, 'routes/', True, L);
-  if WithTests then Scan(BasePath, 'tests/', True, L);
-  L.Sort;
+  Lines.CaseSensitive := True;
+  Scan(BasePath, 'app/', True, Lines);
+  Scan(BasePath, 'bootstrap/', False, Lines);
+  Scan(BasePath, 'config/', True, Lines);
+  Scan(BasePath, 'database/', True, Lines);
+  Scan(BasePath, 'routes/', True, Lines);
+  if WithTests then Scan(BasePath, 'tests/', True, Lines);
+  Lines.Sort;
 end;
 
 function FindUnit(const UnitName: string): string;
 var
-  L: TStringList;
+  FileName: TStringList;
   I: Integer;
 begin
   Result := '';
-  L := TStringList.Create;
+  FileName := TStringList.Create;
   try
-    ProjectFiles(L, True);
-    for I := 0 to L.Count - 1 do
-      if CompareText(ChangeFileExt(ExtractFileName(L[I]), ''), UnitName) = 0 then Exit(L[I]);
+    ProjectFiles(FileName, True);
+    for I := 0 to FileName.Count - 1 do
+      if CompareText(ChangeFileExt(ExtractFileName(FileName[I]), ''), UnitName) = 0 then Exit(FileName[I]);
   finally
-    L.Free;
+    FileName.Free;
   end;
 end;
 
 { 'tests/Feature/Api/X.pas' -> 'CustomerTest', 'Feature/Api': the suite name in the results }
 function TestFolders: string;
 var
-  L: TStringList;
+  FileName: TStringList;
   I: Integer;
 begin
   Result := '';
-  L := TStringList.Create;
+  FileName := TStringList.Create;
   try
-    L.CaseSensitive := True;
-    Scan(BasePath, 'tests/', True, L);
-    L.Sort;
-    for I := 0 to L.Count - 1 do
+    FileName.CaseSensitive := True;
+    Scan(BasePath, 'tests/', True, FileName);
+    FileName.Sort;
+    for I := 0 to FileName.Count - 1 do
     begin
-      if (LowerCase(ExtractFileExt(L[I])) <> '.pas') or (ExtractFilePath(L[I]) = 'tests/') then Continue;
+      if (LowerCase(ExtractFileExt(FileName[I])) <> '.pas') or (ExtractFilePath(FileName[I]) = 'tests/') then Continue;
       if Result <> '' then Result := Result + ',';
-      Result := Result + #10'    ''' + ChangeFileExt(ExtractFileName(L[I]), '') + ''', ''' +
-        Copy(ExcludeTrailingPathDelimiter(ExtractFilePath(L[I])), 7, MaxInt) + '''';
+      Result := Result + #10'    ''' + ChangeFileExt(ExtractFileName(FileName[I]), '') + ''', ''' +
+        Copy(ExcludeTrailingPathDelimiter(ExtractFilePath(FileName[I])), 7, MaxInt) + '''';
     end;
   finally
-    L.Free;
+    FileName.Free;
   end;
 end;
 
 procedure WriteAutoload(Mode: TBuildMode);
 var
-  L, All: TStringList;
+  Lines, All: TStringList;
   Folders: TStringArray;
-  Folder, Text, FileName, S: string;
+  Folder, Text, FileName, Content: string;
   I: Integer;
 begin
   Folders := nil;
@@ -194,15 +194,15 @@ begin
   try
     for Folder in Folders do
     begin
-      L := TStringList.Create;
+      Lines := TStringList.Create;
       try
-        L.CaseSensitive := True;
-        Scan(BasePath, Folder + '/', True, L);
-        L.Sort;
-        for I := 0 to L.Count - 1 do
-          if LowerCase(ExtractFileExt(L[I])) = '.pas' then All.Add(ChangeFileExt(ExtractFileName(L[I]), ''));
+        Lines.CaseSensitive := True;
+        Scan(BasePath, Folder + '/', True, Lines);
+        Lines.Sort;
+        for I := 0 to Lines.Count - 1 do
+          if LowerCase(ExtractFileExt(Lines[I])) = '.pas' then All.Add(ChangeFileExt(ExtractFileName(Lines[I]), ''));
       finally
-        L.Free;
+        Lines.Free;
       end;
     end;
     Text := '{ Generated by clermont: do not edit. Brings into the program the units that register themselves. }'#10 +
@@ -210,9 +210,9 @@ begin
     for I := 0 to All.Count - 1 do
     begin
       if I = 0 then Text := Text + #10'uses'#10;
-      S := ',';
-      if I = All.Count - 1 then S := ';';
-      Text := Text + '  ' + All[I] + S + #10;
+      Content := ',';
+      if I = All.Count - 1 then Content := ';';
+      Text := Text + '  ' + All[I] + Content + #10;
     end;
     if (Mode in TestModes) and (TestFolders <> '') then
       Text := Text + #10'initialization'#10'  RegisterTestFolders([' + TestFolders + ']);'#10;
@@ -230,24 +230,24 @@ begin
 end;
 
 { two units with the same name: the compiler would use one of them without warning }
-procedure CheckDuplicates(L: TStringList);
+procedure CheckDuplicates(FileName: TStringList);
 var
   Seen: TStringList;
-  I, K: Integer;
+  I, Position: Integer;
   Name: string;
 begin
   Seen := TStringList.Create;
   try
     Seen.Sorted := True;
     Seen.CaseSensitive := False;
-    for I := 0 to L.Count - 1 do
+    for I := 0 to FileName.Count - 1 do
     begin
-      if (L[I] = 'bootstrap/app.pas') or (LowerCase(ExtractFileExt(L[I])) <> '.pas') then Continue;
-      Name := ChangeFileExt(ExtractFileName(L[I]), '');
-      K := Seen.IndexOf(Name);
-      if K >= 0 then
+      if (FileName[I] = 'bootstrap/app.pas') or (LowerCase(ExtractFileExt(FileName[I])) <> '.pas') then Continue;
+      Name := ChangeFileExt(ExtractFileName(FileName[I]), '');
+      Position := Seen.IndexOf(Name);
+      if Position >= 0 then
         raise EProject.CreateFmt('Two units are named %s: %s and %s. Rename one of them.',
-          [Name, L[PtrInt(Seen.Objects[K])], L[I]]);
+          [Name, FileName[PtrInt(Seen.Objects[Position])], FileName[I]]);
       Seen.AddObject(Name, TObject(PtrInt(I)));
     end;
   finally
@@ -276,60 +276,60 @@ begin
 end;
 {$else}
 var
-  R: TSearchRec;
+  Entry: TSearchRec;
 begin
   Result := '';
-  if FindFirst(FileName, faAnyFile, R) = 0 then
-    Result := FileName + ' ' + IntToStr(R.Time) + ' ' + IntToStr(R.Size) + #10;
-  FindClose(R);
+  if FindFirst(FileName, faAnyFile, Entry) = 0 then
+    Result := FileName + ' ' + IntToStr(Entry.Time) + ' ' + IntToStr(Entry.Size) + #10;
+  FindClose(Entry);
 end;
 {$endif}
 
 function Fingerprint(Mode: TBuildMode): string;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
   Result := ModeFlags[Mode] + ' ' + GetEnvironmentVariable('FPC_EXTRA') + ' ' + GetEnvironmentVariable('MORMOT') + #10;
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    ProjectFiles(L, Mode in TestModes);
-    for I := 0 to L.Count - 1 do Result := Result + StatLine(BasePath(L[I]));
-    L.Clear;
-    Scan(FrameworkPath, 'src/', True, L);
-    L.Sort;
-    for I := 0 to L.Count - 1 do Result := Result + StatLine(FrameworkPath(L[I]));
+    ProjectFiles(Lines, Mode in TestModes);
+    for I := 0 to Lines.Count - 1 do Result := Result + StatLine(BasePath(Lines[I]));
+    Lines.Clear;
+    Scan(FrameworkPath, 'src/', True, Lines);
+    Lines.Sort;
+    for I := 0 to Lines.Count - 1 do Result := Result + StatLine(FrameworkPath(Lines[I]));
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
 { what the app reads on startup, with no need to recompile: .env and translations }
 function RuntimeFiles: string;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
   Result := StatLine(BasePath('.env'));
   if GetEnvironmentVariable('APP_ENV') <> '' then
     Result := Result + StatLine(BasePath('.env.' + GetEnvironmentVariable('APP_ENV')));
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    Scan(BasePath, 'lang/', True, L, '.json');
-    L.Sort;
-    for I := 0 to L.Count - 1 do Result := Result + StatLine(BasePath(L[I]));
+    Scan(BasePath, 'lang/', True, Lines, '.json');
+    Lines.Sort;
+    for I := 0 to Lines.Count - 1 do Result := Result + StatLine(BasePath(Lines[I]));
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
 { ---------- compiling ---------- }
 
-procedure AddWords(P: TStrings; const S: string);
+procedure AddWords(Lines: TStrings; const Text: string);
 var
   Item: string;
 begin
-  for Item in SplitCommandLine(S) do P.Add(Item);
+  for Item in SplitCommandLine(Text) do Lines.Add(Item);
 end;
 
 { is fpc in the PATH? On a production server, usually not }
@@ -344,19 +344,19 @@ procedure ShowMessage(Line: string);
 const
   NotFound = 'Identifier not found "';
 var
-  P: Integer;
+  Position: Integer;
   FileName, Name: string;
 begin
-  P := Pos('(', Line);
-  if P > 1 then
+  Position := Pos('(', Line);
+  if Position > 1 then
   begin
-    FileName := FindUnit(ChangeFileExt(ExtractFileName(Copy(Line, 1, P - 1)), ''));
-    if FileName <> '' then Line := FileName + Copy(Line, P, MaxInt);
+    FileName := FindUnit(ChangeFileExt(ExtractFileName(Copy(Line, 1, Position - 1)), ''));
+    if FileName <> '' then Line := FileName + Copy(Line, Position, MaxInt);
   end;
   WriteLn(StdErr, Line);
-  P := Pos(NotFound, Line);
-  if P = 0 then Exit;
-  Name := Copy(Line, P + Length(NotFound), MaxInt);
+  Position := Pos(NotFound, Line);
+  if Position = 0 then Exit;
+  Name := Copy(Line, Position + Length(NotFound), MaxInt);
   Name := Copy(Name, 1, Pos('"', Name) - 1);
   if (Length(Name) < 2) or not (UpCase(Name[1]) in ['T', 'E']) then Exit;
   FileName := FindUnit(Copy(Name, 2, MaxInt));
@@ -364,58 +364,58 @@ begin
     WriteLn(StdErr, '  -> ', Name, ' is in ', FileName, ': add ', ChangeFileExt(ExtractFileName(FileName), ''), ' to uses');
 end;
 
-function RunCompiler(Mode: TBuildMode; L: TStringList; Verbose: Boolean): Boolean;
+function RunCompiler(Mode: TBuildMode; Lines: TStringList; Verbose: Boolean): Boolean;
 var
-  P: TProcess;
+  Process: TProcess;
   Dirs, Output_: TStringList;
-  I, N: Integer;
-  Dir, M, Line, NewBinary: string;
+  I, Count: Integer;
+  Dir, Folder, Line, NewBinary: string;
   Buffer: array[0..8191] of Byte;
   Text: TStringStream;
 begin
-  M := Mormot;
+  Folder := Mormot;
   NewBinary := BuildPath(Mode, 'app.new');
-  P := TProcess.Create(nil);
+  Process := TProcess.Create(nil);
   Dirs := TStringList.Create;
   Output_ := TStringList.Create;
   Text := TStringStream.Create('');
   try
-    P.Executable := FindCompiler;
-    P.CurrentDirectory := BasePath;
-    P.Parameters.Add('-l-');
-    P.Parameters.Add('-v0ew');
-    AddWords(P.Parameters, ModeFlags[Mode]);
-    AddWords(P.Parameters, GetEnvironmentVariable('FPC_EXTRA'));
+    Process.Executable := FindCompiler;
+    Process.CurrentDirectory := BasePath;
+    Process.Parameters.Add('-l-');
+    Process.Parameters.Add('-v0ew');
+    AddWords(Process.Parameters, ModeFlags[Mode]);
+    AddWords(Process.Parameters, GetEnvironmentVariable('FPC_EXTRA'));
     { app folders first, so a project unit wins over an FCL one with the same name }
     Dirs.CaseSensitive := True;
-    for I := 0 to L.Count - 1 do
+    for I := 0 to Lines.Count - 1 do
     begin
-      Dir := ExtractFilePath(L[I]);
+      Dir := ExtractFilePath(Lines[I]);
       if (Dir <> 'bootstrap/') and (Dirs.IndexOf(Dir) < 0) then Dirs.Add(Dir);
     end;
     Dirs.Add(CacheDir(Mode));
     { the last -Fu is the first one searched }
     for Dir in MormotFolders do
-      if DirectoryExists(M + Dir) then P.Parameters.Add('-Fu' + M + Dir);
-    P.Parameters.Add('-Fi' + M);
-    P.Parameters.Add('-Fi' + M + 'core');
-    P.Parameters.Add('-Fi' + M + 'net');
-    P.Parameters.Add('-Fu' + FrameworkPath('src/*'));
-    P.Parameters.Add('-Fi' + FrameworkPath('src/*'));
-    for I := 0 to Dirs.Count - 1 do P.Parameters.Add('-Fu' + ExcludeTrailingPathDelimiter(Dirs[I]));
-    P.Parameters.Add('-FU' + ExcludeTrailingPathDelimiter(BuildPath(Mode, 'units')));
-    P.Parameters.Add('-o' + NewBinary);
-    P.Parameters.Add(CacheDir(Mode) + 'main.pas');
-    if Verbose then WriteLn(P.Executable, ' ', StringReplace(Trim(P.Parameters.Text), #10, ' ', [rfReplaceAll]));
-    P.Options := [poUsePipes, poStderrToOutPut];
+      if DirectoryExists(Folder + Dir) then Process.Parameters.Add('-Fu' + Folder + Dir);
+    Process.Parameters.Add('-Fi' + Folder);
+    Process.Parameters.Add('-Fi' + Folder + 'core');
+    Process.Parameters.Add('-Fi' + Folder + 'net');
+    Process.Parameters.Add('-Fu' + FrameworkPath('src/*'));
+    Process.Parameters.Add('-Fi' + FrameworkPath('src/*'));
+    for I := 0 to Dirs.Count - 1 do Process.Parameters.Add('-Fu' + ExcludeTrailingPathDelimiter(Dirs[I]));
+    Process.Parameters.Add('-FU' + ExcludeTrailingPathDelimiter(BuildPath(Mode, 'units')));
+    Process.Parameters.Add('-o' + NewBinary);
+    Process.Parameters.Add(CacheDir(Mode) + 'main.pas');
+    if Verbose then WriteLn(Process.Executable, ' ', StringReplace(Trim(Process.Parameters.Text), #10, ' ', [rfReplaceAll]));
+    Process.Options := [poUsePipes, poStderrToOutPut];
     DeleteFile(NewBinary);
-    P.Execute;
+    Process.Execute;
     repeat
-      N := P.Output.Read(Buffer, SizeOf(Buffer));
-      if N > 0 then Text.WriteBuffer(Buffer, N);
-    until N <= 0;
-    P.WaitOnExit;
-    Result := (P.ExitCode = 0) and FileExists(NewBinary);
+      Count := Process.Output.Read(Buffer, SizeOf(Buffer));
+      if Count > 0 then Text.WriteBuffer(Buffer, Count);
+    until Count <= 0;
+    Process.WaitOnExit;
+    Result := (Process.ExitCode = 0) and FileExists(NewBinary);
     Output_.Text := Text.DataString;
     for Line in Output_ do
     begin
@@ -443,7 +443,7 @@ begin
         WriteLn(StdErr, '  -> The mORMot 2 static libraries are missing: run bin/install-mormot and use the two exports it shows (see docs/en/installation.md).');
     end;
   finally
-    P.Free;
+    Process.Free;
     Dirs.Free;
     Output_.Free;
     Text.Free;
@@ -499,7 +499,7 @@ end;
 
 function Build(Mode: TBuildMode; Force: Boolean; Verbose: Boolean): Boolean;
 var
-  L: TStringList;
+  Lines: TStringList;
   Print, StampFile: string;
   {$ifdef unix}Lock: cint;{$endif}
 begin
@@ -526,16 +526,16 @@ begin
     Print := Fingerprint(Mode);
     if not Force and FileExists(BinaryPath(Mode)) and FileExists(StampFile) and (ReadFile(StampFile) = Print) then
       Exit(True);
-    L := TStringList.Create;
+    Lines := TStringList.Create;
     try
-      ProjectFiles(L, Mode in TestModes);
-      CheckDuplicates(L);
+      ProjectFiles(Lines, Mode in TestModes);
+      CheckDuplicates(Lines);
       WriteLn(StdErr, 'Compiling (', ModeNames[Mode], ')...');
       if FileExists(StampFile) then DropStale(Mode, ReadFile(StampFile), Print);
-      Result := RunCompiler(Mode, L, Verbose);
+      Result := RunCompiler(Mode, Lines, Verbose);
       if Result then WriteFile(StampFile, Print);
     finally
-      L.Free;
+      Lines.Free;
     end;
   {$ifdef unix}
   finally
@@ -556,8 +556,8 @@ function ExecApp(Mode: TBuildMode; const Args: TStringArray; const AppEnv: strin
 var
   List: array of AnsiString;
   Vars: array of PAnsiChar;
-  Known, EnvLine, S: AnsiString;
-  I, N: Integer;
+  Known, EnvLine, Name: AnsiString;
+  I, Count: Integer;
 begin
   Flush(Output);
   Flush(StdErr);
@@ -568,25 +568,25 @@ begin
   for I := 0 to High(Args) do List[I + 1] := Args[I];
   { if you mistype "make:modle", the suggestion comes from the app, which does not know the tool's commands }
   Known := 'CLERMONT_TOOL_COMMANDS=';
-  for S in Cli.Names do Known := Known + S + ' ';
+  for Name in Cli.Names do Known := Known + Name + ' ';
   EnvLine := 'APP_ENV=' + AppEnv;
   Vars := nil;
   I := 0;
-  N := 0;
+  Count := 0;
   while envp[I] <> nil do
   begin
     if (AppEnv = '') or (StrLComp(envp[I], 'APP_ENV=', 8) <> 0) then
     begin
-      SetLength(Vars, N + 1);
-      Vars[N] := envp[I];
-      Inc(N);
+      SetLength(Vars, Count + 1);
+      Vars[Count] := envp[I];
+      Inc(Count);
     end;
     Inc(I);
   end;
-  SetLength(Vars, N + 3);
-  Vars[N] := PAnsiChar(Known);
-  if AppEnv <> '' then Vars[N + 1] := PAnsiChar(EnvLine) else Vars[N + 1] := nil;
-  Vars[N + 2] := nil;
+  SetLength(Vars, Count + 3);
+  Vars[Count] := PAnsiChar(Known);
+  if AppEnv <> '' then Vars[Count + 1] := PAnsiChar(EnvLine) else Vars[Count + 1] := nil;
+  Vars[Count + 2] := nil;
   { the app takes over this process: signals, terminal and exit code just work }
   fpExecVE(BinaryPath(Mode), ArrayStringToPPChar(List, 0), @Vars[0]);
   raise EProject.Create('Could not run ' + BinaryPath(Mode) + ': ' + SysErrorMessage(fpGetErrno));
@@ -609,8 +609,8 @@ end;
 
 function Watch(Mode: TBuildMode; const Args: TStringArray): Integer;
 var
-  P: TProcess;
-  Print, S: string;
+  Process: TProcess;
+  Print, Text: string;
 
   function Snapshot: string;
   begin
@@ -619,26 +619,26 @@ var
 
   procedure Start;
   begin
-    P := TProcess.Create(nil);
-    P.Executable := BinaryPath(Mode);
-    P.CurrentDirectory := BasePath;
-    for S in Args do P.Parameters.Add(S);
-    P.Execute;
+    Process := TProcess.Create(nil);
+    Process.Executable := BinaryPath(Mode);
+    Process.CurrentDirectory := BasePath;
+    for Text in Args do Process.Parameters.Add(Text);
+    Process.Execute;
   end;
 
   procedure Stop;
   begin
-    if P = nil then Exit;
-    if P.Running then
+    if Process = nil then Exit;
+    if Process.Running then
     begin
-      {$ifdef unix}fpKill(P.ProcessID, SIGTERM);{$else}P.Terminate(0);{$endif}
-      P.WaitOnExit;
+      {$ifdef unix}fpKill(Process.ProcessID, SIGTERM);{$else}Process.Terminate(0);{$endif}
+      Process.WaitOnExit;
     end;
-    FreeAndNil(P);
+    FreeAndNil(Process);
   end;
 
 begin
-  P := nil;
+  Process := nil;
   {$ifdef unix}
   fpSignal(SIGINT, @OnSignal);
   fpSignal(SIGTERM, @OnSignal);
@@ -649,20 +649,20 @@ begin
     while not Interrupted do
     begin
       Sleep(500);
-      if (P <> nil) and not P.Running then
+      if (Process <> nil) and not Process.Running then
       begin
         if Interrupted then Break;
-        WriteLn(StdErr, 'The server stopped (code ', P.ExitCode, '). Waiting for a change...');
-        FreeAndNil(P);
+        WriteLn(StdErr, 'The server stopped (code ', Process.ExitCode, '). Waiting for a change...');
+        FreeAndNil(Process);
       end;
-      S := Snapshot;
-      if S = Print then Continue;
+      Text := Snapshot;
+      if Text = Print then Continue;
       { waits for the editor to finish saving }
       repeat
-        Print := S;
+        Print := Text;
         Sleep(150);
-        S := Snapshot;
-      until (S = Print) or Interrupted;
+        Text := Snapshot;
+      until (Text = Print) or Interrupted;
       if Interrupted then Break;
       { if it does not compile, the previous version stays up }
       try

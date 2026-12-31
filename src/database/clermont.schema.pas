@@ -1,8 +1,8 @@
 { Database structure.
-    T := Schema.Create('customers');   creates
-    T := Schema.Table('customers');    alters
+    Table := Schema.Create('customers');   creates
+    Table := Schema.Table('customers');    alters
   There are no closures: the SQL runs by itself before the next query on this thread, at the end of the migration, or
-  right away with T.Build. Name differences: string() -> Str, set() -> SetOf. }
+  right away with Table.Build. Name differences: string() -> Str, set() -> SetOf. }
 unit Clermont.Schema;
 
 {$mode objfpc}{$H+}
@@ -155,10 +155,10 @@ type
     procedure DropMorphs(const Name: string; const IndexName: string = '');
 
     { ---- table options ---- }
-    procedure Engine(const S: string);
-    procedure Charset(const S: string);
-    procedure Collation(const S: string);
-    procedure Comment(const S: string);
+    procedure Engine(const Name: string);
+    procedure Charset(const Name: string);
+    procedure Collation(const Name: string);
+    procedure Comment(const Content: string);
     { only exists on the current connection }
     procedure Temporary;
 
@@ -283,7 +283,7 @@ function Raw(const Sql: string): TRawSql;
 { ---- used by the Migrator ---- }
 
 { replaces the Schema of this thread; nil goes back to the default. Returns the previous one }
-function UseSchema(S: TSchema): TSchema;
+function UseSchema(Schema: TSchema): TSchema;
 { forgets what is pending (after an error) and resets the count }
 procedure ResetSchemaQueue;
 { structure statements run since the last ResetSchemaQueue }
@@ -359,13 +359,13 @@ end;
 { ---------- queue ---------- }
 
 { only to show in --pretend }
-function WithValues(D: TDbDialect; const Sql: string; const Params: TDbValues): string;
+function WithValues(Dialect: TDbDialect; const Sql: string; const Params: TDbValues): string;
 var
-  I, N: Integer;
+  I, Count: Integer;
   Quote: Char;
 begin
   Result := '';
-  N := 0;
+  Count := 0;
   Quote := #0;
   for I := 1 to Length(Sql) do
   begin
@@ -374,22 +374,22 @@ begin
       if Sql[I] = Quote then Quote := #0;
     end
     else if Sql[I] in ['''', '"', '`'] then Quote := Sql[I]
-    else if (Sql[I] = '?') and (N <= High(Params)) then
+    else if (Sql[I] = '?') and (Count <= High(Params)) then
     begin
-      case Params[N].Kind of
+      case Params[Count].Kind of
         dkNull: Result := Result + 'NULL';
-        dkInt, dkUInt, dkBool, dkFloat, dkDecimal: Result := Result + Params[N].AsText;
+        dkInt, dkUInt, dkBool, dkFloat, dkDecimal: Result := Result + Params[Count].AsText;
       else
-        Result := Result + D.QuoteText(Params[N].AsText);
+        Result := Result + Dialect.QuoteText(Params[Count].AsText);
       end;
-      Inc(N);
+      Inc(Count);
       Continue;
     end;
     Result := Result + Sql[I];
   end;
 end;
 
-procedure ExecuteStep(S: TStep);
+procedure ExecuteStep(Step: TStep);
 
   procedure Exec(const Sql: string);
   begin
@@ -399,7 +399,7 @@ procedure ExecuteStep(S: TStep);
       Exit;
     end;
     try
-      S.Owner.FDb.Execute(Sql);
+      Step.Owner.FDb.Execute(Sql);
     except
       on E: EDb do
       begin
@@ -411,27 +411,27 @@ procedure ExecuteStep(S: TStep);
   end;
 
 var
-  L: TStringArray;
+  Items: TStringArray;
   I: Integer;
-  R: TRawStep;
+  RawStep: TRawStep;
 begin
-  if S.Work is TBlueprint then
+  if Step.Work is TBlueprint then
   begin
-    TBlueprint(S.Work).IsBuilt := True;
-    L := S.Owner.FDb.Dialect.CompileTable(TBlueprint(S.Work));
-    for I := 0 to High(L) do Exec(L[I]);
+    TBlueprint(Step.Work).IsBuilt := True;
+    Items := Step.Owner.FDb.Dialect.CompileTable(TBlueprint(Step.Work));
+    for I := 0 to High(Items) do Exec(Items[I]);
     Exit;
   end;
-  R := TRawStep(S.Work);
-  if R.NeedsConnection and (Captured = nil) and not S.Owner.FDb.Reserved then
+  RawStep := TRawStep(Step.Work);
+  if RawStep.NeedsConnection and (Captured = nil) and not Step.Owner.FDb.Reserved then
     raise EDb.Create(0, '', 'Turning foreign keys on or off only affects the current connection: use it in a migration or after Db.Reserve');
-  Exec(R.Sql);
+  Exec(RawStep.Sql);
 end;
 
 procedure FlushQueue;
 var
   Was: Boolean;
-  S: TStep;
+  Step: TStep;
 begin
   if (Queue = nil) or Busy then Exit;
   Was := Busy;
@@ -440,11 +440,11 @@ begin
     try
       while Queue.Count > 0 do
       begin
-        S := TStep(Queue[0]);
-        ExecuteStep(S);
+        Step := TStep(Queue[0]);
+        ExecuteStep(Step);
         if Built = nil then Built := TObjectList.Create(True);
-        Queue.Extract(S);
-        Built.Add(S);
+        Queue.Extract(Step);
+        Built.Add(Step);
       end;
     finally
       { after an error, the rest must not run }
@@ -521,12 +521,12 @@ begin
   if Result = nil then Result := SchemaOf(Clermont.Db.Db);
 end;
 
-function UseSchema(S: TSchema): TSchema;
+function UseSchema(Schema: TSchema): TSchema;
 begin
   Result := Current;
-  Current := S;
+  Current := Schema;
   { --pretend must intercept queries even when no table was requested }
-  if S <> nil then S.FDb.BeforeQuery := @BeforeQuery;
+  if Schema <> nil then Schema.FDb.BeforeQuery := @BeforeQuery;
 end;
 
 { ---------- TSchema ---------- }
@@ -541,27 +541,27 @@ end;
 
 procedure TSchema.Push(Step: TObject);
 var
-  S: TStep;
+  NewStep: TStep;
 begin
-  S := TStep.Create;
-  S.Owner := Self;
-  S.Work := Step;
+  NewStep := TStep.Create;
+  NewStep.Owner := Self;
+  NewStep.Work := Step;
   { outside a migration, tables already built are freed here }
   if (Queue = nil) and (Current = nil) then FreeAndNil(Built);
   if Queue = nil then Queue := TObjectList.Create(True);
-  Queue.Add(S);
+  Queue.Add(NewStep);
   FDb.BeforeQuery := @BeforeQuery;
 end;
 
 procedure TSchema.PushSql(const Sql: string; NeedsConnection: System.Boolean);
 var
-  S: TRawStep;
+  RawStep: TRawStep;
 begin
   if Sql = '' then Exit;
-  S := TRawStep.Create;
-  S.Sql := Sql;
-  S.NeedsConnection := NeedsConnection;
-  Push(S);
+  RawStep := TRawStep.Create;
+  RawStep.Sql := Sql;
+  RawStep.NeedsConnection := NeedsConnection;
+  Push(RawStep);
 end;
 
 procedure TSchema.Flush;
@@ -638,18 +638,18 @@ end;
 
 procedure TSchema.DropAllTables;
 var
-  L: TStringArray;
+  Items: TStringArray;
   I: Integer;
   Pin: TTransaction;
 begin
   BeginScope;
   try
     Pin := FDb.Reserve;
-    L := GetTableListing;
-    if Length(L) > 0 then
+    Items := GetTableListing;
+    if Length(Items) > 0 then
     begin
       DisableForeignKeyConstraints;
-      for I := 0 to High(L) do PushSql(FDb.Dialect.DropTableSql(L[I], False));
+      for I := 0 to High(Items) do PushSql(FDb.Dialect.DropTableSql(Items[I], False));
       try
         Flush;
       finally
@@ -665,11 +665,11 @@ end;
 
 procedure TSchema.DropAllViews;
 var
-  L: TStringArray;
+  Views: TStringArray;
   I: Integer;
 begin
-  L := GetViews;
-  for I := 0 to High(L) do PushSql(FDb.Dialect.DropViewSql(L[I]));
+  Views := GetViews;
+  for I := 0 to High(Views) do PushSql(FDb.Dialect.DropViewSql(Views[I]));
   Flush;
 end;
 
@@ -726,20 +726,20 @@ end;
 
 function TSchema.Rows(const Sql: string; const Params: array of TDbValue): TDbRows;
 var
-  S: TRowsSink;
-  R: TDbResult;
+  Sink: TRowsSink;
+  Reply: TDbResult;
   Was: System.Boolean;
 begin
   FlushQueue;
   Was := Busy;
-  S := TRowsSink.Create;
+  Sink := TRowsSink.Create;
   Busy := True;
   try
-    FDb.Run(FDb.Dialect.Finish(Sql), DbParams(Params), S, R);
-    Result := S.Rows;
+    FDb.Run(FDb.Dialect.Finish(Sql), DbParams(Params), Sink, Reply);
+    Result := Sink.Rows;
   finally
     Busy := Was;
-    S.Free;
+    Sink.Free;
   end;
 end;
 
@@ -750,12 +750,12 @@ end;
 
 function TSchema.HasView(const Name: string): System.Boolean;
 var
-  L: TStringArray;
+  Views: TStringArray;
   I: Integer;
 begin
-  L := GetViews;
-  for I := 0 to High(L) do
-    if SameText(L[I], Name) then Exit(True);
+  Views := GetViews;
+  for I := 0 to High(Views) do
+    if SameText(Views[I], Name) then Exit(True);
   Result := False;
 end;
 
@@ -766,45 +766,45 @@ end;
 
 function TSchema.HasColumns(const ATable: string; const Cols: array of string): System.Boolean;
 var
-  L: TStringArray;
+  Items: TStringArray;
   I, K: Integer;
   Found: System.Boolean;
 begin
-  L := GetColumnListing(ATable);
+  Items := GetColumnListing(ATable);
   for I := 0 to High(Cols) do
   begin
     Found := False;
-    for K := 0 to High(L) do Found := Found or SameText(L[K], Cols[I]);
+    for K := 0 to High(Items) do Found := Found or SameText(Items[K], Cols[I]);
     if not Found then Exit(False);
   end;
   Result := True;
 end;
 
-function KindMatches(const X: TIndexInfo; const Kind: string): Boolean;
+function KindMatches(const Index: TIndexInfo; const Kind: string): Boolean;
 begin
-  Result := (Kind = '') or ((Kind = 'primary') and X.Primary) or ((Kind = 'unique') and X.Unique) or SameText(Kind, X.TypeName);
+  Result := (Kind = '') or ((Kind = 'primary') and Index.Primary) or ((Kind = 'unique') and Index.Unique) or SameText(Kind, Index.TypeName);
 end;
 
 function TSchema.HasIndex(const ATable, Name: string; const Kind: string): System.Boolean;
 var
-  X: TIndexInfo;
+  Index: TIndexInfo;
 begin
-  for X in GetIndexes(ATable) do
-    if SameText(X.Name, Name) and KindMatches(X, Kind) then Exit(True);
+  for Index in GetIndexes(ATable) do
+    if SameText(Index.Name, Name) and KindMatches(Index, Kind) then Exit(True);
   Result := False;
 end;
 
 function TSchema.HasIndex(const ATable: string; const Cols: array of string; const Kind: string): System.Boolean;
 var
-  X: TIndexInfo;
+  Index: TIndexInfo;
   I: Integer;
   Same: System.Boolean;
 begin
-  for X in GetIndexes(ATable) do
+  for Index in GetIndexes(ATable) do
   begin
-    Same := (Length(X.Columns) = Length(Cols)) and KindMatches(X, Kind);
+    Same := (Length(Index.Columns) = Length(Cols)) and KindMatches(Index, Kind);
     if Same then
-      for I := 0 to High(Cols) do Same := Same and SameText(X.Columns[I], Cols[I]);
+      for I := 0 to High(Cols) do Same := Same and SameText(Index.Columns[I], Cols[I]);
     if Same then Exit(True);
   end;
   Result := False;
@@ -812,139 +812,139 @@ end;
 
 function TSchema.GetTables: TTableInfos;
 var
-  L: TDbRows;
+  CurrentRows: TDbRows;
   I: Integer;
 begin
-  L := Rows(FDb.Dialect.TablesSql, []);
+  CurrentRows := Rows(FDb.Dialect.TablesSql, []);
   Result := nil;
-  SetLength(Result, Length(L));
-  for I := 0 to High(L) do
+  SetLength(Result, Length(CurrentRows));
+  for I := 0 to High(CurrentRows) do
   begin
-    Result[I].Name := L[I][0];
-    Result[I].Size := StrToInt64Def(L[I][1], 0);
-    Result[I].Engine := L[I][2];
-    Result[I].Collation := L[I][3];
-    Result[I].Comment := L[I][4];
+    Result[I].Name := CurrentRows[I][0];
+    Result[I].Size := StrToInt64Def(CurrentRows[I][1], 0);
+    Result[I].Engine := CurrentRows[I][2];
+    Result[I].Collation := CurrentRows[I][3];
+    Result[I].Comment := CurrentRows[I][4];
   end;
 end;
 
 function TSchema.GetTableListing: TStringArray;
 var
-  L: TTableInfos;
+  TableInfos: TTableInfos;
   I: Integer;
 begin
-  L := GetTables;
+  TableInfos := GetTables;
   Result := nil;
-  SetLength(Result, Length(L));
-  for I := 0 to High(L) do Result[I] := L[I].Name;
+  SetLength(Result, Length(TableInfos));
+  for I := 0 to High(TableInfos) do Result[I] := TableInfos[I].Name;
 end;
 
 function TSchema.GetViews: TStringArray;
 var
-  L: TDbRows;
+  CurrentRows: TDbRows;
   I: Integer;
 begin
-  L := Rows(FDb.Dialect.ViewsSql, []);
+  CurrentRows := Rows(FDb.Dialect.ViewsSql, []);
   Result := nil;
-  SetLength(Result, Length(L));
-  for I := 0 to High(L) do Result[I] := L[I][0];
+  SetLength(Result, Length(CurrentRows));
+  for I := 0 to High(CurrentRows) do Result[I] := CurrentRows[I][0];
 end;
 
 function TSchema.GetColumns(const ATable: string): TColumnInfos;
 var
-  L: TDbRows;
+  CurrentRows: TDbRows;
   I: Integer;
 begin
-  L := Rows(FDb.Dialect.ColumnsSql, [ATable]);
+  CurrentRows := Rows(FDb.Dialect.ColumnsSql, [ATable]);
   Result := nil;
-  SetLength(Result, Length(L));
-  for I := 0 to High(L) do
+  SetLength(Result, Length(CurrentRows));
+  for I := 0 to High(CurrentRows) do
   begin
-    Result[I].Name := L[I][0];
-    Result[I].TypeName := L[I][1];
-    Result[I].FullType := L[I][2];
-    Result[I].Collation := L[I][3];
-    Result[I].Nullable := L[I][4] = '1';
-    Result[I].HasDefault := L[I][5] = '1';
-    Result[I].Default := L[I][6];
-    Result[I].Comment := L[I][7];
-    Result[I].AutoIncrement := L[I][8] = '1';
-    Result[I].Invisible := L[I][9] = '1';
-    Result[I].Generation := L[I][10];
-    Result[I].Expression := L[I][11];
+    Result[I].Name := CurrentRows[I][0];
+    Result[I].TypeName := CurrentRows[I][1];
+    Result[I].FullType := CurrentRows[I][2];
+    Result[I].Collation := CurrentRows[I][3];
+    Result[I].Nullable := CurrentRows[I][4] = '1';
+    Result[I].HasDefault := CurrentRows[I][5] = '1';
+    Result[I].Default := CurrentRows[I][6];
+    Result[I].Comment := CurrentRows[I][7];
+    Result[I].AutoIncrement := CurrentRows[I][8] = '1';
+    Result[I].Invisible := CurrentRows[I][9] = '1';
+    Result[I].Generation := CurrentRows[I][10];
+    Result[I].Expression := CurrentRows[I][11];
   end;
 end;
 
 function TSchema.GetColumnListing(const ATable: string): TStringArray;
 var
-  L: TColumnInfos;
+  ColumnInfos: TColumnInfos;
   I: Integer;
 begin
-  L := GetColumns(ATable);
+  ColumnInfos := GetColumns(ATable);
   Result := nil;
-  SetLength(Result, Length(L));
-  for I := 0 to High(L) do Result[I] := L[I].Name;
+  SetLength(Result, Length(ColumnInfos));
+  for I := 0 to High(ColumnInfos) do Result[I] := ColumnInfos[I].Name;
 end;
 
 function TSchema.GetColumnType(const ATable, Col: string): string;
 var
-  C: TColumnInfo;
+  Column: TColumnInfo;
 begin
-  for C in GetColumns(ATable) do
-    if SameText(C.Name, Col) then Exit(C.TypeName);
+  for Column in GetColumns(ATable) do
+    if SameText(Column.Name, Col) then Exit(Column.TypeName);
   Result := '';
 end;
 
-procedure Append(var A: TStringArray; const S: string);
+procedure Append(var Items: TStringArray; const Text: string);
 begin
-  SetLength(A, Length(A) + 1);
-  A[High(A)] := S;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Text;
 end;
 
 function TSchema.GetIndexes(const ATable: string): TIndexInfos;
 var
-  L: TDbRows;
-  I, N: Integer;
+  CurrentRows: TDbRows;
+  I, Count: Integer;
 begin
-  L := Rows(FDb.Dialect.IndexesSql, [ATable]);
+  CurrentRows := Rows(FDb.Dialect.IndexesSql, [ATable]);
   Result := nil;
-  N := -1;
-  for I := 0 to High(L) do
+  Count := -1;
+  for I := 0 to High(CurrentRows) do
   begin
-    if (N < 0) or (Result[N].Name <> L[I][0]) then
+    if (Count < 0) or (Result[Count].Name <> CurrentRows[I][0]) then
     begin
-      Inc(N);
-      SetLength(Result, N + 1);
-      Result[N].Name := L[I][0];
-      Result[N].TypeName := L[I][2];
-      Result[N].Unique := L[I][3] = '1';
-      Result[N].Primary := L[I][4] = '1';
+      Inc(Count);
+      SetLength(Result, Count + 1);
+      Result[Count].Name := CurrentRows[I][0];
+      Result[Count].TypeName := CurrentRows[I][2];
+      Result[Count].Unique := CurrentRows[I][3] = '1';
+      Result[Count].Primary := CurrentRows[I][4] = '1';
     end;
-    Append(Result[N].Columns, L[I][1]);
+    Append(Result[Count].Columns, CurrentRows[I][1]);
   end;
 end;
 
 function TSchema.GetForeignKeys(const ATable: string): TForeignKeyInfos;
 var
-  L: TDbRows;
-  I, N: Integer;
+  CurrentRows: TDbRows;
+  I, Count: Integer;
 begin
-  L := Rows(FDb.Dialect.ForeignKeysSql, [ATable]);
+  CurrentRows := Rows(FDb.Dialect.ForeignKeysSql, [ATable]);
   Result := nil;
-  N := -1;
-  for I := 0 to High(L) do
+  Count := -1;
+  for I := 0 to High(CurrentRows) do
   begin
-    if (N < 0) or (Result[N].Name <> L[I][0]) then
+    if (Count < 0) or (Result[Count].Name <> CurrentRows[I][0]) then
     begin
-      Inc(N);
-      SetLength(Result, N + 1);
-      Result[N].Name := L[I][0];
-      Result[N].ForeignTable := L[I][2];
-      Result[N].OnUpdate := L[I][4];
-      Result[N].OnDelete := L[I][5];
+      Inc(Count);
+      SetLength(Result, Count + 1);
+      Result[Count].Name := CurrentRows[I][0];
+      Result[Count].ForeignTable := CurrentRows[I][2];
+      Result[Count].OnUpdate := CurrentRows[I][4];
+      Result[Count].OnDelete := CurrentRows[I][5];
     end;
-    Append(Result[N].Columns, L[I][1]);
-    Append(Result[N].ForeignColumns, L[I][3]);
+    Append(Result[Count].Columns, CurrentRows[I][1]);
+    Append(Result[Count].ForeignColumns, CurrentRows[I][3]);
   end;
 end;
 
@@ -970,13 +970,13 @@ begin
   for I := 0 to High(Values) do Result.Values[I] := Values[I];
 end;
 
-function CopyList(const A: array of string): TStringArray;
+function CopyList(const Items: array of string): TStringArray;
 var
   I: Integer;
 begin
   Result := nil;
-  SetLength(Result, Length(A));
-  for I := 0 to High(A) do Result[I] := A[I];
+  SetLength(Result, Length(Items));
+  for I := 0 to High(Items) do Result[I] := Items[I];
 end;
 
 function TBlueprint.AddIndex(Kind: TIndexKind; const Cols: array of string; const Name, Suffix: string): TIndexDef;
@@ -1266,13 +1266,13 @@ end;
 
 procedure TBlueprint.AddMorphs(const Name, KeyType, IndexName: string; CanBeNull: TFlag);
 var
-  C: TColumnDef;
+  Column: TColumnDef;
 begin
   Str(Name + '_type').Nullable(CanBeNull);
-  if KeyType = 'uuid' then C := Uuid(Name + '_id')
-  else if KeyType = 'ulid' then C := Ulid(Name + '_id')
-  else C := UnsignedBigInteger(Name + '_id');
-  C.Nullable(CanBeNull);
+  if KeyType = 'uuid' then Column := Uuid(Name + '_id')
+  else if KeyType = 'ulid' then Column := Ulid(Name + '_id')
+  else Column := UnsignedBigInteger(Name + '_id');
+  Column.Nullable(CanBeNull);
   Index([Name + '_type', Name + '_id'], IndexName);
 end;
 
@@ -1528,24 +1528,24 @@ begin
   DropColumn([Name + '_type', Name + '_id']);
 end;
 
-procedure TBlueprint.Engine(const S: string);
+procedure TBlueprint.Engine(const Name: string);
 begin
-  EngineName := S;
+  EngineName := Name;
 end;
 
-procedure TBlueprint.Charset(const S: string);
+procedure TBlueprint.Charset(const Name: string);
 begin
-  CharsetName := S;
+  CharsetName := Name;
 end;
 
-procedure TBlueprint.Collation(const S: string);
+procedure TBlueprint.Collation(const Name: string);
 begin
-  CollationName := S;
+  CollationName := Name;
 end;
 
-procedure TBlueprint.Comment(const S: string);
+procedure TBlueprint.Comment(const Content: string);
 begin
-  CommentText := S;
+  CommentText := Content;
   HasComment := True;
 end;
 

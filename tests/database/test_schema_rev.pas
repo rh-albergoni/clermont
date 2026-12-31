@@ -32,18 +32,18 @@ begin
   Check(Got = Want, Name, 'got: ' + Got + LineEnding + '       expected: ' + Want);
 end;
 
-function Sql(const S: string): string;
+function Sql(const Text: string): string;
 var
-  R: TDbRows;
+  Rows: TDbRows;
 begin
-  R := Schema.Rows(S, []);
+  Rows := Schema.Rows(Text, []);
   Result := '';
-  if Length(R) > 0 then Result := R[0][High(R[0])];
+  if Length(Rows) > 0 then Result := Rows[0][High(Rows[0])];
 end;
 
-function Mode(const S: string): Boolean;
+function Mode(const Text: string): Boolean;
 begin
-  Result := Pos(',' + S + ',', ',' + GetEnvironmentVariable('REV_MODE') + ',') > 0;
+  Result := Pos(',' + Text + ',', ',' + GetEnvironmentVariable('REV_MODE') + ',') > 0;
 end;
 
 { ---------- child process migrations, turned on by REV_MODE ---------- }
@@ -86,11 +86,11 @@ type
 
 procedure TOne.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('one');
-  T.Id;
-  T.Integer('n').Default(0);
+  Table := Schema.Create('one');
+  Table.Id;
+  Table.Integer('n').Default(0);
   if Mode('slow') then
   begin
     Db.Execute('INSERT INTO one (n) VALUES (1)');
@@ -106,23 +106,23 @@ end;
 
 procedure TTwo.Up;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
-  T := Schema.Create('two');
-  T.Id;
-  T.ForeignId('one_id').Constrained('one');
+  Table := Schema.Create('two');
+  Table.Id;
+  Table.ForeignId('one_id').Constrained('one');
 end;
 
 procedure TTwo.Down;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   if Mode('broken_down') then
   begin
-    T := Schema.Table('two');
-    T.DropConstrainedForeignId('one_id');
-    T := Schema.Table('does_not_exist');
-    T.DropColumn('x');
+    Table := Schema.Table('two');
+    Table.DropConstrainedForeignId('one_id');
+    Table := Schema.Table('does_not_exist');
+    Table.DropColumn('x');
     Exit;
   end;
   Schema.DropIfExists('two');
@@ -179,10 +179,10 @@ begin
   Db.Execute('INSERT INTO one (n) VALUES (7)');
 end;
 
-procedure OnFailed(const E: TMigrationEvent);
+procedure OnFailed(const Event: TMigrationEvent);
 begin
   { the listener writes the error to the database }
-  if (E.Kind = meMigrationFailed) and Mode('pending') then Db.Execute('INSERT INTO one (n) VALUES (55)');
+  if (Event.Kind = meMigrationFailed) and Mode('pending') then Db.Execute('INSERT INTO one (n) VALUES (55)');
 end;
 
 function Resolve(const Name: string): TDatabase;
@@ -200,7 +200,7 @@ end;
 type
   TChild = class
   public
-    P: TProcess;
+    Process: TProcess;
     Out_: string;
     Code: Integer;
     procedure Wait;
@@ -210,50 +210,50 @@ type
 function Start(const Args, Vars: array of string): TChild;
 var
   I, K: Integer;
-  S: string;
+  Text: string;
   Keep: Boolean;
 begin
   Result := TChild.Create;
-  Result.P := TProcess.Create(nil);
-  Result.P.Executable := ParamStr(0);
-  Result.P.Options := [poUsePipes, poStderrToOutPut];
-  Result.P.CurrentDirectory := Work;
+  Result.Process := TProcess.Create(nil);
+  Result.Process.Executable := ParamStr(0);
+  Result.Process.Options := [poUsePipes, poStderrToOutPut];
+  Result.Process.CurrentDirectory := Work;
   for I := 1 to GetEnvironmentVariableCount do
   begin
-    S := GetEnvironmentString(I);
-    Keep := (Pos('HEAPTRC=', S) <> 1) and (Pos('APP_ENV=', S) <> 1);
+    Text := GetEnvironmentString(I);
+    Keep := (Pos('HEAPTRC=', Text) <> 1) and (Pos('APP_ENV=', Text) <> 1);
     for K := 0 to High(Vars) do
-      if Pos(Copy(Vars[K], 1, Pos('=', Vars[K])), S) = 1 then Keep := False;
-    if Keep then Result.P.Environment.Add(S);
+      if Pos(Copy(Vars[K], 1, Pos('=', Vars[K])), Text) = 1 then Keep := False;
+    if Keep then Result.Process.Environment.Add(Text);
   end;
-  Result.P.Environment.Add('HEAPTRC=log=' + Work + '/child.heap');
-  for I := 0 to High(Vars) do Result.P.Environment.Add(Vars[I]);
-  for I := 0 to High(Args) do Result.P.Parameters.Add(Args[I]);
-  Result.P.Execute;
+  Result.Process.Environment.Add('HEAPTRC=log=' + Work + '/child.heap');
+  for I := 0 to High(Vars) do Result.Process.Environment.Add(Vars[I]);
+  for I := 0 to High(Args) do Result.Process.Parameters.Add(Args[I]);
+  Result.Process.Execute;
   { no terminal: the confirmation must not sit waiting }
-  Result.P.CloseInput;
+  Result.Process.CloseInput;
 end;
 
 procedure TChild.Wait;
 var
   Buf: array[0..4095] of Char;
-  N: Integer;
-  S: string;
+  Number: Integer;
+  Text: string;
 begin
   repeat
-    N := P.Output.Read(Buf, SizeOf(Buf));
-    if N <= 0 then Break;
-    SetString(S, PChar(@Buf[0]), N);
-    Out_ := Out_ + S;
+    Number := Process.Output.Read(Buf, SizeOf(Buf));
+    if Number <= 0 then Break;
+    SetString(Text, PChar(@Buf[0]), Number);
+    Out_ := Out_ + Text;
   until False;
-  P.WaitOnExit;
-  Code := P.ExitCode;
-  if Code = 0 then Code := P.ExitStatus;
+  Process.WaitOnExit;
+  Code := Process.ExitCode;
+  if Code = 0 then Code := Process.ExitStatus;
 end;
 
 destructor TChild.Destroy;
 begin
-  P.Free;
+  Process.Free;
   inherited Destroy;
 end;
 
@@ -262,41 +262,41 @@ var
 
 function Run(const Args, Vars: array of string): Integer;
 var
-  C: TChild;
+  Child: TChild;
 begin
-  C := Start(Args, Vars);
+  Child := Start(Args, Vars);
   try
-    C.Wait;
-    Result := C.Code;
-    Said := C.Out_;
+    Child.Wait;
+    Result := Child.Code;
+    Said := Child.Out_;
   finally
-    C.Free;
+    Child.Free;
   end;
 end;
 
 { schema and data, to prove that nothing changed }
 function Everything: string;
 var
-  T: string;
+  Item: string;
 begin
   Result := '';
-  for T in Schema.GetTableListing do
-    Result := Result + Sql('SHOW CREATE TABLE `' + T + '`') + Sql('CHECKSUM TABLE `' + T + '`') + #10;
+  for Item in Schema.GetTableListing do
+    Result := Result + Sql('SHOW CREATE TABLE `' + Item + '`') + Sql('CHECKSUM TABLE `' + Item + '`') + #10;
 end;
 
 function NoLeaks: Boolean;
 var
-  L: TStringList;
+  Lines: TStringList;
   I: Integer;
 begin
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   try
-    L.LoadFromFile(Work + '/child.heap');
-    Result := L.Count > 0;
-    for I := 0 to L.Count - 1 do
-      if (Pos('unfreed memory blocks', L[I]) > 0) and (Pos('0 unfreed', L[I]) <> 1) then Result := False;
+    Lines.LoadFromFile(Work + '/child.heap');
+    Result := Lines.Count > 0;
+    for I := 0 to Lines.Count - 1 do
+      if (Pos('unfreed memory blocks', Lines[I]) > 0) and (Pos('0 unfreed', Lines[I]) <> 1) then Result := False;
   finally
-    L.Free;
+    Lines.Free;
   end;
 end;
 
@@ -308,7 +308,7 @@ end;
 
 procedure TestProcesses;
 var
-  A, B, C: TChild;
+  Left, Right, Child: TChild;
   Before, Id: string;
   I: Integer;
 begin
@@ -326,20 +326,20 @@ begin
   Check(Run(['migrate', '--force'], ['APP_ENV=production', 'DB_PORT=1']) = 1, 'Database down: code 1', Said);
 
   { three processes at once }
-  A := Start(['migrate', '--force'], ['APP_ENV=production', 'REV_MODE=slow']);
-  B := Start(['migrate', '--force'], ['APP_ENV=production', 'REV_MODE=slow']);
-  C := Start(['migrate', '--force'], ['APP_ENV=production', 'REV_MODE=slow']);
+  Left := Start(['migrate', '--force'], ['APP_ENV=production', 'REV_MODE=slow']);
+  Right := Start(['migrate', '--force'], ['APP_ENV=production', 'REV_MODE=slow']);
+  Child := Start(['migrate', '--force'], ['APP_ENV=production', 'REV_MODE=slow']);
   try
-    A.Wait;
-    B.Wait;
-    C.Wait;
-    Check((A.Code = 0) and (B.Code = 0) and (C.Code = 0), 'Three processes migrating at once: all exit with 0', A.Out_ + B.Out_ + C.Out_);
+    Left.Wait;
+    Right.Wait;
+    Child.Wait;
+    Check((Left.Code = 0) and (Right.Code = 0) and (Child.Code = 0), 'Three processes migrating at once: all exit with 0', Left.Out_ + Right.Out_ + Child.Out_);
     Same(Sql('SELECT GROUP_CONCAT(migration, batch ORDER BY id) FROM migrations') + ' ' + Sql('SELECT COUNT(*) FROM one'),
       '2026_01_01_000001_one1,2026_01_01_000002_two1 2', 'Three processes: each migration ran once');
   finally
-    A.Free;
-    B.Free;
-    C.Free;
+    Left.Free;
+    Right.Free;
+    Child.Free;
   end;
   Check((Run(['migrate:status', '--pending=5'], ['APP_ENV=local']) = 0) and (Pos('No ', Said) > 0), 'migrate:status --pending', Said);
   Before := Everything;
@@ -353,14 +353,14 @@ begin
   Clean;
 
   { dies midway: kill -9 }
-  A := Start(['migrate'], ['APP_ENV=local', 'REV_MODE=slow']);
+  Left := Start(['migrate'], ['APP_ENV=local', 'REV_MODE=slow']);
   try
     for I := 1 to 100 do
       if Schema.HasTable('one') and (Sql('SELECT COUNT(*) FROM one') = '1') then Break else Sleep(20);
-    fpKill(A.P.ProcessID, SIGKILL);
-    A.Wait;
+    fpKill(Left.Process.ProcessID, SIGKILL);
+    Left.Wait;
   finally
-    A.Free;
+    Left.Free;
   end;
   Check(Sql('SELECT COUNT(*) FROM migrations') = '0', 'kill -9 midway: the migration is not recorded');
   Schema.Drop('one');
@@ -369,18 +369,18 @@ begin
   Clean;
 
   { the database drops the connection midway }
-  A := Start(['migrate'], ['APP_ENV=local', 'REV_MODE=slow']);
+  Left := Start(['migrate'], ['APP_ENV=local', 'REV_MODE=slow']);
   try
     for I := 1 to 100 do
       if Schema.HasTable('one') and (Sql('SELECT COUNT(*) FROM one') = '1') then Break else Sleep(20);
     Id := Sql('SELECT IS_USED_LOCK(CONCAT(''fw_migrate_'', LEFT(DATABASE(), 40)))');
     Schema.Db.Execute('KILL ' + Id);
-    A.Wait;
-    Check((A.Code = 1) and (Pos('FAIL', A.Out_) > 0), 'Connection dropped midway: code 1', A.Out_);
+    Left.Wait;
+    Check((Left.Code = 1) and (Pos('FAIL', Left.Out_) > 0), 'Connection dropped midway: code 1', Left.Out_);
     Same(Sql('SELECT COUNT(*) FROM one') + Sql('SELECT COUNT(*) FROM migrations'), '10',
       'Connection dropped midway: does not continue on another connection, without the lock');
   finally
-    A.Free;
+    Left.Free;
   end;
   Clean;
 
@@ -426,28 +426,28 @@ end;
 
 procedure TestSchema;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
   Tx: TTransaction;
-  P: TProcs;
+  Procs: TProcs;
   Msg: string;
-  C: TDbConfig;
-  M: TMigrator;
-  A: TChild;
+  Settings: TDbConfig;
+  Migrator: TMigrator;
+  Child: TChild;
 begin
   Clean;
-  T := Schema.Create('target');
-  T.Id;
-  T.Integer('n');
+  Table := Schema.Create('target');
+  Table.Id;
+  Table.Integer('n');
   Tx := Db.BeginTransaction;
   Db.Execute('INSERT INTO target (n) VALUES (1)');
   Tx.Rollback;
   Same(Sql('SELECT COUNT(*) FROM target'), '0', 'Table requested before BeginTransaction: Rollback undoes the data');
 
   Tx := Db.Reserve;
-  P := TProcs.Create;
+  Procs := TProcs.Create;
   Msg := '';
   try
-    Schema.WithoutForeignKeyConstraints(P.DropAndFail);
+    Schema.WithoutForeignKeyConstraints(Procs.DropAndFail);
   except
     on E: Exception do Msg := E.Message;
   end;
@@ -466,30 +466,30 @@ begin
   end;
 
   { even with a short response timeout you can still wait for the lock }
-  C := Db.Config;
-  C.TimeoutMs := 700;
+  Settings := Db.Config;
+  Settings.TimeoutMs := 700;
   Hasty := TDatabase.Create;
-  Hasty.Configure(C);
+  Hasty.Configure(Settings);
   Clean;
-  A := Start(['migrate'], ['APP_ENV=local', 'REV_MODE=slow']);
+  Child := Start(['migrate'], ['APP_ENV=local', 'REV_MODE=slow']);
   try
     Sleep(600);
     ConnectionResolver := ResolveHasty;
-    M := TMigrator.Create('rushed');
+    Migrator := TMigrator.Create('rushed');
     try
       Msg := '';
       try
-        if not M.Lock(20) then Msg := 'could not get it';
+        if not Migrator.Lock(20) then Msg := 'could not get it';
       except
         on E: Exception do Msg := E.Message;
       end;
       Same(Msg, '', 'Waiting for the lock does not hit TimeoutMs');
     finally
-      M.Free;
+      Migrator.Free;
     end;
-    A.Wait;
+    Child.Wait;
   finally
-    A.Free;
+    Child.Free;
     ConnectionResolver := Resolve;
     Hasty.Free;
     Hasty := nil;
@@ -499,16 +499,16 @@ end;
 
 procedure TestDefaults;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
   Bytes: string;
 begin
   Clean;
   Bytes := 'a'#0'b'''#255;
-  T := Schema.Create('defaults');
-  T.Id;
-  T.Binary('short', 10).Default(DbBlob(Bytes));
-  T.Binary('long').Default(DbBlob(Bytes));
-  T.Binary('text').Default('it''s \');
+  Table := Schema.Create('defaults');
+  Table.Id;
+  Table.Binary('short', 10).Default(DbBlob(Bytes));
+  Table.Binary('long').Default(DbBlob(Bytes));
+  Table.Binary('text').Default('it''s \');
   Db.Execute('INSERT INTO defaults () VALUES ()');
   Same(Sql('SELECT CONCAT(HEX(`short`), '' '', HEX(`long`), '' '', text) FROM defaults'), '61006227FF 61006227FF it''s \',
     'Default on Binary: blob and arbitrary bytes');
@@ -519,7 +519,7 @@ const
   Views = 'SELECT GROUP_CONCAT(view_definition ORDER BY table_name) FROM information_schema.views WHERE table_schema = DATABASE()';
   Routines = 'SELECT routine_definition FROM information_schema.routines WHERE routine_schema = DATABASE()';
 var
-  FileName, V: string;
+  FileName, Value: string;
 begin
   Clean;
   Db.Execute('DROP PROCEDURE IF EXISTS rev_sum');
@@ -531,13 +531,13 @@ begin
   Schema.Statement('CREATE VIEW `after` AS SELECT id FROM `before`');
   Schema.Statement('CREATE PROCEDURE rev_sum(OUT s int) BEGIN/* paste; */DECLARE x int DEFAULT 1; -- it''s'#10' SET s = x + 1; END');
   Schema.Flush;
-  V := Sql(Views) + Sql(Routines);
+  Value := Sql(Views) + Sql(Routines);
   FileName := Work + '/dump.sql';
   DumpSchemaTo(Schema, FileName, '');
   Clean;
   Db.Execute('DROP PROCEDURE rev_sum');
   LoadSchemaFrom(Schema, FileName);
-  Same(Sql(Views) + Sql(Routines), V, 'schema:dump: views with crossed names and a routine with comments come back the same');
+  Same(Sql(Views) + Sql(Routines), Value, 'schema:dump: views with crossed names and a routine with comments come back the same');
   Db.Execute('DROP PROCEDURE rev_sum');
   Clean;
 end;
@@ -570,10 +570,10 @@ end;
 
 procedure TestFaker;
 var
-  L: TStringList;
+  Lines: TStringList;
   Threads: array[0..5] of TUniqueThread;
   I, K, Wrong: Integer;
-  X: Double;
+  Number: Double;
   Msg: string;
 begin
   Msg := '';
@@ -603,17 +603,17 @@ begin
   Wrong := 0;
   for I := 1 to 2000 do
   begin
-    X := Fake.RandomFloat(2, 0.29, 0.3);
-    if (X < 0.29 - 1e-9) or (X > 0.3 + 1e-9) then Inc(Wrong);
-    X := Fake.RandomFloat(1, 5, 2);
-    if (X < 2) or (X > 5) then Inc(Wrong);
-    X := Fake.RandomFloat(0, -1.5, -0.5);
-    if X <> -1 then Inc(Wrong);
+    Number := Fake.RandomFloat(2, 0.29, 0.3);
+    if (Number < 0.29 - 1e-9) or (Number > 0.3 + 1e-9) then Inc(Wrong);
+    Number := Fake.RandomFloat(1, 5, 2);
+    if (Number < 2) or (Number > 5) then Inc(Wrong);
+    Number := Fake.RandomFloat(0, -1.5, -0.5);
+    if Number <> -1 then Inc(Wrong);
   end;
   Same(IntToStr(Wrong), '0', 'RandomFloat stays in range');
 
   Fake.Unique(True);
-  L := TStringList.Create;
+  Lines := TStringList.Create;
   Msg := '';
   for I := 0 to High(Threads) do
   begin
@@ -625,16 +625,16 @@ begin
   begin
     Threads[I].WaitFor;
     Msg := Msg + Threads[I].Error;
-    L.AddStrings(Threads[I].List);
+    Lines.AddStrings(Threads[I].List);
     Threads[I].List.Free;
     Threads[I].Free;
   end;
-  L.Sort;
+  Lines.Sort;
   Wrong := 0;
-  for I := 1 to L.Count - 1 do
-    if L[I] = L[I - 1] then Inc(Wrong);
-  Check((Msg = '') and (L.Count = 30000) and (Wrong = 0), 'Unique in 6 threads: 30000 different e-mails', Msg);
-  L.Free;
+  for I := 1 to Lines.Count - 1 do
+    if Lines[I] = Lines[I - 1] then Inc(Wrong);
+  Check((Msg = '') and (Lines.Count = 30000) and (Wrong = 0), 'Unique in 6 threads: 30000 different e-mails', Msg);
+  Lines.Free;
 end;
 
 type
@@ -655,14 +655,14 @@ end;
 
 procedure Configure;
 var
-  C: TDbConfig;
+  Settings: TDbConfig;
 begin
   Db.ConfigureFromEnv;
   if GetEnvironmentVariable('DB_DATABASE2') = '' then Exit;
-  C := Db.Config;
-  C.Database := GetEnvironmentVariable('DB_DATABASE2');
+  Settings := Db.Config;
+  Settings.Database := GetEnvironmentVariable('DB_DATABASE2');
   Second := TDatabase.Create;
-  Second.Configure(C);
+  Second.Configure(Settings);
   ConnectionResolver := Resolve;
 end;
 

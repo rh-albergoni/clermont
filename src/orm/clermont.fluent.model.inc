@@ -11,7 +11,7 @@
     { only the ones that match: Include('orders', TOrder.Where('paid', True).OrderBy('id')) }
     QFN Include(const Relation: string; Constraint: TModelQuery): QSELF;
     QFN IncludeOnly(const Relations: array of string): QSELF;
-    { removes it from the default list (M.Include) }
+    { removes it from the default list (Model.Include) }
     QFN Without(const Relation: string): QSELF;
     QFN IncludeWhereHas(const Relation: string; Constraint: TModelQuery): QSELF;
     { orders_count column; 'orders as total' changes the name }
@@ -35,9 +35,9 @@
     QFN WhereHas(const Relation: string; Constraint: TModelQuery = nil): QSELF;
     QFN WhereHas(const Relation: string; Constraint: TModelQuery; const Op: string; Times: Integer): QSELF;
     QFN WhereDoesntHave(const Relation: string; Constraint: TModelQuery = nil): QSELF;
-    QFN WhereRelation(const Relation, Col: string; const V: TDbValue): QSELF;
-    QFN WhereRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
-    QFN WhereDoesntHaveRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
+    QFN WhereRelation(const Relation, Col: string; const AValue: TDbValue): QSELF;
+    QFN WhereRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
+    QFN WhereDoesntHaveRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
     QFN WhereBelongsTo(Owner: TModelBase; const Relation: string = ''): QSELF;
     QFN WhereBelongsTo(Owners: TModelCollection; const Relation: string = ''): QSELF;
     QFN WhereAttachedTo(Model: TModelBase; const Relation: string = ''): QSELF;
@@ -52,9 +52,9 @@
     QFN OrWhereHas(const Relation: string; Constraint: TModelQuery = nil): QSELF;
     QFN OrWhereHas(const Relation: string; Constraint: TModelQuery; const Op: string; Times: Integer): QSELF;
     QFN OrWhereDoesntHave(const Relation: string; Constraint: TModelQuery = nil): QSELF;
-    QFN OrWhereRelation(const Relation, Col: string; const V: TDbValue): QSELF;
-    QFN OrWhereRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
-    QFN OrWhereDoesntHaveRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
+    QFN OrWhereRelation(const Relation, Col: string; const AValue: TDbValue): QSELF;
+    QFN OrWhereRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
+    QFN OrWhereDoesntHaveRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
     QFN OrWhereBelongsTo(Owner: TModelBase; const Relation: string = ''): QSELF;
     QFN OrWhereBelongsTo(Owners: TModelCollection; const Relation: string = ''): QSELF;
     QFN OrWhereAttachedTo(Model: TModelBase; const Relation: string = ''): QSELF;
@@ -248,22 +248,22 @@ begin
   Result.DoHas('AND', Relation, Constraint, '<', 1);
 end;
 
-QFN QCLS.WhereRelation(const Relation, Col: string; const V: TDbValue): QSELF;
+QFN QCLS.WhereRelation(const Relation, Col: string; const AValue: TDbValue): QSELF;
 begin
   Result := QNEW;
-  Result.DoWhereRelation('AND', Relation, Col, '=', V, False);
+  Result.DoWhereRelation('AND', Relation, Col, '=', AValue, False);
 end;
 
-QFN QCLS.WhereRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
+QFN QCLS.WhereRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
 begin
   Result := QNEW;
-  Result.DoWhereRelation('AND', Relation, Col, Op, V, False);
+  Result.DoWhereRelation('AND', Relation, Col, Op, AValue, False);
 end;
 
-QFN QCLS.WhereDoesntHaveRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
+QFN QCLS.WhereDoesntHaveRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
 begin
   Result := QNEW;
-  Result.DoWhereRelation('AND', Relation, Col, Op, V, True);
+  Result.DoWhereRelation('AND', Relation, Col, Op, AValue, True);
 end;
 
 QFN QCLS.WhereBelongsTo(Owner: TModelBase; const Relation: string): QSELF;
@@ -344,22 +344,22 @@ begin
   Result.DoHas('OR', Relation, Constraint, '<', 1);
 end;
 
-QFN QCLS.OrWhereRelation(const Relation, Col: string; const V: TDbValue): QSELF;
+QFN QCLS.OrWhereRelation(const Relation, Col: string; const AValue: TDbValue): QSELF;
 begin
   Result := QNEW;
-  Result.DoWhereRelation('OR', Relation, Col, '=', V, False);
+  Result.DoWhereRelation('OR', Relation, Col, '=', AValue, False);
 end;
 
-QFN QCLS.OrWhereRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
+QFN QCLS.OrWhereRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
 begin
   Result := QNEW;
-  Result.DoWhereRelation('OR', Relation, Col, Op, V, False);
+  Result.DoWhereRelation('OR', Relation, Col, Op, AValue, False);
 end;
 
-QFN QCLS.OrWhereDoesntHaveRelation(const Relation, Col, Op: string; const V: TDbValue): QSELF;
+QFN QCLS.OrWhereDoesntHaveRelation(const Relation, Col, Op: string; const AValue: TDbValue): QSELF;
 begin
   Result := QNEW;
-  Result.DoWhereRelation('OR', Relation, Col, Op, V, True);
+  Result.DoWhereRelation('OR', Relation, Col, Op, AValue, True);
 end;
 
 QFN QCLS.OrWhereBelongsTo(Owner: TModelBase; const Relation: string): QSELF;

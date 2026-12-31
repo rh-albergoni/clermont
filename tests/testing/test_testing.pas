@@ -14,7 +14,7 @@ type
   TCustomer = class;
   TCustomer = class(TModel<TCustomer>)
   private FId: Int64; FName: string; FBalance: Currency; FActive: Boolean; FCreatedAt, FUpdatedAt, FDeletedAt: TDateTime;
-  protected class procedure Configure(M: TModelInfo); override;
+  protected class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Name: string read FName write FName;
@@ -24,7 +24,7 @@ type
     property UpdatedAt: TDateTime read FUpdatedAt write FUpdatedAt;
     property DeletedAt: TDateTime read FDeletedAt write FDeletedAt;
   end;
-  TCustomerFactory = class(TFactory<TCustomer>) public procedure Definition(M: TCustomer); override; end;
+  TCustomerFactory = class(TFactory<TCustomer>) public procedure Definition(Customer: TCustomer); override; end;
   TCreateCustomers = class(TMigration) public procedure Up; override; procedure Down; override; end;
   TCustomerSeeder = class(TSeeder) public procedure Run; override; end;
   TOtherSeeder = class(TSeeder) public procedure Run; override; end;
@@ -35,8 +35,8 @@ type
   end;
   TRealPayment = class(TService, IPayment) public function Charge(Value: Currency): string; end;
   TFakePayment = class(TSpy, IPayment) public Response: string; function Charge(Value: Currency): string; end;
-  TCounter = class(TInjectable) public N: Integer; end;
-  TNew = class(TInjectable) public N: Integer; end;
+  TCounter = class(TInjectable) public Number: Integer; end;
+  TNew = class(TInjectable) public Number: Integer; end;
   TNewFake = class(TNew) end;
 
   EInvalidOrder = class(Exception);
@@ -44,7 +44,7 @@ type
   TStamp = class(TMiddleware) public function Handle(Request: TRequest; Next: TNext): TResponse; override; end;
   TPurchaseController = class(TController)
   private FPayment: IPayment; FCounter: TCounter;
-  public function Buy(R: TRequest): TObject;
+  public function Buy(ARequest: TRequest): TObject;
   published
     property Payment: IPayment read FPayment write FPayment;
     property Counter: TCounter read FCounter write FCounter;
@@ -59,13 +59,13 @@ var
   Leak: array of Pointer;
   Orders: string;
 
-class procedure TCustomer.Configure(M: TModelInfo); begin M.Table('t_customers'); M.SoftDeletes; M.Fillable(['name', 'balance', 'active']); end;
-procedure TCustomerFactory.Definition(M: TCustomer); begin M.Name := Faker.Unique.Name; M.Balance := 10.5; M.Active := True; end;
+class procedure TCustomer.Configure(Model: TModelInfo); begin Model.Table('t_customers'); Model.SoftDeletes; Model.Fillable(['name', 'balance', 'active']); end;
+procedure TCustomerFactory.Definition(Customer: TCustomer); begin Customer.Name := Faker.Unique.Name; Customer.Balance := 10.5; Customer.Active := True; end;
 procedure TCreateCustomers.Up;
-var T: TBlueprint;
+var Table: TBlueprint;
 begin
-  T := Schema.Create('t_customers');
-  T.Id; T.Str('name').Unique; T.Decimal('balance', 10, 2).Default(0); T.Bool('active').Default(True); T.Json('extra').Nullable; T.Timestamps; T.SoftDeletes;
+  Table := Schema.Create('t_customers');
+  Table.Id; Table.Str('name').Unique; Table.Decimal('balance', 10, 2).Default(0); Table.Bool('active').Default(True); Table.Json('extra').Nullable; Table.Timestamps; Table.SoftDeletes;
 end;
 procedure TCreateCustomers.Down; begin Schema.DropIfExists('t_customers'); end;
 procedure TCustomerSeeder.Run; begin TCustomer.New(['name', 'Seed', 'balance', 1]); end;
@@ -76,10 +76,10 @@ function TLatch.Handle(Request: TRequest; Next: TNext): TResponse; begin if Requ
 function TStamp.Handle(Request: TRequest; Next: TNext): TResponse; begin Result := Next(Request).Header('X-Stamp', 'yes'); end;
 procedure TMsg.Build; begin Subject('Hi').Text('body'); end;
 
-function TPurchaseController.Buy(R: TRequest): TObject;
+function TPurchaseController.Buy(ARequest: TRequest): TObject;
 begin
-  Inc(Counter.N);
-  Result := Obj(['payment', Payment.Charge(R.Money('value')), 'uses_count', Counter.N]);
+  Inc(Counter.Number);
+  Result := Obj(['payment', Payment.Charge(ARequest.Money('value')), 'uses_count', Counter.Number]);
 end;
 
 function TQuestion.Signature: string; begin Result := 'question {--silent} {--code=0}'; end;
@@ -96,51 +96,51 @@ begin
 end;
 
 procedure AfterTheCommit; begin Inc(Commits); end;
-function Echo(R: TRequest): TObject;
+function Echo(Request: TRequest): TObject;
 begin
-  Result := Obj(['method', R.Method, 'data', R.All, 'json', R.WantsJson, 'token', R.BearerToken, 'color', R.Cookie('color'), 'url', R.FullUrl,
-    'auth', R.Header('Authorization'), 'x', R.Header('X-Test'), 'user', R.User <> nil]);
+  Result := Obj(['method', Request.Method, 'data', Request.All, 'json', Request.WantsJson, 'token', Request.BearerToken, 'color', Request.Cookie('color'), 'url', Request.FullUrl,
+    'auth', Request.Header('Authorization'), 'x', Request.Header('X-Test'), 'user', Request.User <> nil]);
 end;
-function Index(R: TRequest): TObject; begin Result := Obj(['data', TCustomer.OrderBy('id').Get]); end;
-function Store(R: TRequest): TObject;
+function Index(Request: TRequest): TObject; begin Result := Obj(['data', TCustomer.OrderBy('id').Get]); end;
+function Store(Request: TRequest): TObject;
 begin
   Db.BeginTransaction;
   Db.AfterCommit(AfterTheCommit);
-  Result := TCustomer.New(R.Validate(['name', 'required|string|max:20|unique:t_customers,name', 'balance', 'numeric']));
+  Result := TCustomer.New(Request.Validate(['name', 'required|string|max:20|unique:t_customers,name', 'balance', 'numeric']));
   Db.Commit;
 end;
-function Forget(R: TRequest): TObject; { transaction opened and never committed: in production, it goes away with the request }
+function Forget(Request: TRequest): TObject; { transaction opened and never committed: in production, it goes away with the request }
 begin Db.BeginTransaction; TCustomer.New(['name', 'Ghost']); Result := Obj(['ok', True]); end;
-function RollBack(R: TRequest): TObject;
+function RollBack(Request: TRequest): TObject;
 begin Result := nil; Db.BeginTransaction; TCustomer.New(['name', 'RolledBack']); Db.RollBack; end;
-function Bug(R: TRequest): TObject; begin Result := nil; raise EInvalidOrder.Create('order without items'); end;
-function Go(R: TRequest): TObject; begin Result := Response.Redirect('/echo?got=1'); end;
-function Loop(R: TRequest): TObject; begin Result := Response.Redirect('/loop'); end;
-function Low(R: TRequest): TObject; begin Result := Response.Download(ParamStr(0) + '.txt', 'résumé.txt'); end;
-function Flow(R: TRequest): TObject; begin Result := Response.Stream(TStringStream.Create('pieces'), 'text/csv', 'a.csv'); end;
-function Photo(R: TRequest): TObject;
+function Bug(Request: TRequest): TObject; begin Result := nil; raise EInvalidOrder.Create('order without items'); end;
+function Go(Request: TRequest): TObject; begin Result := Response.Redirect('/echo?got=1'); end;
+function Loop(Request: TRequest): TObject; begin Result := Response.Redirect('/loop'); end;
+function Low(Request: TRequest): TObject; begin Result := Response.Download(ParamStr(0) + '.txt', 'résumé.txt'); end;
+function Flow(Request: TRequest): TObject; begin Result := Response.Stream(TStringStream.Create('pieces'), 'text/csv', 'a.csv'); end;
+function Photo(Request: TRequest): TObject;
 begin
-  R.Validate(['photo', 'required|image|dimensions:min_width=50', 'doc', 'mimes:pdf']);
-  Result := Obj(['name', R.GetFile('photo').ClientName, 'mime', R.GetFile('photo').ClientMime, 'bytes', R.GetFile('photo').Size, 'title', R.Str('title'), 'tags', R.Json('tags')]);
+  Request.Validate(['photo', 'required|image|dimensions:min_width=50', 'doc', 'mimes:pdf']);
+  Result := Obj(['name', Request.GetFile('photo').ClientName, 'mime', Request.GetFile('photo').ClientMime, 'bytes', Request.GetFile('photo').Size, 'title', Request.Str('title'), 'tags', Request.Json('tags')]);
 end;
-function Files(R: TRequest): TObject; begin Result := Obj(['n', Length(R.Files), 'second', R.GetFile('photos.1').ClientName]); end;
-function Empty(R: TRequest): TObject; begin Result := nil; end;
-function Biscuit(R: TRequest): TObject; begin Result := Response.Json(['ok', True]).Cookie('color', 'light blue'); end;
-function Limited(R: TRequest): TObject;
+function Files(Request: TRequest): TObject; begin Result := Obj(['n', Length(Request.Files), 'second', Request.GetFile('photos.1').ClientName]); end;
+function Empty(Request: TRequest): TObject; begin Result := nil; end;
+function Biscuit(Request: TRequest): TObject; begin Result := Response.Json(['ok', True]).Cookie('color', 'light blue'); end;
+function Limited(Request: TRequest): TObject;
 begin if not RateLimiter.Attempt('x', 1) then Abort(429); Result := nil; end;
-function List(R: TRequest): TObject; begin Result := ListOf([Obj(['id', 1, 'name', 'Anna', 'invoice', 1.5]), Obj(['id', 2, 'name', 'Beth', 'invoice', TObject(nil)])]); end;
+function List(Request: TRequest): TObject; begin Result := ListOf([Obj(['id', 1, 'name', 'Anna', 'invoice', 1.5]), Obj(['id', 2, 'name', 'Beth', 'invoice', TObject(nil)])]); end;
 
 procedure Routes;
-var C: TPurchaseController;
+var Controller: TPurchaseController;
 begin
-  C := Route.Controller<TPurchaseController>;
+  Controller := Route.Controller<TPurchaseController>;
   Route.Any('/echo', Echo); Route.Get('/customers', Index); Route.Post('/customers', Store); Route.Post('/forget', Forget); Route.Post('/rollBack', RollBack);
   Route.Get('/bug', Bug); Route.Get('/go', Go); Route.Get('/loop', Loop); Route.Get('/low', Low); Route.Get('/flow', Flow); Route.Post('/photo', Photo); Route.Post('/files', Files);
   Route.Delete('/empty', Empty); Route.Get('/cookie', Biscuit); Route.Get('/limited', Limited); Route.Get('/list', List);
-  Route.Post('/buy', C.Buy); Route.Get('/private', Echo).Middleware([TLatch.ClassName]).Middleware(TStamp);
+  Route.Post('/buy', Controller.Buy); Route.Get('/private', Echo).Middleware([TLatch.ClassName]).Middleware(TStamp);
   Route.Get('/customers/{customer}', Echo);
 end;
-procedure Mw(M: TMiddlewareConfig); begin M.Alias('TLatch', TLatch); end;
+procedure Mw(Config: TMiddlewareConfig); begin Config.Alias('TLatch', TLatch); end;
 
 { ================= tests that pass ================= }
 type
@@ -164,7 +164,7 @@ type
   end;
 
   TGoodHttp = class(TTestCase)
-  private procedure List2(J: TAssertableJson); procedure Body(J: TAssertableJson); procedure Datum(J: TAssertableJson); procedure Person(J: TAssertableJson); procedure Item(J: TAssertableJson); procedure ItemWithList(J: TAssertableJson); procedure AskBug;
+  private procedure List2(AJson: TAssertableJson); procedure Body(AJson: TAssertableJson); procedure Datum(AJson: TAssertableJson); procedure Person(AJson: TAssertableJson); procedure Item(AJson: TAssertableJson); procedure ItemWithList(AJson: TAssertableJson); procedure AskBug;
   published
     procedure TestVerbsAndData;
     procedure TestHeadersTokenAndCookie;
@@ -255,7 +255,7 @@ type
   published procedure TestFailureInSetUp;
   end;
   TBadHttp = class(TTestCase)
-  private procedure WithoutEtc(J: TAssertableJson); procedure WrongType(J: TAssertableJson);
+  private procedure WithoutEtc(AJson: TAssertableJson); procedure WrongType(AJson: TAssertableJson);
   published
     procedure TestStatus;
     procedure TestStatusWithException;
@@ -289,11 +289,11 @@ procedure TGoodAssertions.NotATest; begin Fail('should not run'); end;
 procedure TGoodAssertions.BlowUp; begin raise EInvalidOrder.Create('without items'); end;
 procedure TGoodAssertions.Easy; begin end;
 procedure TGoodAssertions.TestEqualValues;
-var C: Currency; D: TDateTime; J: TJson;
+var Amount: Currency; Moment: TDateTime; Instance: TJson;
 begin
-  C := 10.1; D := EncodeDate(2026, 12, 31); J := Obj(['a', 1, 'b', ListOf([1, 2])]);
-  AssertEquals(10.1, C); AssertEquals(5, 5.0); AssertEquals('é', 'é'); AssertEquals(D, Carbon.FromDateTime(D)); AssertNotEquals('5', 5); AssertNotEquals(True, 1);
-  AssertEquals(1, J.Get('a')); AssertEquals(Obj(['b', ListOf([1, 2]), 'a', 1]), J); AssertNull(J.Get('nothing')); AssertSame(J, J);
+  Amount := 10.1; Moment := EncodeDate(2026, 12, 31); Instance := Obj(['a', 1, 'b', ListOf([1, 2])]);
+  AssertEquals(10.1, Amount); AssertEquals(5, 5.0); AssertEquals('é', 'é'); AssertEquals(Moment, Carbon.FromDateTime(Moment)); AssertNotEquals('5', 5); AssertNotEquals(True, 1);
+  AssertEquals(1, Instance.Get('a')); AssertEquals(Obj(['b', ListOf([1, 2]), 'a', 1]), Instance); AssertNull(Instance.Get('nothing')); AssertSame(Instance, Instance);
   AssertEqualsWithDelta(1.0, 1.01, 0.1); AssertEqualsIgnoringCase('WATER', 'water'); AssertEmpty(''); AssertEmpty(0); AssertNotEmpty('x');
   AssertGreaterThan(5, 6); AssertLessThanOrEqual(5, 5);
 end;
@@ -315,9 +315,9 @@ procedure TGoodSequence.TestSetUpFirst; begin AssertEquals('setup', Orders); Ord
 
 { ---- http ---- }
 procedure TGoodHttp.TestVerbsAndData;
-var S: string;
+var Text: string;
 begin
-  for S in TStringArray.Create('POST', 'PUT', 'PATCH', 'DELETE') do Json(S, '/echo', Obj(['a', 1])).AssertOk.AssertJsonPath('method', S).AssertJsonPath('data.a', 1).AssertJsonPath('json', True);
+  for Text in TStringArray.Create('POST', 'PUT', 'PATCH', 'DELETE') do Json(Text, '/echo', Obj(['a', 1])).AssertOk.AssertJsonPath('method', Text).AssertJsonPath('data.a', 1).AssertJsonPath('json', True);
   GetJson('/echo?p=2').AssertJsonPath('data.p', '2'); PostJson('/echo', ['items', ListOf([Obj(['q', 2])])]).AssertJsonPath('data.items.0.q', 2);
   Get(Url.UrlTo('/echo')).AssertJsonPath('method', 'GET').AssertJsonPath('json', False); Get('https://store.example.com/echo').AssertJsonPath('url', 'https://store.example.com/echo');
   Head('/echo').AssertOk.AssertContent(''); Options('/customers').AssertSuccessful.AssertHeader('Allow'); DeleteJson('/empty').AssertNoContent; PostJson('/bug').AssertMethodNotAllowed;
@@ -366,17 +366,17 @@ begin
     .AssertJsonMissingPath('0.password').AssertJsonMissingPath('*.password').AssertJsonPath('*.id', ListOf([1, 2])).AssertJsonPaths(['0.invoice', 1.5, '1.invoice', TObject(nil)]).AssertExactJson(ListOf([Obj(['name', 'Anna', 'id', 1, 'invoice', 1.5]), Obj(['id', 2, 'name', 'Beth', 'invoice', TObject(nil)])]));
   AssertEquals(2, GetJson('/list').Json('1.id')); AssertEquals('Anna', GetJson('/list').JsonStr('0.name')); AssertEquals(1, GetJson('/list').JsonInt('0.id'));
 end;
-procedure TGoodHttp.Person(J: TAssertableJson); begin J.Where('id', 1).WhereType('name', 'string').WhereNot('name', 'Beth').WhereType('invoice', 'double').Missing('password'); end;
-procedure TGoodHttp.Item(J: TAssertableJson); begin J.HasAll(['id', 'name']).WhereType('invoice', ['double', 'null']); end;
-procedure TGoodHttp.ItemWithList(J: TAssertableJson); begin Item(J); J.Has('list', 2); end;
-procedure TGoodHttp.Datum(J: TAssertableJson); begin J.Has('items', 2, ItemWithList).WhereContains('items.0.list', 3).HasAny(['x', 'items']).Etc; end;
+procedure TGoodHttp.Person(AJson: TAssertableJson); begin AJson.Where('id', 1).WhereType('name', 'string').WhereNot('name', 'Beth').WhereType('invoice', 'double').Missing('password'); end;
+procedure TGoodHttp.Item(AJson: TAssertableJson); begin AJson.HasAll(['id', 'name']).WhereType('invoice', ['double', 'null']); end;
+procedure TGoodHttp.ItemWithList(AJson: TAssertableJson); begin Item(AJson); AJson.Has('list', 2); end;
+procedure TGoodHttp.Datum(AJson: TAssertableJson); begin AJson.Has('items', 2, ItemWithList).WhereContains('items.0.list', 3).HasAny(['x', 'items']).Etc; end;
 procedure TGoodHttp.TestFluentJson;
 begin
   GetJson('/list').AssertJson(List2);
   PostJson('/echo', ['items', ListOf([Obj(['id', 1, 'name', 'A', 'invoice', 1.5, 'list', ListOf([2, 3])]), Obj(['id', 2, 'name', 'B', 'invoice', TObject(nil)])])]).AssertJson(Body);
 end;
-procedure TGoodHttp.List2(J: TAssertableJson); begin J.Has(2).First(Person).Each(Item); end;
-procedure TGoodHttp.Body(J: TAssertableJson); begin J.Has('data', Datum).Count('data.items', 2).Etc; end;
+procedure TGoodHttp.List2(AJson: TAssertableJson); begin AJson.Has(2).First(Person).Each(Item); end;
+procedure TGoodHttp.Body(AJson: TAssertableJson); begin AJson.Has('data', Datum).Count('data.items', 2).Etc; end;
 procedure TGoodHttp.TestValidation;
 begin
   PostJson('/photo').AssertUnprocessable.AssertUnprocessableEntity.AssertInvalid(['photo']).AssertJsonValidationErrorFor('photo', 'requir'); Get('/echo').AssertValid;
@@ -403,15 +403,15 @@ begin
   AssertDatabaseHas(TCustomer, ['name', 'A']); AssertDatabaseMissing(TCustomer, ['name', 'B']);
 end;
 procedure TGoodDatabase.TestDatabaseAssertions;
-var C: TCustomer;
+var Customer: TCustomer;
 begin
-  C := TCustomerFactory.New.Create(['name', 'Zed']); Db.Execute('update t_customers set extra = ?', ['{"color":"blue"}']);
-  AssertDatabaseHas(TCustomer, ['name', 'Zed', 'balance', 10.5, 'active', True, 'extra->color', 'blue']); AssertDatabaseCount(TCustomer, 1); AssertModelExists(C); C.ForceDelete; AssertModelMissing(C);
+  Customer := TCustomerFactory.New.Create(['name', 'Zed']); Db.Execute('update t_customers set extra = ?', ['{"color":"blue"}']);
+  AssertDatabaseHas(TCustomer, ['name', 'Zed', 'balance', 10.5, 'active', True, 'extra->color', 'blue']); AssertDatabaseCount(TCustomer, 1); AssertModelExists(Customer); Customer.ForceDelete; AssertModelMissing(Customer);
 end;
 procedure TGoodDatabase.TestSoftDelete;
-var C: TCustomer;
+var Customer: TCustomer;
 begin
-  C := TCustomerFactory.New.Create; AssertNotSoftDeleted(C); AssertNotSoftDeleted('t_customers', ['id', C.Id]); C.Delete; AssertSoftDeleted(C); AssertSoftDeleted('t_customers', ['id', C.Id]); AssertModelExists(C);
+  Customer := TCustomerFactory.New.Create; AssertNotSoftDeleted(Customer); AssertNotSoftDeleted('t_customers', ['id', Customer.Id]); Customer.Delete; AssertSoftDeleted(Customer); AssertSoftDeleted('t_customers', ['id', Customer.Id]); AssertModelExists(Customer);
 end;
 procedure TGoodDatabase.TestCountsQueries; begin ExpectsDatabaseQueryCount(2); TCustomer.Count; TCustomer.Count; end;
 procedure TGoodDatabase.TestSeed; begin Seed(TCustomerSeeder); AssertDatabaseHas(TCustomer, ['name', 'Seed']); end;
@@ -437,7 +437,7 @@ begin
   Mail.Fake; Mail.ToAddress('a@x.com').Send(TMsg.Create); Mail.AssertSent(TMsg); Http.Fake('*', '{"ok":1}'); AssertEquals(1, Http.Get('http://x.invalid/').Json.Get('ok')); Http.AssertSentCount(1);
   Storage.Fake.Put('a.txt', 'x'); Storage.AssertExists('a.txt'); Storage.Fake; Storage.AssertMissing('a.txt');
   FreezeTime; Lang.SetLocale('pt_BR'); Exceptions.Debug := not Exceptions.Debug; UnguardModels(True); WithoutMiddleware; WithoutExceptionHandling; Db.BeginTransaction;
-  App.Make<TCounter>.N := 50; PostJson('/buy').AssertJsonPath('uses_count', 51);
+  App.Make<TCounter>.Number := 50; PostJson('/buy').AssertJsonPath('uses_count', 51);
   Mail.Unfake; Mail.AddMailer('cashier', DefaultMailConfig('array')); Mail.SetDefault('cashier'); Mail.ToAddress('a@x.com').Send(TMsg.Create); AssertEquals(1, Mail.Sent);
 end;
 procedure TGoodState.TestBEverythingCameBack;
@@ -448,16 +448,16 @@ begin
   GetJson('/private').AssertUnauthorized; Get('/bug').AssertServerError; PostJson('/buy').AssertJsonPath('uses_count', 1).AssertJsonPath('payment', 'real');
 end;
 procedure TGoodState.TestMockWithSpy;
-var P: TFakePayment;
+var FakePayment: TFakePayment;
 begin
-  P := Mock<TFakePayment>(IPayment); P.AssertNothingCalled; PostJson('/buy', ['value', 12.5]).AssertJsonPath('payment', 'fake'); P.Response := 'other'; PostJson('/buy', ['value', 1]).AssertJsonPath('payment', 'other');
-  P.AssertCalled('Charge', 2); P.AssertCalledWith('Charge', [12.5]); P.AssertNotCalled('Refund');
+  FakePayment := Mock<TFakePayment>(IPayment); FakePayment.AssertNothingCalled; PostJson('/buy', ['value', 12.5]).AssertJsonPath('payment', 'fake'); FakePayment.Response := 'other'; PostJson('/buy', ['value', 1]).AssertJsonPath('payment', 'other');
+  FakePayment.AssertCalled('Charge', 2); FakePayment.AssertCalledWith('Charge', [12.5]); FakePayment.AssertNotCalled('Refund');
 end;
 procedure TGoodState.TestMockIsGone; begin PostJson('/buy').AssertJsonPath('payment', 'real'); end;
 procedure TGoodState.TestTime;
-var A: Carbon;
+var Moment: Carbon;
 begin
-  FreezeSecond; A := Carbon.Now; Travel(5).Days; AssertEquals(5, A.DiffInDays(Carbon.Now)); Travel(-5).Days; AssertEquals(A, Carbon.Now); TravelTo(Carbon.Parse('2030-01-02 03:04:05')); AssertEquals(2030, Carbon.Now.Year);
+  FreezeSecond; Moment := Carbon.Now; Travel(5).Days; AssertEquals(5, Moment.DiffInDays(Carbon.Now)); Travel(-5).Days; AssertEquals(Moment, Carbon.Now); TravelTo(Carbon.Parse('2030-01-02 03:04:05')); AssertEquals(2030, Carbon.Now.Year);
   AssertEquals('2030-01-02 03:04:05', FormatDateTime('yyyy-mm-dd hh:nn:ss', AppNow())); TravelBack; AssertFalse(Carbon.HasTestNow);
 end;
 procedure TGoodState.TestNewRecordVanishes;
@@ -498,7 +498,7 @@ procedure TBadGeneral.TestCustomMessage; begin AssertTrue(False, 'the customer s
 procedure TBadGeneral.TestStrayException; begin raise EInvalidOrder.Create('blew up in the test'); end;
 procedure TBadGeneral.TestDidNotGenerate; begin ExpectException(EInvalidOrder); AssertTrue(True); end;
 procedure TBadGeneral.TestWrongMessage; begin ExpectException(EInvalidOrder); ExpectExceptionMessage('other thing'); raise EInvalidOrder.Create('this'); end;
-procedure TBadGeneral.TestLeaks; var P: Pointer; begin GetMem(P, 1000); SetLength(Leak, Length(Leak) + 1); Leak[High(Leak)] := P; AssertTrue(True); end;
+procedure TBadGeneral.TestLeaks; var Address: Pointer; begin GetMem(Address, 1000); SetLength(Leak, Length(Leak) + 1); Leak[High(Leak)] := Address; AssertTrue(True); end;
 procedure TBadGeneral.TestForgottenCommand; begin Cli('question'); AssertTrue(True); end;
 procedure TBadGeneral.TestUnexpectedQuestion; begin Cli('question').ExpectsQuestion('Your name?', 'Anna').AssertExitCode(0); end;
 procedure TBadGeneral.TestWrongOutput; begin Cli('question --silent').ExpectsOutput('something').AssertExitCode(0); end;
@@ -514,9 +514,9 @@ procedure TBadHttp.TestExactJson; begin PostJson('/buy').AssertExactJson(['payme
 procedure TBadHttp.TestPath; begin GetJson('/list').AssertJsonPath('0.age', 5); end;
 procedure TBadHttp.TestStructure; begin GetJson('/list').AssertJsonStructure(['*.{id,email}']); end;
 procedure TBadHttp.TestTypeNumberAndText; begin GetJson('/list').AssertJsonPath('0.id', '1'); end;
-procedure TBadHttp.WithoutEtc(J: TAssertableJson); begin J.Where('payment', 'real'); end;
+procedure TBadHttp.WithoutEtc(AJson: TAssertableJson); begin AJson.Where('payment', 'real'); end;
 procedure TBadHttp.TestExtraField; begin PostJson('/buy').AssertJson(WithoutEtc); end;
-procedure TBadHttp.WrongType(J: TAssertableJson); begin J.WhereType('uses_count', 'string|null').Etc; end;
+procedure TBadHttp.WrongType(AJson: TAssertableJson); begin AJson.WhereType('uses_count', 'string|null').Etc; end;
 procedure TBadHttp.TestFluentType; begin PostJson('/buy').AssertJson(WrongType); end;
 procedure TBadHttp.TestHeader; begin Get('/cookie').AssertHeader('Content-Type', 'text/html'); end;
 procedure TBadHttp.TestNotJson; begin Get('/low').AssertJsonPath('a', 1); end;
@@ -536,17 +536,17 @@ var
   Failures: Integer = 0;
   Output: string;
 
-procedure T(const Name: string; Right: Boolean; const Extra: string = '');
+procedure Check(const Name: string; Right: Boolean; const Extra: string = '');
 begin
   if Right then WriteLn('ok    ', Name) else begin WriteLn('FAILURE ', Name, '  ', Extra); Inc(Failures); end;
 end;
 
 function Run(const Filter: string; Leaks: Boolean = False; Stop: Boolean = False): Integer;
-var O: TRunOptions; Target: TConsoleOutput;
+var Options: TRunOptions; Target: TConsoleOutput;
 begin
-  O := Default(TRunOptions); O.Filter := Filter; O.Leaks := Leaks; O.StopOnFailure := Stop;
+  Options := Default(TRunOptions); Options.Filter := Filter; Options.Leaks := Leaks; Options.StopOnFailure := Stop;
   Target := TConsoleOutput.Create(True);
-  try Result := RunTests(O, Target); Output := Target.Text; finally Target.Free; end;
+  try Result := RunTests(Options, Target); Output := Target.Text; finally Target.Free; end;
 end;
 
 { the test fails and the message has every part }
@@ -556,35 +556,35 @@ begin
   Cod := Run('Bad[A-Za-z]*::' + Method + '$');
   Right := (Cod = 1) and (Pos('⨯', Output) > 0) and (Pos('1 failed (', Output) > 0);
   for I := 0 to High(Snippets) do if Pos(Snippets[I], Output) = 0 then begin Right := False; WriteLn('   missing: ', Snippets[I]); end;
-  T(Method + ' fails with the right message', Right, Output);
+  Check(Method + ' fails with the right message', Right, Output);
 end;
 
 procedure Good(const CharClass, Summary: string; Leaks: Boolean = True);
 var Cod: Integer;
-begin Cod := Run('\\' + CharClass + '::', Leaks); T(CharClass + ': ' + Summary, (Cod = 0) and (Pos(Summary + ' (', Output) > 0), Output); end;
+begin Cod := Run('\\' + CharClass + '::', Leaks); Check(CharClass + ': ' + Summary, (Cod = 0) and (Pos(Summary + ' (', Output) > 0), Output); end;
 
 procedure Lock;
 begin
-  T('guard: APP_ENV', DatabaseProblem('local', 'x_test', 'h', '', 'h', 'local') <> '');
-  T('guard: name without test', DatabaseProblem('testing', 'production', 'h', '', 'h', 'local') <> '');
-  T('guard: same database as .env', DatabaseProblem('testing', 'x_test', 'h', 'x_test', 'h', 'local') <> '');
-  T('guard: allows', (DatabaseProblem('testing', 'x_test', 'h', 'x', 'h', 'local') = '') and (DatabaseProblem('testing', 'x_test', 'h', 'x_test', 'other', 'local') = '') and (DatabaseProblem('testing', 'x_test', 'h', 'x_test', 'h', 'testing') = ''));
+  Check('guard: APP_ENV', DatabaseProblem('local', 'x_test', 'h', '', 'h', 'local') <> '');
+  Check('guard: name without test', DatabaseProblem('testing', 'production', 'h', '', 'h', 'local') <> '');
+  Check('guard: same database as .env', DatabaseProblem('testing', 'x_test', 'h', 'x_test', 'h', 'local') <> '');
+  Check('guard: allows', (DatabaseProblem('testing', 'x_test', 'h', 'x', 'h', 'local') = '') and (DatabaseProblem('testing', 'x_test', 'h', 'x_test', 'other', 'local') = '') and (DatabaseProblem('testing', 'x_test', 'h', 'x_test', 'h', 'testing') = ''));
 end;
 
 procedure Connections;
-var D: TDatabase; C: TDbConfig; Caught: string;
+var Database: TDatabase; Settings: TDbConfig; Caught: string;
 begin
-  C := Db.Config; C.Database := 'production'; D := TDatabase.Create; Caught := '';
-  try D.Configure(C); try D.Execute('select 1'); except on E: ETestDatabase do Caught := E.Message; end; finally D.Free; end;
-  T('a connection to a non-test database does not even open', Pos('"production" rejected', Caught) > 0, Caught);
-  T('no connection stuck', (Db.Stats.Open = Db.Stats.Idle) and not Db.Reserved);
+  Settings := Db.Config; Settings.Database := 'production'; Database := TDatabase.Create; Caught := '';
+  try Database.Configure(Settings); try Database.Execute('select 1'); except on E: ETestDatabase do Caught := E.Message; end; finally Database.Free; end;
+  Check('a connection to a non-test database does not even open', Pos('"production" rejected', Caught) > 0, Caught);
+  Check('no connection stuck', (Db.Stats.Open = Db.Stats.Idle) and not Db.Reserved);
 end;
 
 var
-  L: TStringList;
+  Lines: TStringList;
   Cod, I: Integer;
 begin
-  L := TStringList.Create; L.LineBreak := ''; L.Add('line'); L.SaveToFile(ParamStr(0) + '.txt'); L.Free;
+  Lines := TStringList.Create; Lines.LineBreak := ''; Lines.Add('line'); Lines.SaveToFile(ParamStr(0) + '.txt'); Lines.Free;
   Config.Put('app.env', 'testing'); Config.Put('app.name', 'Test'); Config.Put('app.locale', 'en'); Config.Put('app.url', 'http://localhost');
   Db.ConfigureFromEnv;
   RegisterMigration('2026_01_01_000000_create_t_customers_table', TCreateCustomers); RegisterSeeder(TCustomerSeeder); RegisterSeeder(TOtherSeeder);
@@ -595,15 +595,15 @@ begin
   AfterEachTest(Clear); Db.AddConnection('other', Db.Config);
   RegisterTests([TBadGeneral, TBadFinish, TBadStart, TBadHttp, TBadDatabase, TBadDd]);
 
-  T('readable names', (ReadableName('TestShowsError404') = 'shows error 404') and (ReadableName('Test_creates_customer') = 'creates customer') and (ReadableName('TestReadsBadJSON') = 'reads bad json'));
-  T('discovers in order', (Length(TestMethods(TGoodAssertions)) = 8) and (TestMethods(TGoodAssertions)[0] = 'TestEqualValues') and (Length(TestMethods(TGoodRollback)) = 12));
+  Check('readable names', (ReadableName('TestShowsError404') = 'shows error 404') and (ReadableName('Test_creates_customer') = 'creates customer') and (ReadableName('TestReadsBadJSON') = 'reads bad json'));
+  Check('discovers in order', (Length(TestMethods(TGoodAssertions)) = 8) and (TestMethods(TGoodAssertions)[0] = 'TestEqualValues') and (Length(TestMethods(TGoodRollback)) = 12));
   Lock;
   Good('GoodAssertions', '1 risky, 1 incomplete, 1 skipped, 5 passed');
-  T('  markers', (Pos('- skipped → Windows only', Output) > 0) and (Pos('! without assertion → no assertions', Output) > 0) and (Pos('WARN  Tests\GoodAssertions', Output) > 0), Output);
-  Good('GoodSequence', '1 passed', False); T('  SetUp, test, TearDown', Orders = 'setup test teardown', Orders);
+  Check('  markers', (Pos('- skipped → Windows only', Output) > 0) and (Pos('! without assertion → no assertions', Output) > 0) and (Pos('WARN  Tests\GoodAssertions', Output) > 0), Output);
+  Good('GoodSequence', '1 passed', False); Check('  SetUp, test, TearDown', Orders = 'setup test teardown', Orders);
   Good('GoodHttp', '11 passed');
   Good('GoodDatabase', '12 passed'); Good('GoodSeeded', '2 passed'); Good('GoodTruncate', '2 passed'); Good('GoodRollback', '12 passed', False); Good('GoodMigrate', '2 passed', False);
-  Good('GoodState', '7 passed'); Good('GoodCommand', '2 passed'); Good('GoodBinding', '4 passed'); T('AfterEachTest', After = 'TGoodBinding', After);
+  Good('GoodState', '7 passed'); Good('GoodCommand', '2 passed'); Good('GoodBinding', '4 passed'); Check('AfterEachTest', After = 'TGoodBinding', After);
   Connections;
 
   Failure('TestEqual', ['-10', '+11', 'FAILED  Tests\BadGeneral > equal', 'test_testing.pas:']); Failure('TestCustomMessage', ['the customer should be active', 'Expected true']);
@@ -616,12 +616,12 @@ begin
   Failure('TestHeader', ['-text/html', '+application/json']); Failure('TestNotJson', ['is not valid JSON']); Failure('TestNoValidationError', ['No validation error for "title"', '"photo"']); Failure('TestRedirectLoop', ['Too many redirects']);
   Failure('TestMissingRow', ['does not have a row with', 'Similar (1)', '3.00']); Failure('TestEmptyTable', ['The table is empty']); Failure('TestCount', ['should have 3 row(s), but has 0']); Failure('TestQueries', ['Expected 1 database query(ies), ran 2']);
   Failure('TestDatabaseException', ['does_not_exist', 'EDb']);
-  Cod := Run('Bad[A-Za-z]*::TestLeaks$', True); T('leak is reported', (Cod = 1) and (Pos('leaks 1', Output) > 0) and (Pos('bytes on each run', Output) > 0), Output);
+  Cod := Run('Bad[A-Za-z]*::TestLeaks$', True); Check('leak is reported', (Cod = 1) and (Pos('leaks 1', Output) > 0) and (Pos('bytes on each run', Output) > 0), Output);
   for I := 0 to High(Leak) do FreeMem(Leak[I]); Leak := nil;
-  Cod := Run('BadDd'); T('DD stops the run', (Cod = 1) and (Pos('does not run', Output) = 0) and (Pos('DD: tests interrupted', Output) > 0), Output);
-  Cod := Run('BadGeneral', False, True); T('stop-on-failure', (Cod = 1) and (Pos('1 failed (', Output) > 0), Output);
-  Cod := Run('none_of_that'); T('no tests = 1', (Cod = 1) and (Pos('No tests found', Output) > 0), Output);
-  T('after everything, without a transaction', (Db.TransactionLevel = 0) and not Db.Reserved and (CurrentScope = nil));
+  Cod := Run('BadDd'); Check('DD stops the run', (Cod = 1) and (Pos('does not run', Output) = 0) and (Pos('DD: tests interrupted', Output) > 0), Output);
+  Cod := Run('BadGeneral', False, True); Check('stop-on-failure', (Cod = 1) and (Pos('1 failed (', Output) > 0), Output);
+  Cod := Run('none_of_that'); Check('no tests = 1', (Cod = 1) and (Pos('No tests found', Output) > 0), Output);
+  Check('after everything, without a transaction', (Db.TransactionLevel = 0) and not Db.Reserved and (CurrentScope = nil));
   DeleteFile(ParamStr(0) + '.txt');
   App.Shutdown;
   WriteLn(Failures, ' failure(s)');

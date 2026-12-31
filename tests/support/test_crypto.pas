@@ -16,53 +16,53 @@ end;
 
 procedure Cipher(const Cipher: string; Size: Integer);
 var
-  Key, Old, S, V, Sent: string;
-  E: TEncrypter;
-  L: TStringList;
-  I, Good, N, Back: Integer;
-  A: array of string;
+  Key, Old, Text, Value, Sent: string;
+  Encrypter: TEncrypter;
+  Output: TStringList;
+  I, Good, Count, Back: Integer;
+  Items: array of string;
 begin
-  L := Lines('crypto.tsv');
-  for I := L.Count - 1 downto 0 do
-    if L[I].Split([#9])[0] <> Cipher then L.Delete(I);
-  Key := L[0].Split([#9])[1];
+  Output := Lines('crypto.tsv');
+  for I := Output.Count - 1 downto 0 do
+    if Output[I].Split([#9])[0] <> Cipher then Output.Delete(I);
+  Key := Output[0].Split([#9])[1];
   Old := Str.ToBase64(RandomBytes(Size));
-  E := TEncrypter.Create;
-  Scope.Own(E);
-  E.Configure('base64:' + Key, Cipher);
+  Encrypter := TEncrypter.Create;
+  Scope.Own(Encrypter);
+  Encrypter.Configure('base64:' + Key, Cipher);
   Good := 0;
   Back := 0;
-  for I := 0 to L.Count - 1 do
+  for I := 0 to Output.Count - 1 do
   begin
-    A := L[I].Split([#9]);
-    if E.TryDecrypt(A[3], V) and (Str.ToBase64(V) = A[2]) then Inc(Good);
-    if E.TryDecrypt(E.Encrypt(Str.FromBase64(A[2])), V) and (Str.ToBase64(V) = A[2]) then Inc(Back);
+    Items := Output[I].Split([#9]);
+    if Encrypter.TryDecrypt(Items[3], Value) and (Str.ToBase64(Value) = Items[2]) then Inc(Good);
+    if Encrypter.TryDecrypt(Encrypter.Encrypt(Str.FromBase64(Items[2])), Value) and (Str.ToBase64(Value) = Items[2]) then Inc(Back);
   end;
-  N := L.Count;
-  Ok((N = 8) and (Good = N), Cipher + ': reads what another implementation encrypted');
-  SameInt(Back, N, Cipher + ': reads what was encrypted here');
+  Count := Output.Count;
+  Ok((Count = 8) and (Good = Count), Cipher + ': reads what another implementation encrypted');
+  SameInt(Back, Count, Cipher + ': reads what was encrypted here');
 
-  S := E.Encrypt('secret');
-  Ok(S <> E.Encrypt('secret'), Cipher + ': every encryption is different');
+  Text := Encrypter.Encrypt('secret');
+  Ok(Text <> Encrypter.Encrypt('secret'), Cipher + ': every encryption is different');
   { any changed byte must be rejected }
-  V := Str.FromBase64(S);
+  Value := Str.FromBase64(Text);
   Good := 0;
-  for I := 1 to Length(V) do
+  for I := 1 to Length(Value) do
   begin
-    Sent := V;
+    Sent := Value;
     Sent[I] := Chr(Ord(Sent[I]) xor 1);
     { the JSON "tag" name does not matter in CBC: there the text must come out the same }
-    if not E.TryDecrypt(Str.ToBase64(Sent), Old) or (Old = 'secret') and (Pos('"tag"', Sent) = 0) then Inc(Good);
+    if not Encrypter.TryDecrypt(Str.ToBase64(Sent), Old) or (Old = 'secret') and (Pos('"tag"', Sent) = 0) then Inc(Good);
   end;
-  SameInt(Good, Length(V), Cipher + ': rejects any tampered byte');
-  Ok(not E.TryDecrypt('', V) and not E.TryDecrypt('junk', V) and not E.TryDecrypt(Str.ToBase64('{}'), V) and
-    not E.TryDecrypt(Str.ToBase64('{"iv":1,"value":[],"mac":null}'), V), Cipher + ': rejects junk');
+  SameInt(Good, Length(Value), Cipher + ': rejects any tampered byte');
+  Ok(not Encrypter.TryDecrypt('', Value) and not Encrypter.TryDecrypt('junk', Value) and not Encrypter.TryDecrypt(Str.ToBase64('{}'), Value) and
+    not Encrypter.TryDecrypt(Str.ToBase64('{"iv":1,"value":[],"mac":null}'), Value), Cipher + ': rejects junk');
   { key rotation }
   Old := TEncrypter.GenerateKey(Cipher);
-  E.Configure(Old, Cipher, 'base64:' + Key);
-  Same(E.Decrypt(S), 'secret', Cipher + ': previous key');
-  E.Configure(Old, Cipher);
-  Ok(not E.TryDecrypt(S, V) and (V = ''), Cipher + ': without the previous key, rejects');
+  Encrypter.Configure(Old, Cipher, 'base64:' + Key);
+  Same(Encrypter.Decrypt(Text), 'secret', Cipher + ': previous key');
+  Encrypter.Configure(Old, Cipher);
+  Ok(not Encrypter.TryDecrypt(Text, Value) and (Value = ''), Cipher + ': without the previous key, rejects');
 end;
 
 procedure ShortKey;
@@ -72,13 +72,13 @@ end;
 
 procedure NoKey;
 var
-  E: TEncrypter;
+  Encrypter: TEncrypter;
 begin
-  E := TEncrypter.Create;
+  Encrypter := TEncrypter.Create;
   try
-    E.Encrypt('x');
+    Encrypter.Encrypt('x');
   finally
-    E.Free;
+    Encrypter.Free;
   end;
 end;
 
@@ -89,30 +89,30 @@ end;
 
 procedure Passwords;
 var
-  L: TStringList;
+  Output: TStringList;
   I, Good, Back: Integer;
-  A: array of string;
-  P, H: string;
-  B: Int64;
+  Items: array of string;
+  Path, Header: string;
+  Finish: Int64;
 begin
-  L := Lines('passwords.tsv');
+  Output := Lines('passwords.tsv');
   Good := 0;
   Back := 0;
-  for I := 0 to L.Count - 1 do
+  for I := 0 to Output.Count - 1 do
   begin
-    A := L[I].Split([#9]);
-    P := Str.FromBase64(A[0]);
-    if Hash.Check(P, A[1]) and ((Length(P) >= 72) or not Hash.Check(P + 'x', A[1])) then Inc(Good);
-    if Hash.Check(P, Hash.Make(P, 4)) then Inc(Back);
+    Items := Output[I].Split([#9]);
+    Path := Str.FromBase64(Items[0]);
+    if Hash.Check(Path, Items[1]) and ((Length(Path) >= 72) or not Hash.Check(Path + 'x', Items[1])) then Inc(Good);
+    if Hash.Check(Path, Hash.Make(Path, 4)) then Inc(Back);
   end;
-  Ok((L.Count = 68) and (Good = L.Count), 'verifies 68 hashes from another implementation');
-  SameInt(Back, L.Count, 'verifies the hashes made here');
-  B := NowNanos;
-  H := Hash.Make('password');
-  WriteLn('Hash.Make with cost 12: ', NanosPer(B, 1000000):0:0, ' ms');
-  Ok((Copy(H, 1, 7) = '$2y$12$') and Hash.Check('password', H) and not Hash.Check('Password', H), 'Make and Check with the default cost');
-  Ok(not Hash.NeedsRehash(H) and Hash.NeedsRehash(H, 13) and Hash.NeedsRehash('x'), 'NeedsRehash');
-  Same(Hash.Info(H).AlgoName + IntToStr(Hash.Info(H).Rounds) + Hash.Info('$argon2id$v=19$m=65536').AlgoName + Hash.Info('').AlgoName,
+  Ok((Output.Count = 68) and (Good = Output.Count), 'verifies 68 hashes from another implementation');
+  SameInt(Back, Output.Count, 'verifies the hashes made here');
+  Finish := NowNanos;
+  Header := Hash.Make('password');
+  WriteLn('Hash.Make with cost 12: ', NanosPer(Finish, 1000000):0:0, ' ms');
+  Ok((Copy(Header, 1, 7) = '$2y$12$') and Hash.Check('password', Header) and not Hash.Check('Password', Header), 'Make and Check with the default cost');
+  Ok(not Hash.NeedsRehash(Header) and Hash.NeedsRehash(Header, 13) and Hash.NeedsRehash('x'), 'NeedsRehash');
+  Same(Hash.Info(Header).AlgoName + IntToStr(Hash.Info(Header).Rounds) + Hash.Info('$argon2id$v=19$m=65536').AlgoName + Hash.Info('').AlgoName,
     'bcrypt12argon2idunknown', 'Info');
   Ok(not Hash.Check('', '') and not Hash.Check('x', '$2y$04$short') and not Hash.Check('x', StringOfChar('$', 60)), 'malformed hash');
   Raises(@PasswordZero, EHash, 'password with a zero byte');
@@ -121,13 +121,13 @@ end;
 procedure Parallel(Index: Integer);
 var
   I: Integer;
-  S: string;
+  Text: string;
 begin
   for I := 1 to 500 do
   begin
-    S := 'text ' + IntToStr(Index * 1000 + I);
-    if Crypt.Decrypt(Crypt.Encrypt(S)) <> S then raise Exception.Create('different');
-    if (I mod 50 = 0) and not Hash.Check(S, Hash.Make(S, 4)) then raise Exception.Create('hash');
+    Text := 'text ' + IntToStr(Index * 1000 + I);
+    if Crypt.Decrypt(Crypt.Encrypt(Text)) <> Text then raise Exception.Create('different');
+    if (I mod 50 = 0) and not Hash.Check(Text, Hash.Make(Text, 4)) then raise Exception.Create('hash');
   end;
 end;
 

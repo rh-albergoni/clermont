@@ -142,13 +142,13 @@ type
     function WithTimestamps: TRelationDef;
     { name in the JSON, instead of "pivot" }
     function PivotAs(const Name: string): TRelationDef;
-    function WherePivot(const Col: string; const V: TDbValue): TRelationDef;
+    function WherePivot(const Col: string; const Value: TDbValue): TRelationDef;
     { HasOneThrough/HasManyThrough: column in the final model and key of the intermediate one }
     function SecondKey(const Col: string): TRelationDef;
     function SecondLocalKey(const Col: string): TRelationDef;
     { filters and order that always apply }
-    function Where(const Col: string; const V: TDbValue): TRelationDef;
-    function Where(const Col, Op: string; const V: TDbValue): TRelationDef;
+    function Where(const Col: string; const Value: TDbValue): TRelationDef;
+    function Where(const Col, Op: string; const Value: TDbValue): TRelationDef;
     function OrderBy(const Col: string): TRelationDef;
     function OrderByDesc(const Col: string): TRelationDef;
     { just one out of many }
@@ -243,7 +243,7 @@ type
     { pairs: Casts(['password', 'hashed', 'price', 'decimal:2']) }
     procedure Casts(const Pairs: array of string);
     { initial value of a new model }
-    procedure Default(const Prop: string; const V: TDbValue);
+    procedure Default(const Prop: string; const Value: TDbValue);
     { format of all dates in the JSON. Empty = ISO 8601 in UTC }
     procedure DateFormat(const Format: string);
     { property that receives WithCount/WithSum..., with no column in the table }
@@ -256,7 +256,7 @@ type
     procedure Touches(const Relations_: array of string);
     { relations that are always loaded }
     procedure Include(const Relations_: array of string);
-    procedure PerPage(N: Integer);
+    procedure PerPage(Count: Integer);
     procedure RouteKey(const Prop: string);
     { prefer AddGlobalScope on the model itself, which checks the type }
     procedure GlobalScope(const Name: string; Proc: CodePointer);
@@ -326,7 +326,7 @@ type
     FValues: TDbValues;
     function GetValue(const Name: string): TDbValue;
   public
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; override;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; override;
     property Values[const Name: string]: TDbValue read GetValue; default;
     property Table: string read FTable;
   end;
@@ -335,9 +335,9 @@ type
   TPivotItem = record
     Id: TDbValue;
     Pairs: TDbValues;
-    class operator := (V: Int64): TPivotItem;
-    class operator := (const V: string): TPivotItem;
-    class operator := (const V: TDbValue): TPivotItem;
+    class operator := (Value: Int64): TPivotItem;
+    class operator := (const Value: string): TPivotItem;
+    class operator := (const Value: TDbValue): TPivotItem;
   end;
 
   TSyncResult = record
@@ -367,19 +367,19 @@ type
     FPivotComplex: Boolean;
     FPivotValues, FAttributes: TDbValues;
     FCrossed: Boolean; { pivot columns go into the SELECT }
-    procedure InitRelation(R: TRelationDef; Parent: TModelBase);
-    function Bind(R: TRelationDef; Existence: Boolean): string;
-    procedure AddPivotCols(R: TRelationDef);
-    function RelationSub(R: TRelationDef; Constraint: TModelQuery): TModelQuery;
-    function EmbedModel(Sub: TModelQuery; const Cols: string; out P: TDbValues): string;
+    procedure InitRelation(Relation: TRelationDef; Parent: TModelBase);
+    function Bind(Relation: TRelationDef; Existence: Boolean): string;
+    procedure AddPivotCols(Relation: TRelationDef);
+    function RelationSub(Relation: TRelationDef; Constraint: TModelQuery): TModelQuery;
+    function EmbedModel(Sub: TModelQuery; const Cols: string; out Params: TDbValues): string;
     procedure NeedParent(const What: string);
     procedure NeedPivot(const What: string);
     function PivotQuery: TBuilder;
     function ParentKey: TDbValue;
     procedure InsertPivots(const Items: array of TPivotItem; const Shared_: TDbValues);
     procedure TouchPivot;
-    procedure FillRelation(M: TModelBase);
-    procedure AddPivotRule(const Col, Op: string; const V: TDbValue);
+    procedure FillRelation(Model: TModelBase);
+    procedure AddPivotRule(const Col, Op: string; const AValue: TDbValue);
     procedure RunIncludes(List: TManagedList; From: Integer);
     procedure FetchMatching(const Match: string; const Keys: TDbValues; List: TManagedList);
     { applies the global scopes now, so their order counts before the default order by key }
@@ -414,7 +414,7 @@ type
     procedure DoAggregate(const Relation, Col, Fn: string; Constraint: TModelQuery);
     procedure DoCounts(const Relations: array of string);
     procedure DoHas(const Bool, Relation: string; Constraint: TModelQuery; const Op: string; Times: Integer);
-    procedure DoWhereRelation(const Bool, Relation, Col, Op: string; const V: TDbValue; Negate: Boolean);
+    procedure DoWhereRelation(const Bool, Relation, Col, Op: string; const AValue: TDbValue; Negate: Boolean);
     procedure DoWhereBelongsTo(const Bool: string; Owner: TModelBase; const Relation: string);
     procedure DoWhereBelongsTo(const Bool: string; Owners: TModelCollection; const Relation: string);
     procedure DoWhereAttachedTo(const Bool: string; Model: TModelBase; const Relation: string);
@@ -423,11 +423,11 @@ type
     procedure DoWhereKey(const Key: TDbValue);
     procedure DoWhereKeys(const Keys: array of TDbValue; Negate: Boolean);
     procedure DoWithAttributes(const Pairs: array of TDbValue; AsConditions: Boolean);
-    procedure DoWherePivot(const Bool, Col, Op: string; const V: TDbValue);
-    procedure DoWherePivotIn(const Col: string; const V: array of TDbValue; Negate: Boolean);
+    procedure DoWherePivot(const Bool, Col, Op: string; const AValue: TDbValue);
+    procedure DoWherePivotIn(const Col: string; const Values: array of TDbValue; Negate: Boolean);
     procedure DoWherePivotNull(const Col: string; Negate: Boolean);
     procedure DoOrderByPivot(const Col, Direction: string);
-    procedure DoWithPivotValue(const Col: string; const V: TDbValue);
+    procedure DoWithPivotValue(const Col: string; const AValue: TDbValue);
 
     { ---- reading, untyped ---- }
     procedure FetchInto(List: TManagedList);
@@ -491,12 +491,12 @@ type
   protected
     class function DefaultClass: TModelClass; virtual;
     function NewLike: TModelCollection;
-    function Model(I: Integer): TModelBase;
-    procedure DoWhere(Out_: TModelCollection; const Col, Op: string; const V: TDbValue);
-    procedure DoWhereIn(Out_: TModelCollection; const Col: string; const V: array of TDbValue; Negate: Boolean);
+    function Model(Index: Integer): TModelBase;
+    procedure DoWhere(Out_: TModelCollection; const Col, Op: string; const Value: TDbValue);
+    procedure DoWhereIn(Out_: TModelCollection; const Col: string; const Values: array of TDbValue; Negate: Boolean);
     procedure DoSort(const Col: string; Desc: Boolean);
     procedure DoUnique(Out_: TModelCollection; const Col: string);
-    procedure DoSlice(Out_: TModelCollection; From, N: Integer);
+    procedure DoSlice(Out_: TModelCollection; From, Value: Integer);
     procedure DoKeys(Out_: TModelCollection; const Keys: array of TDbValue; Negate: Boolean);
     procedure DoDiff(Out_, Other: TModelCollection; Negate: Boolean);
     procedure DoCopy(Out_: TModelCollection; Reverse_: Boolean);
@@ -505,7 +505,7 @@ type
   public
     constructor Create; virtual;
     function ItemClass: TModelClass;
-    { query by the keys of this collection: L.ToQuery.Update(['active', False]) }
+    { query by the keys of this collection: Customers.ToQuery.Update(['active', False]) }
     function ToQuery: TModelQuery;
     procedure DoLoad(const Relations: array of string; Constraint: TModelQuery; Missing: Boolean);
     procedure DoLoadAggregate(const Relation, Col, Fn: string; Constraint: TModelQuery);
@@ -525,7 +525,7 @@ type
     function Max(const Col: string): TDbValue;
     function Contains(Model_: TModelBase): Boolean;
     function Contains(const Key: TDbValue): Boolean;
-    function Contains(const Col: string; const V: TDbValue): Boolean;
+    function Contains(const Col: string; const Value: TDbValue): Boolean;
     function ToJson: string;
     function ToArray: TJson;
   end;
@@ -538,7 +538,7 @@ type
     function IndexOf(const Key: TDbValue): Integer;
     function Append(const Key: TDbValue): Integer;
   public
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; override;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; override;
     function Count: Integer;
     function Has(const Key: TDbValue): Boolean;
     property Keys: TDbValues read FKeys;
@@ -566,20 +566,20 @@ type
       { Groups['NY'] is nil if there is none }
       TGroups = class(TModelMap)
       public
-        function At(I: Integer): TCollection;
+        function At(Index: Integer): TCollection;
         function Get(const Key: TDbValue): TCollection;
         property Items[const Key: TDbValue]: TCollection read Get; default;
       end;
       TKeyed = class(TModelMap)
       public
-        function At(I: Integer): T;
+        function At(Index: Integer): T;
         function Get(const Key: TDbValue): T;
         property Items[const Key: TDbValue]: T read Get; default;
       end;
   protected
     class function DefaultClass: TModelClass; override;
   public
-    function At(I: Integer): T;
+    function At(Index: Integer): T;
     function GetEnumerator: TEnum;
     { nil if empty }
     function First: T;
@@ -589,7 +589,7 @@ type
     function Find(const Key: TDbValue): T;
     { 404 if it is not in the collection }
     function FindOrFail(const Key: TDbValue): T;
-    function FirstWhere(const Col: string; const V: TDbValue): T;
+    function FirstWhere(const Col: string; const Value: TDbValue): T;
     function Push(Item: T): TCollection;
     { plain function or object method }
     function Filter(Test: TTest): TCollection;
@@ -604,10 +604,10 @@ type
     function Map(Func: TJsonFunc): TJson;
     function Map(Func: TJsonMethod): TJson;
     { in memory; to filter in the database use the query }
-    function Where(const Col: string; const V: TDbValue): TCollection;
-    function Where(const Col, Op: string; const V: TDbValue): TCollection;
-    function WhereIn(const Col: string; const V: array of TDbValue): TCollection;
-    function WhereNotIn(const Col: string; const V: array of TDbValue): TCollection;
+    function Where(const Col: string; const Value: TDbValue): TCollection;
+    function Where(const Col, Op: string; const Value: TDbValue): TCollection;
+    function WhereIn(const Col: string; const Values: array of TDbValue): TCollection;
+    function WhereNotIn(const Col: string; const Values: array of TDbValue): TCollection;
     function WhereNull(const Col: string): TCollection;
     function WhereNotNull(const Col: string): TCollection;
     function SortBy(const Col: string): TCollection;
@@ -616,9 +616,9 @@ type
     function KeyBy(const Col: string): TKeyed;
     function Unique(const Col: string = ''): TCollection;
     function Chunk(Size: Integer): TChunks;
-    function Take(N: Integer): TCollection;
-    function Skip(N: Integer): TCollection;
-    function Slice(From, N: Integer): TCollection;
+    function Take(Value: Integer): TCollection;
+    function Skip(Value: Integer): TCollection;
+    function Slice(From, Value: Integer): TCollection;
     function Reverse: TCollection;
     function Merge(Other: TCollection): TCollection;
     function Diff(Other: TCollection): TCollection;
@@ -644,7 +644,7 @@ type
     property Items[I: Integer]: T read At; default;
   end;
 
-  { Typed pages:  for C in TCustomer.Paginate(20).Items do }
+  { Typed pages:  for Customer in TCustomer.Paginate(20).Items do }
   generic TPage<T> = class(TLengthAwarePaginator)
   public
     type TList = specialize TCollection<T>;
@@ -711,17 +711,17 @@ type
     function Scope(Proc: TScopeProc): TQuery;
     function Scope(Proc: TScopeArgsProc; const Args: array of TDbValue): TQuery;
     { only in a query of a many-to-many relation }
-    function WherePivot(const Col: string; const V: TDbValue): TQuery;
-    function WherePivot(const Col, Op: string; const V: TDbValue): TQuery;
-    function OrWherePivot(const Col, Op: string; const V: TDbValue): TQuery;
-    function WherePivotIn(const Col: string; const V: array of TDbValue): TQuery;
-    function WherePivotNotIn(const Col: string; const V: array of TDbValue): TQuery;
+    function WherePivot(const Col: string; const AValue: TDbValue): TQuery;
+    function WherePivot(const Col, Op: string; const AValue: TDbValue): TQuery;
+    function OrWherePivot(const Col, Op: string; const AValue: TDbValue): TQuery;
+    function WherePivotIn(const Col: string; const Values: array of TDbValue): TQuery;
+    function WherePivotNotIn(const Col: string; const Values: array of TDbValue): TQuery;
     function WherePivotNull(const Col: string): TQuery;
     function WherePivotNotNull(const Col: string): TQuery;
     function OrderByPivot(const Col: string; const Direction: string = 'asc'): TQuery;
     function OrderByPivotDesc(const Col: string): TQuery;
     { filters and also writes this value in Attach/New }
-    function WithPivotValue(const Col: string; const V: TDbValue): TQuery;
+    function WithPivotValue(const Col: string; const AValue: TDbValue): TQuery;
 
     function Clone: TQuery;
     function Get: TList;
@@ -729,7 +729,7 @@ type
     function First: T;
     { 404 if not found }
     function FirstOrFail: T;
-    function FirstWhere(const Col: string; const V: TDbValue): T;
+    function FirstWhere(const Col: string; const AValue: TDbValue): T;
     { requires exactly one }
     function Sole: T;
     function Find(const Key: TDbValue): T;
@@ -749,7 +749,7 @@ type
     procedure ChunkById(Size: Integer; Proc: TListMethod; const Col: string = '');
     procedure Each(Proc: TItemProc; Size: Integer = 1000);
     procedure Each(Proc: TItemMethod; Size: Integer = 1000);
-    { for C in TCustomer.Lazy do ... }
+    { for Customer in TCustomer.Lazy do ... }
     function Lazy(Size: Integer = 1000): TLazyList;
     function LazyById(Size: Integer = 1000; const Col: string = ''): TLazyList;
     function LazyByIdDesc(Size: Integer = 1000; const Col: string = ''): TLazyList;
@@ -787,21 +787,21 @@ type
     function More: PModelMore;
     procedure InitOrig;
     procedure Snapshot;
-    procedure SnapshotAt(I: Integer);
-    function IsNullAt(I: Integer): Boolean;
-    function IsEmptyNull(I: Integer): Boolean;
-    function IsDirtyAt(I: Integer): Boolean;
-    function ValueAt(I: Integer; Raw: Boolean = False): TDbValue;
-    function OrigAt(I: Integer): TDbValue;
-    procedure Assign(I: Integer; const V: TDbValue);
-    procedure SetNow(I: Integer);
+    procedure SnapshotAt(Index: Integer);
+    function IsNullAt(Index: Integer): Boolean;
+    function IsEmptyNull(Index: Integer): Boolean;
+    function IsDirtyAt(Index: Integer): Boolean;
+    function ValueAt(Index: Integer; Raw: Boolean = False): TDbValue;
+    function OrigAt(Index: Integer): TDbValue;
+    procedure Assign(Index: Integer; const Value: TDbValue);
+    procedure SetNow(Index: Integer);
     procedure SetStampsForInsert;
     procedure ApplyHash;
-    function IsUnset(I: Integer): Boolean;
-    procedure SetExtra(const Name: string; const V: TDbValue; IsBool: Boolean);
-    procedure SetRelated(R: TRelationDef; Obj: TObject);
-    function GetRelated(R: TRelationDef): TObject;
-    function IsLoaded(R: TRelationDef): Boolean;
+    function IsUnset(Index: Integer): Boolean;
+    procedure SetExtra(const Name: string; const Value: TDbValue; IsBool: Boolean);
+    procedure SetRelated(Relation: TRelationDef; Obj: TObject);
+    function GetRelated(Relation: TRelationDef): TObject;
+    function IsLoaded(Relation: TRelationDef): Boolean;
     function DoSave(Quietly: Boolean): Boolean;
     function Insert_: Boolean;
     function Update_(out Wrote: Boolean): Boolean;
@@ -841,7 +841,7 @@ type
     constructor Create; virtual;
     destructor Destroy; override;
     function Info: TModelInfo;
-    function WriteJson(var W: TJsonWriter; Depth: Integer): Boolean; override;
+    function WriteJson(var Writer: TJsonWriter; Depth: Integer): Boolean; override;
     function ToJson: string;
     function ToArray: TJson;
     function ResponseStatus: Integer; override;
@@ -887,7 +887,7 @@ type
 
     { value by name: column, accessor, WithCount..., or 'customer.name' in a loaded relation }
     function GetAttribute(const Name: string): TDbValue;
-    procedure SetAttribute(const Name: string; const V: TDbValue);
+    procedure SetAttribute(const Name: string; const Value: TDbValue);
     function HasAttribute(const Name: string): Boolean;
     procedure SetNull(const Prop: string);
     function IsNull(const Prop: string): Boolean;
@@ -983,7 +983,7 @@ type
     class function FindOrNew(const Key: TDbValue): T;
     class function First: T;
     class function FirstOrFail: T;
-    class function FirstWhere(const Col: string; const V: TDbValue): T;
+    class function FirstWhere(const Col: string; const AValue: TDbValue): T;
     class function Paginate(PerPage: Integer = 0): TQ.TPageOf;
     class function SimplePaginate(PerPage: Integer = 0): TQ.TSimplePageOf;
     class function CursorPaginate(PerPage: Integer = 0): TQ.TCursorPageOf;
@@ -1023,8 +1023,8 @@ type
     class function Delete(const Ids: array of TDbValue): Int64; overload;
     class function ForceDelete(const Ids: array of TDbValue): Int64; overload;
     class procedure Truncate;
-    { call it in Configure:  AddGlobalScope(M, 'active', Active) }
-    class procedure AddGlobalScope(M: TModelInfo; const Name: string; Proc: TQ.TScopeProc);
+    { call it in Configure:  AddGlobalScope(AInfo, 'active', Active) }
+    class procedure AddGlobalScope(AInfo: TModelInfo; const Name: string; Proc: TQ.TScopeProc);
 
     { ---- of the object ---- }
     function Delete: Boolean; overload;
@@ -1089,7 +1089,7 @@ var
   { all events of all models, after the observers (Clermont.Events) }
   ModelEventHook: procedure(Event: TModelEvent; Model: TModelBase) = nil;
 
-function InfoOf(C: TModelClass): TModelInfo;
+function InfoOf(Model: TModelClass): TModelInfo;
 { aliases stored in the *_type columns. Only at boot: MorphMap('post', TPost) }
 procedure MorphMap(const Alias_: string; Cls: TModelClass);
 { requires an alias for every type }
@@ -1156,7 +1156,7 @@ type
   TModelTextSink = class(TTextSink)
   protected
     function MapKey: Pointer; override;
-    procedure Describe(const Col: TDbColumn; var R: TColJson); override;
+    procedure Describe(const Col: TDbColumn; var ColumnJson: TColJson); override;
   public
     Info: TModelInfo;
     Bools: TStringArray;
@@ -1164,8 +1164,8 @@ type
 
   { integer or text key }
   TKey = record
-    N: Int64;
-    T: string;
+    Number: Int64;
+    Text: string;
   end;
   { key -> object, open addressing }
   TKeyMap = record
@@ -1174,7 +1174,7 @@ type
     Vals: array of TObject;
     Mask: Integer;
     procedure Init(Count: Integer; AText: Boolean);
-    function Slot(const K: TKey): Integer;
+    function Slot(const Key: TKey): Integer;
   end;
 
   { event held until the commit }
@@ -1212,25 +1212,25 @@ threadvar
 
 { ---------- utilities ---------- }
 
-function BaseName(C: TClass): string;
+function BaseName(ClassRef: TClass): string;
 begin
-  Result := C.ClassName;
+  Result := ClassRef.ClassName;
   if (Length(Result) > 1) and (Result[1] = 'T') and (Result[2] in ['A'..'Z']) then System.Delete(Result, 1, 1);
   Result := SnakeCase(Result);
 end;
 
-procedure AddName(var L: TStringArray; const Item: string);
+procedure AddName(var Items: TStringArray; const Item: string);
 begin
-  SetLength(L, Length(L) + 1);
-  L[High(L)] := Item;
+  SetLength(Items, Length(Items) + 1);
+  Items[High(Items)] := Item;
 end;
 
-function HasName(const L: TStringArray; const Item: string): Boolean;
+function HasName(const Items: TStringArray; const Item: string): Boolean;
 var
-  N: string;
+  Name: string;
 begin
-  for N in L do
-    if SameText(N, Item) or SameText(SnakeCase(N), Item) or SameText(N, SnakeCase(Item)) then Exit(True);
+  for Name in Items do
+    if SameText(Name, Item) or SameText(SnakeCase(Name), Item) or SameText(Name, SnakeCase(Item)) then Exit(True);
   Result := False;
 end;
 
@@ -1241,18 +1241,18 @@ begin
 end;
 
 { 48 bits of time and the rest random; within the same millisecond, a counter keeps the order }
-procedure TimedBytes(out B: THash128);
+procedure TimedBytes(out Hash: THash128);
 var
   Ms: Int64;
   Local: TDateTime;
 begin
-  TAesPrng.Main.FillRandom(@B, SizeOf(B));
+  TAesPrng.Main.FillRandom(@Hash, SizeOf(Hash));
   Local := AppNow();
   Ms := Round((Local - 25569) * 86400000) - Int64(AppUtcOffset(Local)) * 60000;
   if Ms > UuidLastMs then
   begin
     UuidLastMs := Ms;
-    UuidSeq := PWord(@B[6])^ and $3FF;
+    UuidSeq := PWord(@Hash[6])^ and $3FF;
   end
   else
   begin
@@ -1264,26 +1264,26 @@ begin
     end;
   end;
   Ms := UuidLastMs;
-  B[0] := Byte(Ms shr 40); B[1] := Byte(Ms shr 32); B[2] := Byte(Ms shr 24);
-  B[3] := Byte(Ms shr 16); B[4] := Byte(Ms shr 8); B[5] := Byte(Ms);
+  Hash[0] := Byte(Ms shr 40); Hash[1] := Byte(Ms shr 32); Hash[2] := Byte(Ms shr 24);
+  Hash[3] := Byte(Ms shr 16); Hash[4] := Byte(Ms shr 8); Hash[5] := Byte(Ms);
 end;
 
 function NewUuid7: string;
 const
   Hex: array[0..15] of Char = '0123456789abcdef';
 var
-  B: THash128;
+  Hash: THash128;
   I: Integer;
 begin
-  TimedBytes(B);
-  B[6] := $70 or (UuidSeq shr 8);
-  B[7] := Byte(UuidSeq);
-  B[8] := (B[8] and $3F) or $80;
+  TimedBytes(Hash);
+  Hash[6] := $70 or (UuidSeq shr 8);
+  Hash[7] := Byte(UuidSeq);
+  Hash[8] := (Hash[8] and $3F) or $80;
   Result := '';
   for I := 0 to 15 do
   begin
     if I in [4, 6, 8, 10] then Result := Result + '-';
-    Result := Result + Hex[B[I] shr 4] + Hex[B[I] and 15];
+    Result := Result + Hex[Hash[I] shr 4] + Hex[Hash[I] and 15];
   end;
 end;
 
@@ -1291,24 +1291,24 @@ function NewUlid: string;
 const
   Digits: array[0..31] of Char = '0123456789abcdefghjkmnpqrstvwxyz';
 var
-  B: THash128;
-  I, Bit, V: Integer;
+  Hash: THash128;
+  I, Bit, Value: Integer;
 begin
-  TimedBytes(B);
-  B[6] := UuidSeq shr 4;
-  B[7] := Byte(UuidSeq shl 4) or (B[7] and 15);
+  TimedBytes(Hash);
+  Hash[6] := UuidSeq shr 4;
+  Hash[7] := Byte(UuidSeq shl 4) or (Hash[7] and 15);
   Result := '';
   SetLength(Result, 26);
   { 130 bits in groups of 5: the first two are zero }
   for I := 0 to 25 do
   begin
-    V := 0;
+    Value := 0;
     for Bit := I * 5 - 2 to I * 5 + 2 do
     begin
-      V := V shl 1;
-      if (Bit >= 0) and (B[Bit shr 3] and ($80 shr (Bit and 7)) <> 0) then V := V or 1;
+      Value := Value shl 1;
+      if (Bit >= 0) and (Hash[Bit shr 3] and ($80 shr (Bit and 7)) <> 0) then Value := Value or 1;
     end;
-    Result[I + 1] := Digits[V];
+    Result[I + 1] := Digits[Value];
   end;
 end;
 
@@ -1351,18 +1351,18 @@ end;
 function GetMorphedModel(const Alias_: string): TModelClass;
 var
   I: Integer;
-  M: TModelInfo;
+  Info: TModelInfo;
 begin
   for I := 0 to High(Morphs) do
     if Morphs[I].Name = Alias_ then Exit(Morphs[I].Cls);
   if not MorphsRequired then
     for I := 0 to High(Infos) do
     begin
-      M := Infos[I];
-      while M <> nil do
+      Info := Infos[I];
+      while Info <> nil do
       begin
-        if M.Cls.ClassName = Alias_ then Exit(M.Cls);
-        M := M.FNext;
+        if Info.Cls.ClassName = Alias_ then Exit(Info.Cls);
+        Info := Info.FNext;
       end;
     end;
   raise EModel.Create('Unknown polymorphic type: ' + Alias_ + '. Register it with MorphMap');
@@ -1427,10 +1427,10 @@ end;
 
 function PruneModels(const Models: array of TModelClass): Int64;
 var
-  C: TModelClass;
+  Model: TModelClass;
 begin
   Result := 0;
-  for C in Models do Inc(Result, C.Prune);
+  for Model in Models do Inc(Result, Model.Prune);
 end;
 
 {$i clermont.orm.relation.inc}
@@ -1454,14 +1454,14 @@ end;
 procedure FreeAll;
 var
   I: Integer;
-  M: TModelInfo;
+  Info: TModelInfo;
 begin
   for I := 0 to High(Infos) do
     while Infos[I] <> nil do
     begin
-      M := Infos[I];
-      Infos[I] := M.FNext;
-      M.Free;
+      Info := Infos[I];
+      Infos[I] := Info.FNext;
+      Info.Free;
     end;
   for I := 0 to High(AllObservers) do AllObservers[I].Observer.Free;
   AllObservers := nil;

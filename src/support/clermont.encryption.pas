@@ -74,18 +74,18 @@ end;
 
 function HashHmacBytes(const Data, Key: string): string;
 var
-  D: TSha256Digest;
+  Digest: TSha256Digest;
 begin
-  HmacSha256(Pointer(Key), Pointer(Data), Length(Key), Length(Data), D);
-  SetString(Result, PChar(@D), SizeOf(D));
+  HmacSha256(Pointer(Key), Pointer(Data), Length(Key), Length(Data), Digest);
+  SetString(Result, PChar(@Digest), SizeOf(Digest));
 end;
 
 function HashHmac(const Data, Key: string): string;
 var
-  D: TSha256Digest;
+  Digest: TSha256Digest;
 begin
-  HmacSha256(Pointer(Key), Pointer(Data), Length(Key), Length(Data), D);
-  Result := BinToHexLower(@D, SizeOf(D));
+  HmacSha256(Pointer(Key), Pointer(Data), Length(Key), Length(Data), Digest);
+  Result := BinToHexLower(@Digest, SizeOf(Digest));
 end;
 
 function Sha256Hex(const Data: string): string;
@@ -119,22 +119,22 @@ begin
 end;
 
 { strict base64: only accepts the text base64 itself would produce }
-function Decode64(const S: string; out Bytes: string): Boolean;
+function Decode64(const Text: string; out Bytes: string): Boolean;
 begin
   Bytes := '';
-  if S = '' then Exit(True);
-  Bytes := Base64ToBin(S);
-  Result := (Bytes <> '') and (BinToBase64(Bytes) = S);
+  if Text = '' then Exit(True);
+  Bytes := Base64ToBin(Text);
+  Result := (Bytes <> '') and (BinToBase64(Bytes) = Text);
 end;
 
 { TEncrypter }
 
-procedure WipeText(var S: string);
+procedure WipeText(var Text: string);
 begin
-  if S = '' then Exit;
-  UniqueString(S);
-  FillChar(S[1], Length(S), 0);
-  S := '';
+  if Text = '' then Exit;
+  UniqueString(Text);
+  FillChar(Text[1], Length(Text), 0);
+  Text := '';
 end;
 
 procedure TEncrypter.Wipe;
@@ -155,16 +155,16 @@ end;
 procedure TEncrypter.Configure(const Key, Cipher, PreviousKeys: string);
 var
   Size, I: Integer;
-  L: TStringArray;
+  Items: TStringArray;
 
-  function Parse(const S: string): string;
+  function Parse(const Text: string): string;
   begin
-    if Copy(S, 1, 7) = 'base64:' then
+    if Copy(Text, 1, 7) = 'base64:' then
     begin
-      if not Decode64(Copy(S, 8, MaxInt), Result) then Result := '';
+      if not Decode64(Copy(Text, 8, MaxInt), Result) then Result := '';
     end
     else
-      Result := S;
+      Result := Text;
     if Length(Result) <> Size then
       raise EEncryption.CreateFmt('Invalid APP_KEY: %s needs %d bytes. Generate one with key:generate', [Cipher, Size]);
   end;
@@ -183,12 +183,12 @@ begin
   UniqueString(FKey);
   if PreviousKeys <> '' then
   begin
-    L := PreviousKeys.Split([',']);
-    for I := 0 to High(L) do
-      if Trim(L[I]) <> '' then
+    Items := PreviousKeys.Split([',']);
+    for I := 0 to High(Items) do
+      if Trim(Items[I]) <> '' then
       begin
         SetLength(FPrevious, Length(FPrevious) + 1);
-        FPrevious[High(FPrevious)] := Parse(Trim(L[I]));
+        FPrevious[High(FPrevious)] := Parse(Trim(Items[I]));
       end;
   end;
 end;
@@ -222,60 +222,60 @@ end;
 
 function TEncrypter.RunCbc(const Data, Iv, Key: string; Encrypting: Boolean; out Res: string): Boolean;
 var
-  A: TAesAbstract;
-  R: RawByteString;
+  AesAbstract: TAesAbstract;
+  Raw: RawByteString;
 begin
   Res := '';
-  A := TAesFast[mCbc].Create(Pointer(Key)^, Length(Key) * 8, PAesBlock(Pointer(Iv)));
+  AesAbstract := TAesFast[mCbc].Create(Pointer(Key)^, Length(Key) * 8, PAesBlock(Pointer(Iv)));
   try
     if Encrypting then
     begin
-      R := A.EncryptPkcs7(Data);
-      Result := R <> '';
+      Raw := AesAbstract.EncryptPkcs7(Data);
+      Result := Raw <> '';
     end
     else
     begin
-      R := '';
-      Result := (Length(Data) and 15 = 0) and (Data <> '') and A.DecryptPkcs7Var(Pointer(Data), Length(Data), False, R);
+      Raw := '';
+      Result := (Length(Data) and 15 = 0) and (Data <> '') and AesAbstract.DecryptPkcs7Var(Pointer(Data), Length(Data), False, Raw);
     end;
-    Res := R;
+    Res := Raw;
   finally
-    A.Free;
+    AesAbstract.Free;
   end;
 end;
 
 function TEncrypter.RunGcm(const Data, Iv, Key: string; Encrypting: Boolean; var Tag: string; out Res: string): Boolean;
 var
-  A: TAesGcm;
-  B, T: TAesBlock;
+  Aes: TAesGcm;
+  AesBlock, CurrentAesBlock: TAesBlock;
 begin
   Res := '';
   SetLength(Res, Length(Data));
-  FillChar(B, SizeOf(B), 0);
-  Move(Iv[1], B, 12);
-  A := TAesGcm.Create(Pointer(Key)^, Length(Key) * 8, @B);
+  FillChar(AesBlock, SizeOf(AesBlock), 0);
+  Move(Iv[1], AesBlock, 12);
+  Aes := TAesGcm.Create(Pointer(Key)^, Length(Key) * 8, @AesBlock);
   try
     if Encrypting then
     begin
-      A.Encrypt(Pointer(Data), Pointer(Res), Length(Data));
-      Result := A.AesGcmFinal(T, 16);
-      SetString(Tag, PChar(@T), SizeOf(T));
+      Aes.Encrypt(Pointer(Data), Pointer(Res), Length(Data));
+      Result := Aes.AesGcmFinal(CurrentAesBlock, 16);
+      SetString(Tag, PChar(@CurrentAesBlock), SizeOf(CurrentAesBlock));
     end
     else
     begin
-      Move(Tag[1], T, 16);
-      A.Decrypt(Pointer(Data), Pointer(Res), Length(Data));
-      Result := A.AesGcmFinal(T, 16);
+      Move(Tag[1], CurrentAesBlock, 16);
+      Aes.Decrypt(Pointer(Data), Pointer(Res), Length(Data));
+      Result := Aes.AesGcmFinal(CurrentAesBlock, 16);
     end;
   finally
-    A.Free;
+    Aes.Free;
   end;
   if not Result then WipeText(Res);
 end;
 
 function TEncrypter.Encrypt(const Value: string): string;
 var
-  Iv, Raw, Tag, Iv64, Value64, M: string;
+  Iv, Raw, Tag, Iv64, Value64, Text: string;
   Good: Boolean;
 begin
   NeedKey;
@@ -293,31 +293,31 @@ begin
   if not Good then raise EEncryption.Create('Encryption failed');
   Iv64 := BinToBase64(Iv);
   Value64 := BinToBase64(Raw);
-  M := '';
-  if not FGcm then M := Mac(Iv64, Value64, FKey);
-  Result := BinToBase64('{"iv":"' + Iv64 + '","value":"' + Value64 + '","mac":"' + M + '","tag":"' + BinToBase64(Tag) + '"}');
+  Text := '';
+  if not FGcm then Text := Mac(Iv64, Value64, FKey);
+  Result := BinToBase64('{"iv":"' + Iv64 + '","value":"' + Value64 + '","mac":"' + Text + '","tag":"' + BinToBase64(Tag) + '"}');
 end;
 
 function TEncrypter.TryDecrypt(const Payload: string; out Value: string): Boolean;
 var
-  J: TJson;
-  Text, Iv64, Value64, M, Iv, Data, Tag: string;
+  Json: TJson;
+  Text, Iv64, Value64, Message, Iv, Data, Tag: string;
   I, Found: Integer;
   Good: Boolean;
 
-  function Field(const Name: string; out V: string): Boolean;
+  function Field(const Name: string; out Value: string): Boolean;
   var
-    F: TJson;
+    Node: TJson;
   begin
-    V := '';
-    F := J.Find(Name);
-    Result := (F <> nil) and (F.Kind = jkString);
-    if Result then V := F.AsString;
+    Value := '';
+    Node := Json.Find(Name);
+    Result := (Node <> nil) and (Node.Kind = jkString);
+    if Result then Value := Node.AsString;
   end;
 
-  function KeyAt(N: Integer): string;
+  function KeyAt(Count: Integer): string;
   begin
-    if N < 0 then Result := FKey else Result := FPrevious[N];
+    if Count < 0 then Result := FKey else Result := FPrevious[Count];
   end;
 
 begin
@@ -327,12 +327,12 @@ begin
   BeginScope;
   try
     try
-      J := ParseJson(Text);
+      Json := ParseJson(Text);
     except
       on EJson do Exit(False);
     end;
-    if not Field('iv', Iv64) or not Field('value', Value64) or not Field('mac', M) then Exit(False);
-    if not Field('tag', Text) and (J.Find('tag') <> nil) then Exit(False);
+    if not Field('iv', Iv64) or not Field('value', Value64) or not Field('mac', Message) then Exit(False);
+    if not Field('tag', Text) and (Json.Find('tag') <> nil) then Exit(False);
     if not Decode64(Iv64, Iv) or not Decode64(Value64, Data) or not Decode64(Text, Tag) then Exit(False);
   finally
     EndScope;
@@ -352,7 +352,7 @@ begin
   Found := -2;
   for I := -1 to High(FPrevious) do
   begin
-    Good := HashEquals(Mac(Iv64, Value64, KeyAt(I)), M);
+    Good := HashEquals(Mac(Iv64, Value64, KeyAt(I)), Message);
     if Good and (Found = -2) then Found := I;
   end;
   Result := (Found > -2) and RunCbc(Data, Iv, KeyAt(Found), False, Value);

@@ -19,7 +19,7 @@ type
     FEmailVerifiedAt: TNullable<TDateTime>;
     FCreatedAt, FUpdatedAt: TDateTime;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   public
     property EmailVerifiedAt: TNullable<TDateTime> read FEmailVerifiedAt write FEmailVerifiedAt;
   published
@@ -40,7 +40,7 @@ type
     FId: Int64;
     FEmail, FPassword: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property Email: string read FEmail write FEmail;
@@ -53,7 +53,7 @@ type
     FId, FUserId: Int64;
     FTitle: string;
   protected
-    class procedure Configure(M: TModelInfo); override;
+    class procedure Configure(Model: TModelInfo); override;
   published
     property Id: Int64 read FId write FId;
     property UserId: Int64 read FUserId write FUserId;
@@ -70,25 +70,25 @@ type
 var
   Failures: Integer = 0;
 
-procedure T(const Name: string; Right: Boolean; const Extra: string = '');
+procedure Check(const Name: string; Right: Boolean; const Extra: string = '');
 procedure Finish;
 { clean config, database and tables; call before App.Boot }
 procedure Prepare;
 function NewUser(const Email: string; const Password: string = 'secret'): TUser;
 { request with Authorization: Bearer; empty Token = no header }
 function Ask(const Method, Url: string; const Token: string = ''; const Body: string = ''): TResponse;
-function Field(R: TResponse; const Path: string): string;
+function Field(Response: TResponse; const Path: string): string;
 function Micros: Int64;
 { starts the server and waits for it to answer }
 function StartServer(Port: Word): TServer;
-procedure ToServer(S: TServer);
+procedure ToServer(Server: TServer);
 
 implementation
 
 uses
   mormot.core.os, Clermont.HttpClient;
 
-procedure T(const Name: string; Right: Boolean; const Extra: string);
+procedure Check(const Name: string; Right: Boolean; const Extra: string);
 begin
   if Right then WriteLn('ok    ', Name)
   else
@@ -106,29 +106,29 @@ begin
   if Failures > 0 then ExitCode := 1;
 end;
 
-class procedure TUser.Configure(M: TModelInfo);
+class procedure TUser.Configure(Model: TModelInfo);
 begin
-  M.Table('a_users');
-  M.Fillable(['name', 'email', 'password']);
-  M.Hidden(['password']);
-  M.Cast('password', 'hashed');
-  M.Default('active', True);
-  M.Nullable<TDateTime>('EmailVerifiedAt', TUser(nil).FEmailVerifiedAt);
+  Model.Table('a_users');
+  Model.Fillable(['name', 'email', 'password']);
+  Model.Hidden(['password']);
+  Model.Cast('password', 'hashed');
+  Model.Default('active', True);
+  Model.Nullable<TDateTime>('EmailVerifiedAt', TUser(nil).FEmailVerifiedAt);
 end;
 
-class procedure TCustomer.Configure(M: TModelInfo);
+class procedure TCustomer.Configure(Model: TModelInfo);
 begin
-  M.Table('a_customers');
-  M.Unguarded;
-  M.Hidden(['password']);
-  M.WithoutTimestamps;
+  Model.Table('a_customers');
+  Model.Unguarded;
+  Model.Hidden(['password']);
+  Model.WithoutTimestamps;
 end;
 
-class procedure TOrder.Configure(M: TModelInfo);
+class procedure TOrder.Configure(Model: TModelInfo);
 begin
-  M.Table('a_orders');
-  M.Unguarded;
-  M.WithoutTimestamps;
+  Model.Table('a_orders');
+  Model.Unguarded;
+  Model.WithoutTimestamps;
 end;
 
 procedure TServer.Execute;
@@ -175,13 +175,13 @@ begin
   else Result := App.Handle(Method, Url, Body, ['Content-Type', 'application/json', 'Accept', 'application/json', 'Authorization', 'Bearer ' + Token]);
 end;
 
-function Field(R: TResponse; const Path: string): string;
+function Field(Response: TResponse; const Path: string): string;
 var
-  J: TJson;
+  Json: TJson;
 begin
-  if (R.Content = '') or not (R.Content[1] in ['{', '[']) then Exit('');
-  J := ParseJson(R.Content).Get(Path);
-  if J = nil then Result := '' else Result := J.AsString;
+  if (Response.Content = '') or not (Response.Content[1] in ['{', '[']) then Exit('');
+  Json := ParseJson(Response.Content).Get(Path);
+  if Json = nil then Result := '' else Result := Json.AsString;
 end;
 
 function Micros: Int64;
@@ -191,15 +191,15 @@ end;
 
 function StartServer(Port: Word): TServer;
 var
-  I: Integer;
+  Index: Integer;
   Ready: Boolean;
 begin
   Result := TServer.Create(True);
   Result.Port := Port;
   Result.Start;
   Ready := False;
-  I := 0;
-  while not Ready and (I < 100) do
+  Index := 0;
+  while not Ready and (Index < 100) do
   begin
     BeginScope;
     try
@@ -209,16 +209,16 @@ begin
     end;
     EndScope;
     if not Ready then Sleep(50);
-    Inc(I);
+    Inc(Index);
   end;
-  T('server up', Ready);
+  Check('server up', Ready);
 end;
 
-procedure ToServer(S: TServer);
+procedure ToServer(Server: TServer);
 begin
   App.Stop;
-  S.WaitFor;
-  S.Free;
+  Server.WaitFor;
+  Server.Free;
 end;
 
 end.

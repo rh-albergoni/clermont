@@ -29,29 +29,29 @@ begin
   if Path[1] = '/' then Result := FRoot + Path else Result := FRoot + '/' + Path;
 end;
 
-function PairText(const V: TJsonValue): string;
+function PairText(const Value: TJsonValue): string;
 begin
-  if (V.AsObject <> nil) and (V.AsObject is TBindable) then Result := TBindable(V.AsObject).GetRouteKey
-  else Result := V.AsText;
+  if (Value.AsObject <> nil) and (Value.AsObject is TBindable) then Result := TBindable(Value.AsObject).GetRouteKey
+  else Result := Value.AsText;
 end;
 
 function TUrlGenerator.Build(const RouteName: string; const Pairs: array of TJsonValue): string;
 var
-  R: TRoute;
+  CurrentRoute: TRoute;
   Used: array of Boolean;
   I, K: Integer;
   Seg: TSegment;
-  Q, S: string;
+  Query, Domain: string;
 
   function Take(const Param: string; out Value: string): Boolean;
   var
-    X: Integer;
+    First: Integer;
   begin
-    for X := 0 to High(Used) do
-      if (Pairs[X * 2].AsText = Param) and not Pairs[X * 2 + 1].IsNull then
+    for First := 0 to High(Used) do
+      if (Pairs[First * 2].AsText = Param) and not Pairs[First * 2 + 1].IsNull then
       begin
-        Used[X] := True;
-        Value := PairText(Pairs[X * 2 + 1]);
+        Used[First] := True;
+        Value := PairText(Pairs[First * 2 + 1]);
         Exit(True);
       end;
     Result := False;
@@ -59,45 +59,45 @@ var
 
 begin
   if Odd(Length(Pairs)) then raise ERouting.Create('Url.Route expects pairs: parameter, value');
-  R := Router.FindByName(RouteName);
-  if R = nil then raise ERouting.CreateFmt('No route registered with the name: %s', [RouteName]);
+  CurrentRoute := Router.FindByName(RouteName);
+  if CurrentRoute = nil then raise ERouting.CreateFmt('No route registered with the name: %s', [RouteName]);
   Used := nil;
   SetLength(Used, Length(Pairs) div 2);
   Result := '';
-  for I := 0 to High(R.FSegments) do
+  for I := 0 to High(CurrentRoute.FSegments) do
   begin
-    Seg := R.FSegments[I];
+    Seg := CurrentRoute.FSegments[I];
     if not Seg.IsParam then Result := Result + '/' + UrlEncode(Seg.Text)
-    else if Take(Seg.Text, S) and (S <> '') then
+    else if Take(Seg.Text, Domain) and (Domain <> '') then
     begin
-      S := UrlEncode(S);
-      if Seg.IsRest then S := StringReplace(S, '%2F', '/', [rfReplaceAll]);
-      Result := Result + '/' + S;
+      Domain := UrlEncode(Domain);
+      if Seg.IsRest then Domain := StringReplace(Domain, '%2F', '/', [rfReplaceAll]);
+      Result := Result + '/' + Domain;
     end
     else if not Seg.Optional then
       raise ERouting.CreateFmt('Url.Route(''%s''): missing parameter %s', [RouteName, Seg.Text])
     else Break;
   end;
   if Result = '' then Result := '/';
-  if R.FDomain <> '' then
+  if CurrentRoute.FDomain <> '' then
   begin
-    S := R.FDomain;
-    for K := R.FPathParams to High(R.FParams) do
+    Domain := CurrentRoute.FDomain;
+    for K := CurrentRoute.FPathParams to High(CurrentRoute.FParams) do
     begin
-      if not Take(R.FParams[K], Q) then
-        raise ERouting.CreateFmt('Url.Route(''%s''): missing parameter %s', [RouteName, R.FParams[K]]);
-      S := StringReplace(S, '{' + R.FParams[K] + '}', UrlEncode(Q), []);
+      if not Take(CurrentRoute.FParams[K], Query) then
+        raise ERouting.CreateFmt('Url.Route(''%s''): missing parameter %s', [RouteName, CurrentRoute.FParams[K]]);
+      Domain := StringReplace(Domain, '{' + CurrentRoute.FParams[K] + '}', UrlEncode(Query), []);
     end;
-    Result := Copy(FRoot, 1, Pos('://', FRoot) + 2) + S + Result;
+    Result := Copy(FRoot, 1, Pos('://', FRoot) + 2) + Domain + Result;
   end;
-  Q := '';
+  Query := '';
   for I := 0 to High(Used) do
     if not Used[I] and not Pairs[I * 2 + 1].IsNull then
     begin
-      if Q = '' then Q := '?' else Q := Q + '&';
-      Q := Q + UrlEncode(Pairs[I * 2].AsText) + '=' + UrlEncode(PairText(Pairs[I * 2 + 1]));
+      if Query = '' then Query := '?' else Query := Query + '&';
+      Query := Query + UrlEncode(Pairs[I * 2].AsText) + '=' + UrlEncode(PairText(Pairs[I * 2 + 1]));
     end;
-  Result := Result + Q;
+  Result := Result + Query;
 end;
 
 function TUrlGenerator.Path(const RouteName: string; const Pairs: array of TJsonValue): string;
@@ -115,12 +115,12 @@ begin
   Result := UrlTo(Build(RouteName, Pairs));
 end;
 
-function TUrlGenerator.Sign(const S: string; const Key: RawByteString): string;
+function TUrlGenerator.Sign(const Text: string; const Key: RawByteString): string;
 var
-  D: TSha256Digest;
+  Digest: TSha256Digest;
 begin
-  HmacSha256(Key, RawByteString(S), D);
-  Result := LowerCase(string(Sha256DigestToString(D)));
+  HmacSha256(Key, RawByteString(Text), Digest);
+  Result := LowerCase(string(Sha256DigestToString(Digest)));
 end;
 
 function TUrlGenerator.Signed(const Url: string): string;
@@ -148,23 +148,23 @@ end;
 
 function TUrlGenerator.TemporarySignedRoute(const RouteName: string; ExpiresAt: TDateTime; const Pairs: array of TJsonValue): string;
 var
-  S: string;
+  Text: string;
 begin
   CheckReserved(Pairs);
-  S := Route(RouteName, Pairs);
-  if Pos('?', S) = 0 then S := S + '?' else S := S + '&';
-  Result := Signed(S + 'expires=' + IntToStr(DateTimeToUnix(LocalTimeToUniversal(ExpiresAt))));
+  Text := Route(RouteName, Pairs);
+  if Pos('?', Text) = 0 then Text := Text + '?' else Text := Text + '&';
+  Result := Signed(Text + 'expires=' + IntToStr(DateTimeToUnix(LocalTimeToUniversal(ExpiresAt))));
 end;
 
 function TUrlGenerator.HasValidSignature(Request: TRequest; const Ignore: array of string): Boolean;
 var
-  Part, Name, Given, Base, Q, Expires: string;
-  P, I, Signatures, Expirations: Integer;
+  Part, Name, Given, Base, Query, Expires: string;
+  Position, I, Signatures, Expirations: Integer;
   Limit: Int64;
   Valid: Boolean;
 begin
   if FKeys = nil then raise ERouting.Create('Set APP_KEY to use signed URLs: clermont key:generate');
-  Q := '';
+  Query := '';
   Given := '';
   Expires := '';
   Signatures := 0;
@@ -172,23 +172,23 @@ begin
   if Request.QueryString <> '' then
     for Part in SplitBy(Request.QueryString, '&') do
     begin
-      P := Pos('=', Part);
-      if P = 0 then P := Length(Part) + 1;
-      Name := UrlDecode(PChar(Part), P - 1, True);
+      Position := Pos('=', Part);
+      if Position = 0 then Position := Length(Part) + 1;
+      Name := UrlDecode(PChar(Part), Position - 1, True);
       if Name = 'signature' then
       begin
-        Given := Copy(Part, P + 1, MaxInt);
+        Given := Copy(Part, Position + 1, MaxInt);
         Inc(Signatures);
         Continue;
       end;
       if Name = 'expires' then
       begin
-        Expires := Copy(Part, P + 1, MaxInt);
+        Expires := Copy(Part, Position + 1, MaxInt);
         Inc(Expirations);
       end
       else if InList(Name, Ignore) then Continue;
-      if Q = '' then Q := '?' else Q := Q + '&';
-      Q := Q + Part;
+      if Query = '' then Query := '?' else Query := Query + '&';
+      Query := Query + Part;
     end;
   { repeated: no way to know which one counts }
   if (Signatures <> 1) or (Expirations > 1) then Exit(False);
@@ -199,7 +199,7 @@ begin
   if Request.Path = '/' then Base := UrlTo('/') else Base := Base + '/' + Request.Path;
   Valid := False;
   for I := 0 to High(FKeys) do
-    if SafeEquals(Sign(Base + Q, FKeys[I]), LowerCase(Given)) then Valid := True;
+    if SafeEquals(Sign(Base + Query, FKeys[I]), LowerCase(Given)) then Valid := True;
   if not Valid then Exit(False);
   if Expirations = 0 then Exit(True);
   Result := TryStrToInt64(Expires, Limit) and (Limit > DateTimeToUnix(LocalTimeToUniversal(Now)));

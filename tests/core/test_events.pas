@@ -25,7 +25,7 @@ type
 
   TCounter = class(TService)
   public
-    procedure Sum(const S: string);
+    procedure Sum(const Text: string);
   end;
 
   TNote = class(TListener<TOrderCreated>)
@@ -89,10 +89,10 @@ var
   Journal: string;
   Lock: TRTLCriticalSection;
 
-procedure Note(const S: string);
+procedure Note(const Text: string);
 begin
   EnterCriticalSection(Lock);
-  Journal := Journal + S + ' ';
+  Journal := Journal + Text + ' ';
   LeaveCriticalSection(Lock);
 end;
 
@@ -108,9 +108,9 @@ begin
   FTotal := ATotal;
 end;
 
-procedure TCounter.Sum(const S: string);
+procedure TCounter.Sum(const Text: string);
 begin
-  Note(S);
+  Note(Text);
 end;
 
 procedure TNote.Handle(Event: TOrderCreated);
@@ -193,29 +193,29 @@ begin
   Counter.Sum('other');
 end;
 
-procedure Func(E: TEvent);
+procedure Func(Event: TEvent);
 begin
   Note('func');
 end;
 
-procedure Wildcard(E: TEvent);
+procedure Wildcard(Event: TEvent);
 begin
-  Note('*' + E.ClassName);
+  Note('*' + Event.ClassName);
 end;
 
-procedure FromQueue(E: TEvent);
+procedure FromQueue(Event: TEvent);
 begin
-  Note(E.ClassName + ':' + TJobEvent(E).Job.Name);
+  Note(Event.ClassName + ':' + TJobEvent(Event).Job.Name);
 end;
 
-procedure Access(E: TEvent);
+procedure Access(Event: TEvent);
 begin
-  Note(E.ClassName + ':' + TAuthenticationEvent(E).Guard);
+  Note(Event.ClassName + ':' + TAuthenticationEvent(Event).Guard);
 end;
 
-procedure Full(E: TEvent);
+procedure Full(Event: TEvent);
 begin
-  Note('full' + IntToStr(TQueueBusy(E).Size));
+  Note('full' + IntToStr(TQueueBusy(Event).Size));
 end;
 
 procedure TDeferrer.Run;
@@ -255,37 +255,37 @@ end;
 
 procedure Work;
 var
-  O: TWorkerOptions;
+  WorkerOptions: TWorkerOptions;
 begin
-  O := DefaultWorkerOptions;
-  O.Queues := SplitList('listeners,default');
-  O.StopWhenEmpty := True;
-  O.Quiet := True;
-  RunWorker(O);
+  WorkerOptions := DefaultWorkerOptions;
+  WorkerOptions.Queues := SplitList('listeners,default');
+  WorkerOptions.StopWhenEmpty := True;
+  WorkerOptions.Quiet := True;
+  RunWorker(WorkerOptions);
 end;
 
 procedure Tables;
 var
-  T: TBlueprint;
+  Table: TBlueprint;
 begin
   Schema.DropIfExists('jobs');
   Schema.DropIfExists('failed_jobs');
-  T := Schema.Create('jobs');
-  T.Id;
-  T.Str('queue').Index;
-  T.LongText('payload');
-  T.UnsignedSmallInteger('attempts');
-  T.UnsignedInteger('reserved_at').Nullable;
-  T.UnsignedInteger('available_at');
-  T.UnsignedInteger('created_at');
-  T := Schema.Create('failed_jobs');
-  T.Id;
-  T.Str('uuid').Unique;
-  T.Str('connection');
-  T.Str('queue');
-  T.LongText('payload');
-  T.LongText('exception');
-  T.Timestamp('failed_at').UseCurrent;
+  Table := Schema.Create('jobs');
+  Table.Id;
+  Table.Str('queue').Index;
+  Table.LongText('payload');
+  Table.UnsignedSmallInteger('attempts');
+  Table.UnsignedInteger('reserved_at').Nullable;
+  Table.UnsignedInteger('available_at');
+  Table.UnsignedInteger('created_at');
+  Table := Schema.Create('failed_jobs');
+  Table.Id;
+  Table.Str('uuid').Unique;
+  Table.Str('connection');
+  Table.Str('queue');
+  Table.LongText('payload');
+  Table.LongText('exception');
+  Table.Timestamp('failed_at').UseCurrent;
 end;
 
 procedure InParallel(Index: Integer);
@@ -301,10 +301,10 @@ end;
 
 procedure Check;
 var
-  A: TDeferrer;
-  P: TOrderPaid;
+  Deferrer: TDeferrer;
+  OrderPaid: TOrderPaid;
   Tx: TTransaction;
-  S: string;
+  Text: string;
 begin
   Event.Listen(TNote);
   Event.Listen<TOrderCreated, TStop>;
@@ -322,8 +322,8 @@ begin
   Same(Le, '', 'DispatchIf and DispatchUnless');
   Raises(PWrong, EEvent, 'listener attached to the wrong event');
   Event.AssertListening(TOrderCreated, TNote);
-  Cli.Call('event:list', [], S);
-  Ok((Pos('TOrderCreated', S) > 0) and (Pos('TAfter', S) > 0), 'event:list');
+  Cli.Call('event:list', [], Text);
+  Ok((Pos('TOrderCreated', Text) > 0) and (Pos('TAfter', Text) > 0), 'event:list');
 
   Reset;
   Event.Subscribe(TMySubscriber);
@@ -334,15 +334,15 @@ begin
 
   Reset;
   Event.Listen(TNote);
-  A := TDeferrer.Create;
-  Event.Defer(A.Run);
+  Deferrer := TDeferrer.Create;
+  Event.Defer(Deferrer.Run);
   Same(Le, 'inside *TOrderCreated note1', 'Defer');
   try
-    Event.Defer(A.Breaks);
+    Event.Defer(Deferrer.Breaks);
   except
     on EAbort do ;
   end;
-  A.Free;
+  Deferrer.Free;
   Same(Le, '', 'Defer with an exception discards');
 
   { after the commit }
@@ -361,10 +361,10 @@ begin
   Tx.Commit;
   Same(Le, '*TOrderPaid paid2=7', 'even if the scope of the event is already over');
   Tx := Db.BeginTransaction;
-  P := TOrderPaid.Create(5);
-  P.Dispatch;
-  P.Number := 6;
-  P.Dispatch;
+  OrderPaid := TOrderPaid.Create(5);
+  OrderPaid.Dispatch;
+  OrderPaid.Number := 6;
+  OrderPaid.Dispatch;
   Tx.Commit;
   Same(Le, '*TOrderPaid paid6=0 *TOrderPaid paid6=0', 'the same event dispatched twice before the commit');
   Tx := Db.BeginTransaction;
@@ -416,7 +416,7 @@ begin
   TOther.Create.Dispatch;
   Work;
   Same(Le, 'unique TJobProcessed:TUniqueListener', 'TJobProcessed');
-  Cli.Call('queue:monitor', ['database:listeners', '--max=1'], S);
+  Cli.Call('queue:monitor', ['database:listeners', '--max=1'], Text);
   Same(Le, 'full1', 'TQueueBusy');
 
   Event.Listen(TAuthenticationEvent, Access);
