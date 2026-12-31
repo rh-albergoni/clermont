@@ -1,0 +1,29 @@
+@url = http://127.0.0.1:8000/api
+
+### Upload: pdf, png, jpg or txt, up to 5 MB
+# @name document
+POST {{url}}/documents
+Content-Type: multipart/form-data; boundary=cutoff
+
+--cutoff
+Content-Disposition: form-data; name="file"; filename="notes.txt"
+Content-Type: text/plain
+
+My notes
+--cutoff--
+
+### List
+GET {{url}}/documents
+
+### Download
+GET {{url}}/documents/{{document.response.body.id}}/download
+
+### Create a link that works for 10 minutes
+# @name share
+POST {{url}}/documents/{{document.response.body.id}}/share
+
+### Open the link, without any login
+GET {{share.response.body.url}}
+
+### Delete
+DELETE {{url}}/documents/{{document.response.body.id}}
