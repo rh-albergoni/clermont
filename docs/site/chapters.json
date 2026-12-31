@@ -2,7 +2,7 @@
  {"en":"Getting started","pt-BR":"Começo","pages":[
   ["installation",{"en":["Installation","From an empty machine to an API that answers, in about five minutes."],"pt-BR":["Instalação","Da máquina vazia a uma API que responde, em uns cinco minutos."]}],
   ["first-crud",{"en":["Your first CRUD","A bookstore API with relations, validation, pagination and errors of your own."],"pt-BR":["Primeiro CRUD","Uma API de livraria com relações, validação, paginação e erros próprios."]}],
-  ["example-store",{"en":["The example store","A complete app to read and run: login, products, orders, queues and tests."],"pt-BR":["Loja de exemplo","Um app completo para ler e rodar: login, produtos, pedidos, filas e testes."]}],
+  ["examples",{"en":["Examples","Seven small apps to read, run and copy, from one route to a whole store."],"pt-BR":["Exemplos","Sete apps pequenos para ler, rodar e copiar, de uma rota só a uma loja inteira."]}],
   ["cli",{"en":["Command line","Create, run, inspect and build your project with one command."],"pt-BR":["Linha de comando","Crie, rode, inspecione e compile o projeto com um comando só."]}],
   ["container",{"en":["Container and config","How services reach your classes, and where settings live."],"pt-BR":["Container e configuração","Como os serviços chegam às suas classes e onde ficam as configurações."]}],
   ["limits",{"en":["What is not included","What was left out, why, and what to use instead."],"pt-BR":["O que não há","O que ficou de fora, por quê e o que usar no lugar."]}]]},

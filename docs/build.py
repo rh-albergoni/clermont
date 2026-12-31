@@ -19,7 +19,7 @@ URL = 'https://rh-albergoni.github.io/clermont/'
 REPO = 'https://github.com/rh-albergoni/clermont'
 LANGS = {'en': '', 'pt-BR': 'pt-BR/'}
 SHORT = {'en': ('EN', 'English'), 'pt-BR': ('PT', 'Português')}
-ELSEWHERE = {('en', 'example-store'): 'examples/store/README.md'}   # chapters kept outside docs/
+ELSEWHERE = {('en', 'examples'): 'examples/README.md'}   # chapters kept outside docs/
 
 def read(*path):
     with open(os.path.join(*path), encoding='utf-8') as f: return f.read()
@@ -70,7 +70,9 @@ def loosen(text):
 def link(m):
     url, text = m[1], m[2]
     if re.match('https?://|#', url): return m[0]
-    if 'examples/store/README' in url: return '<a href="example-store.html">%s</a>' % text
+    if url.endswith('examples/README.md'): return '<a href="examples.html">%s</a>' % text
+    example = re.search(r'([a-z]+)/README\.md$', url)
+    if example and os.path.exists(os.path.join(ROOT, 'examples', example[1])): return '<a href="%s/tree/master/examples/%s">%s</a>' % (REPO, example[1], text)
     page = re.search(r'([\w-]+)\.md(#.*)?$', url)
     if page and page[1] in NAMES: return '<a href="%s.html%s">%s</a>' % (page[1], page[2] or '', text)
     raise SystemExit('Broken link: ' + url)

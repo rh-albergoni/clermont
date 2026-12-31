@@ -447,5 +447,5 @@ While `APP_DEBUG=true`, the response also shows the exception, the file, the lin
 ## Where to go next
 
 - [Routing](routing.md) shows groups, names, parameters and limits.
-- [Example store](example-store.md) is a complete API to read and copy from, with login, orders, queues and tests.
+- [Examples](../../examples/README.md) has seven small apps to read and copy from, up to a complete store.
 - [What is not included, and why](limits.md) saves you from looking for something that does not exist.

@@ -88,45 +88,7 @@ Selling more than there is in stock answers 409:
 
 Every route is in `examples/store/requests.http`, ready for the REST Client extension of VS Code or a JetBrains IDE. You can also list them with `./clermont route:list`.
 
-## Where to find things
-
-Use this table as an index when you want to see how something is done.
-
-| To see | Open |
-|---|---|
-| Public routes, routes with a token, a policy or a limit | `routes/api.pas` |
-| A controller that only receives and answers | `app/Http/Controllers/CustomerController.pas` |
-| A form request, Brazilian rules, `unique` that ignores its own row | `app/Http/Requests/UpdateCustomerRequest.pas` |
-| Search with filters and pagination | `app/Http/Requests/SearchProductRequest.pas` and `app/Repositories/ProductRepository.pas` |
-| A transaction, the stock lock and a business rule | `app/Services/OrderService.pas` |
-| Many-to-many, soft delete and scopes | `app/Models/Product.pas` |
-| Two models that mention each other | `app/Models/Category.pas` and `app/Models/Product.pas` |
-| JSON output with conditional fields | `app/Http/Resources/` |
-| Who can do what | `app/Policies/OrderPolicy.pas` |
-| An event after the commit and a queued listener | `app/Events/OrderCreated.pas` and `app/Listeners/SendOrderConfirmation.pas` |
-| Email | `app/Mail/OrderConfirmed.pas` |
-| A job that tries again, with a replaceable interface | `app/Jobs/RequestPickup.pas` and `app/Services/CarrierService.pas` |
-| A cache that clears itself | `app/Repositories/CategoryRepository.pas` and `app/Observers/CategoryObserver.pas` |
-| File upload and download | `app/Http/Controllers/ProductPhotoController.pas` |
-| A custom error (409) | `app/Exceptions/InsufficientStockException.pas` and `bootstrap/app.pas` |
-| Rate limits, Gate and interface bindings | `app/Providers/AppServiceProvider.pas` |
-| Commands and the scheduler | `app/Console/Commands/` and `routes/console.pas` |
-| The app's messages | `lang/` |
-| Test data | `database/factories/` and `database/seeders/` |
-
-## Two ideas worth copying
-
-### Never sell more than you have
-
-`TOrderService.Place` opens a transaction and reads the products with `SELECT ... FOR UPDATE`. A second sale of the same product waits for the first one to finish, then reads the new stock.
-
-Locks are always requested in id order. That way, two orders with the same products do not block each other. The unsigned column in the database is the last barrier.
-
-### Try again when a service fails
-
-Paying an order puts `TRequestPickup` in the queue. With an empty `CARRIER_URL`, the carrier is a fake one that always works.
-
-To watch the retries, point `CARRIER_URL` to an address that does not answer. Then follow `queue:work` and `queue:failed`.
+[Where to find things](../README.md#store) has an index of the code and two ideas worth copying.
 
 ## Run the tests
 

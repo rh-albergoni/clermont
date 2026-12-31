@@ -447,5 +447,5 @@ Com `APP_DEBUG=true`, a resposta mostra também a exceção, o arquivo, a linha 
 ## Próximos passos
 
 - [Rotas](routing.md) mostra grupos, nomes, parâmetros e limites.
-- [Loja de exemplo](example-store.md) é uma API completa para ler e copiar, com login, pedidos, filas e testes.
+- [Exemplos](examples.md) tem sete apps pequenos para ler e copiar, até uma loja completa.
 - [O que não há, e por quê](limits.md) evita que você procure algo que não existe.
