@@ -18,7 +18,9 @@ Comece pelo `hello`, para ver como as peças se encaixam. Depois vá direto ao q
 
 ## Rode qualquer um
 
-Instale antes o Free Pascal, o mORMot 2 e o MySQL, e defina `MORMOT`. A [Instalação](installation.md) mostra o passo a passo. O `hello` não precisa do MySQL.
+Com Docker, rode `docker compose up -d --wait` e `docker compose exec app bash` na pasta raiz. Os bancos já existem, então pule a linha do `nano`.
+
+Sem Docker, instale antes o Free Pascal, o mORMot 2 e o MySQL, e defina `MORMOT`. O `hello` não precisa do MySQL. A [Instalação](installation.md) mostra os dois jeitos.
 
 ```bash
 cd examples/blog

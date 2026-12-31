@@ -4,9 +4,55 @@ O Clermont é um framework para criar APIs REST em Free Pascal, com pastas, coma
 
 Este capítulo instala o que é preciso, monta um primeiro projeto e mostra como se escreve o código.
 
-## Instale o necessário
+## Comece com Docker
 
-O Clermont é testado no Ubuntu 24.04 (x86-64), com Free Pascal 3.2.2 e MySQL 8.0. Outros sistemas não foram testados.
+É o jeito mais fácil de rodar o framework e os exemplos. Você só precisa do Docker e do Git: o compilador, o mORMot 2 e o MySQL vêm nos contêineres, e cada exemplo já tem os bancos criados.
+
+```bash
+git clone https://github.com/rh-albergoni/clermont
+cd clermont
+docker compose up -d --wait         # a primeira vez leva alguns minutos
+docker compose exec app bash        # daqui em diante, você está dentro do contêiner
+```
+
+Dentro do contêiner, rode qualquer exemplo:
+
+```bash
+cd examples/blog
+cp .env.example .env
+./clermont key:generate
+./clermont migrate --seed
+./clermont serve --watch            # http://127.0.0.1:8000, aberto também para a sua máquina
+```
+
+Você edita os arquivos na sua máquina, no editor que preferir. O `--watch` recompila quando você salva.
+
+- Se a porta 8000 estiver ocupada, suba com `PORT=8001 docker compose up -d --wait`.
+- `docker compose down` desliga tudo e guarda os dados. Com `-v`, ele apaga os bancos também.
+
+### Autocomplete no VS Code
+
+Rode uma vez, na sua máquina e fora do contêiner:
+
+```bash
+bin/setup-vscode
+```
+
+O comando copia para `~/.clermont` o que o editor precisa ler (uns 250 MB) e cria o `.vscode/settings.json`. Não é preciso instalar o Free Pascal. Depois:
+
+1. Instale a extensão [FreePascal Toolkit](https://marketplace.visualstudio.com/items?itemName=coolchyni.fpctoolkit). No Windows com WSL, instale no WSL.
+2. Abra a própria pasta `clermont`, e não a que está acima dela.
+3. Rode **Developer: Reload Window**.
+
+Você ganha sugestões, descrições e ir para a definição (F12). Compilar continua sendo no contêiner.
+
+> **O F12 pode abrir o `User` errado.** Vários exemplos têm uma unit com esse nome, e a extensão pode escolher a de outro exemplo.
+
+Se preferir o próprio VS Code dentro do contêiner, instale a extensão Dev Containers e escolha **Reopen in Container**. Nesse caso, você não precisa do `bin/setup-vscode`.
+
+## Instale sem Docker
+
+Para [criar um projeto](#your-first-project-in-5-minutes) seu, por enquanto, instale tudo na máquina. O Clermont é testado no Ubuntu 24.04 (x86-64), com Free Pascal 3.2.2 e MySQL 8.0. Outros sistemas não foram testados.
 
 ### Compilador, bibliotecas e banco
 
@@ -17,7 +63,7 @@ fpc -iV        # precisa mostrar 3.2.2
 
 ### mORMot 2
 
-O mORMot 2 cuida da rede, do TLS e da criptografia por baixo do framework. Rode na pasta que contém `framework`:
+O mORMot 2 cuida da rede, do TLS e da criptografia por baixo do framework. Rode na pasta `clermont`:
 
 ```bash
 bin/install-mormot            # baixa em ~/mormot2 e mostra duas linhas de export

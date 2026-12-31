@@ -4,14 +4,14 @@ The `examples/store` folder is a complete API for a small shop. It has token log
 
 ## Run it
 
-Install Free Pascal, mORMot 2 and MySQL first, and set `MORMOT`. [Installation](../../docs/en/installation.md) walks you through it.
+[Start the Docker environment](../../docs/en/installation.md), or install Free Pascal, mORMot 2 and MySQL and set `MORMOT`.
 
 The example finds the framework in `../..` by itself. If you copy it somewhere else, set `CLERMONT_HOME` or create the `vendor/clermont` symlink.
 
 ```bash
 cd examples/store
 cp .env.example .env
-nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database
+nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database. Skip it with Docker
 ./clermont key:generate
 ./clermont migrate --seed
 ./clermont serve --watch         # http://127.0.0.1:8000

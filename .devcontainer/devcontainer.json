@@ -1,0 +1,23 @@
+{
+  "name": "Clermont",
+  "dockerComposeFile": "../compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/clermont",
+  "remoteUser": "ubuntu",
+  "forwardPorts": [8000],
+  "customizations": {
+    "vscode": {
+      "extensions": ["coolchyni.fpctoolkit", "coolchyni.beyond-debug"],
+      "settings": {
+        "files.watcherExclude": { "**/build/**": true },
+        "fpctoolkit.env.PP": "/usr/bin/fpc",
+        "fpctoolkit.env.FPCDIR": "/usr/share/fpcsrc/3.2.2",
+        "fpctoolkit.searchPath": ["/opt/mormot2/src/core", "/opt/mormot2/src/net", "/opt/mormot2/src/lib", "/opt/mormot2/src/crypt"],
+        "fpctoolkit.customOptions": ["-Fi/workspaces/clermont/src/database", "-Fi/opt/mormot2/src", "-dNOLIBCSTATIC"],
+        "fpctoolkit.lsp.initializationOptions.maximumCompletions": 1000,
+        // the formatter does not follow the style of this project
+        "fpctoolkit.format.enabled": false
+      }
+    }
+  }
+}

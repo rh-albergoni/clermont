@@ -1,0 +1,39 @@
+name: clermont
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: sleep infinity
+    init: true
+    working_dir: /workspaces/clermont
+    volumes:
+      - .:/workspaces/clermont
+    # these win over the .env of each example
+    environment:
+      DB_HOST: mysql
+      DB_USERNAME: root
+      DB_PASSWORD: clermont
+      # so that the published port answers
+      SERVER_HOST: 0.0.0.0
+    ports:
+      - 127.0.0.1:${PORT:-8000}:8000
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: clermont
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./docker/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+    healthcheck:
+      # over TCP: the temporary server of the first start only listens on the socket
+      test: mysqladmin ping -h 127.0.0.1 -uroot -pclermont --silent
+      interval: 2s
+      retries: 60
+
+volumes:
+  mysql:

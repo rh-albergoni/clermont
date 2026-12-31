@@ -18,7 +18,9 @@ Start with `hello` to see how the parts fit together. Then go straight to the on
 
 ## Run any of them
 
-Install Free Pascal, mORMot 2 and MySQL first, and set `MORMOT`. [Installation](../docs/en/installation.md) walks you through it. `hello` does not need MySQL.
+With Docker, run `docker compose up -d --wait` and `docker compose exec app bash` in the root folder. The databases already exist, so skip the `nano` line.
+
+Without Docker, install Free Pascal, mORMot 2 and MySQL first, and set `MORMOT`. `hello` does not need MySQL. [Installation](../docs/en/installation.md) shows both ways.
 
 ```bash
 cd examples/blog

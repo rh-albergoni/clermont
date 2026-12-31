@@ -4,12 +4,12 @@ A new user gets a welcome email and a notification in the database. Both go thro
 
 ## Run it
 
-[Install](../../docs/en/installation.md) Free Pascal, mORMot 2 and MySQL first, and set `MORMOT`. The example finds the framework by itself.
+[Start the Docker environment](../../docs/en/installation.md), or install Free Pascal, mORMot 2 and MySQL and set `MORMOT`. The example finds the framework by itself.
 
 ```bash
 cd examples/notifications
 cp .env.example .env
-nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database
+nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database. Skip it with Docker
 ./clermont key:generate
 ./clermont migrate
 ./clermont serve --watch         # http://127.0.0.1:8000

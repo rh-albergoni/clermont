@@ -1,0 +1,49 @@
+#!/bin/sh
+# Autocomplete in a plain VS Code, with only Docker on the machine: copies from the image what the FreePascal Toolkit
+# extension reads (sources and compiler) and writes .vscode/settings.json. Run it again after changing the image.
+# Usage: bin/setup-vscode [folder]     (default: ~/.clermont)
+set -eu
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+DIR=${1:-$HOME/.clermont}
+mkdir -p "$DIR"
+DIR=$(cd "$DIR" && pwd)
+
+docker compose -f "$ROOT/compose.yml" build app
+docker compose -f "$ROOT/compose.yml" run --rm --no-deps -T -u "$(id -u):$(id -g)" -v "$DIR:/out" app sh -eu <<'COPY'
+UNITS=units/x86_64-linux
+LIB=$(dirname "$(readlink -f /usr/bin/ppcx64)")
+rm -rf /out/fpcsrc /out/mormot2 /out/fpc
+mkdir -p /out/fpcsrc /out/mormot2 "/out/fpc/$UNITS"
+cp -r "$FPCDIR/rtl" "$FPCDIR/packages" /out/fpcsrc
+cp -r "$MORMOT/src" /out/mormot2
+cp "$LIB/ppcx64" /out/fpc
+cp -r "$LIB/$UNITS/rtl" "/out/fpc/$UNITS"
+# the extension asks the compiler for its version, defines and folders
+cat > /out/fpc/fpc <<'FPC'
+#!/bin/sh
+DIR=$(dirname "$0")
+exec "$DIR/ppcx64" -n -Fu"$DIR/units/x86_64-linux/rtl" "$@"
+FPC
+chmod +x /out/fpc/fpc
+COPY
+
+SETTINGS="$ROOT/.vscode/settings.json"
+if [ -e "$SETTINGS" ]; then SETTINGS="$SETTINGS.new"; fi
+mkdir -p "$ROOT/.vscode"
+cat > "$SETTINGS" <<E2
+{
+  "files.associations": { "*.pas": "objectpascal", "*.inc": "objectpascal" },
+  "files.watcherExclude": { "**/build/**": true },
+  "fpctoolkit.env.PP": "$DIR/fpc/fpc",
+  "fpctoolkit.env.FPCDIR": "$DIR/fpcsrc",
+  "fpctoolkit.searchPath": ["$DIR/mormot2/src/core", "$DIR/mormot2/src/net", "$DIR/mormot2/src/lib", "$DIR/mormot2/src/crypt"],
+  "fpctoolkit.customOptions": ["-Fi$ROOT/src/database", "-Fi$DIR/mormot2/src", "-dNOLIBCSTATIC"],
+  "fpctoolkit.lsp.initializationOptions.maximumCompletions": 1000,
+  "fpctoolkit.format.enabled": false
+}
+E2
+
+echo
+echo "Wrote $SETTINGS"
+case $SETTINGS in *.new) echo "You already had a settings.json: copy the lines you need from the new file.";; esac
+echo "Install the extension coolchyni.fpctoolkit, open $ROOT in VS Code and run 'Developer: Reload Window'."

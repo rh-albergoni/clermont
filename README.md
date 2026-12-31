@@ -30,8 +30,16 @@ mail, files, notifications and tests. REST APIs only: no views and no sessions. 
 | `cli`, `stubs`, `skeleton`, `bin` | the command-line tool, the generators and the new project |
 | `docs` | the documentation and its site |
 | `tests` | the framework tests |
+| `compose.yml`, `docker` | the environment with everything installed |
 | `examples` | seven small apps to read, run and copy from |
 
-You need Free Pascal 3.2.2, [mORMot 2](https://github.com/synopse/mORMot2) and MySQL 8. Tested on Linux x86-64.
+To try it, you need only Docker:
+
+```bash
+docker compose up -d --wait
+docker compose exec app bash
+```
+
+[Installation](https://rh-albergoni.github.io/clermont/installation.html) continues from there, with autocomplete in VS Code. Without Docker, install Free Pascal 3.2.2, [mORMot 2](https://github.com/synopse/mORMot2) and MySQL 8. Tested on Linux x86-64.
 
 [MIT](LICENSE) license.
