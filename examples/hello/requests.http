@@ -1,0 +1,7 @@
+@url = http://127.0.0.1:8000/api
+
+### Hello, world!
+GET {{url}}/hello
+
+### Hello, Anna!
+GET {{url}}/hello?name=Anna
