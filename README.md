@@ -21,16 +21,16 @@ mail, files, notifications and tests. REST APIs only: no views and no sessions. 
 
 - [Install it and run your first project in 5 minutes](https://rh-albergoni.github.io/clermont/installation.html)
 - [Build your first CRUD](https://rh-albergoni.github.io/clermont/first-crud.html)
-- [See a complete app: the example store](example-store/README.md)
+- [See a complete app: the example store](examples/store/README.md)
 - [What is not included, and why](https://rh-albergoni.github.io/clermont/limits.html)
 
 | Folder | What is in it |
 |---|---|
-| `framework/src` | the framework |
-| `framework/cli`, `framework/stubs`, `framework/skeleton`, `framework/bin` | the command-line tool, the generators and the new project |
-| `framework/docs` | the documentation and its site |
-| `framework/tests` | the framework tests |
-| `example-store` | a store: login, customers, products, orders, queues, scheduler and tests |
+| `src` | the framework |
+| `cli`, `stubs`, `skeleton`, `bin` | the command-line tool, the generators and the new project |
+| `docs` | the documentation and its site |
+| `tests` | the framework tests |
+| `examples/store` | a store: login, customers, products, orders, queues, scheduler and tests |
 
 You need Free Pascal 3.2.2, [mORMot 2](https://github.com/synopse/mORMot2) and MySQL 8. Tested on Linux x86-64.
 

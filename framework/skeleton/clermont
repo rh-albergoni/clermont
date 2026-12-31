@@ -1,7 +1,0 @@
-#!/bin/sh
-# Project tool. make:* and the like run directly; anything else compiles the app, if something changed, and goes to it.
-DIR="$(cd "$(dirname "$0")" && pwd)"
-FW="${FW_HOME:-$DIR/vendor/framework}"
-[ -f "$FW/cli/run.sh" ] || { echo "Framework not found in $FW. Create the vendor/framework symlink or set FW_HOME." >&2; exit 1; }
-if [ -z "$MORMOT" ] && [ -d "$DIR/vendor/mormot2" ]; then MORMOT="$(cd "$DIR/vendor/mormot2" && pwd)"; export MORMOT; fi
-FW_HOME="$FW" APP_BASE_PATH="$DIR" exec sh "$FW/cli/run.sh" "$@"
