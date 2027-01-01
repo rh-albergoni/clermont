@@ -6,28 +6,22 @@ No caminho você conhece as peças que vai usar todo dia: migrations, models com
 
 ## Antes de começar
 
-Você precisa do Free Pascal, do mORMot 2 e do MySQL. Se faltar algum, passe primeiro pela [Instalação](installation.md) e volte para cá.
-
-Depois crie um banco para o projeto. Este exemplo aproveita o usuário `store` daquele capítulo:
-
-```sql
-CREATE DATABASE bookstore;
-GRANT ALL ON bookstore.* TO 'store'@'localhost';
-```
+Você só precisa do Docker e da pasta `clermont`. A [Instalação](installation.md) mostra como baixar, e também como trabalhar sem Docker.
 
 ## Crie o projeto
 
-Rode na pasta que contém `framework`:
+Na pasta em que você guarda os seus projetos:
 
 ```bash
-bin/new-project bookstore $MORMOT
+clermont/bin/new-project bookstore
 cd bookstore
-nano .env                       # DB_DATABASE, DB_USERNAME e DB_PASSWORD
+docker compose up -d --wait
+docker compose exec app bash        # daqui em diante, você está dentro do contêiner
 ```
 
-O segundo argumento é o caminho do mORMot 2. Se a variável `MORMOT` já estiver definida, pode deixar de fora.
+Os bancos `bookstore` e `bookstore_test` já existem, e o `.env` já aponta para eles.
 
-Daqui em diante, rode todos os comandos dentro da pasta `bookstore`.
+Daqui em diante, rode todos os comandos neste terminal, dentro do contêiner. Os arquivos você edita na sua máquina.
 
 ## Gere os arquivos
 

@@ -5,10 +5,11 @@
 ## Create a project
 
 ```bash
-bin/new-project store /path/to/mORMot2
+clermont/bin/new-project store                      # runs on Docker
+clermont/bin/new-project store /path/to/mORMot2     # uses the Free Pascal of this machine
 ```
 
-Fill in `DB_*` in the new project's `.env`. For the whole path up to an API with a database, follow [Your first CRUD](first-crud.md).
+With Docker, the database is ready. Without it, fill in `DB_*` in the new project's `.env`. For the whole path up to an API with a database, follow [Your first CRUD](first-crud.md).
 
 ## Everyday commands
 

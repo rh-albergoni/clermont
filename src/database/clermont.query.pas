@@ -775,7 +775,7 @@ var
   Text, Name, Path: string;
 begin
   if Skipping then Exit;
-  Text := CheckOp(Op);
+  Text := FDb.Dialect.Operator_(CheckOp(Op));
   if AValue.IsNull then
   begin
     if Text = '=' then DoWhereNull(Bool, Col, False)
@@ -812,7 +812,7 @@ begin
     Exit;
   end;
   if Skipping then Exit;
-  Cond(Bool, Quote(Col) + ' ' + CheckOp(Op) + ' (' + Embed(Sub, Params) + ')');
+  Cond(Bool, Quote(Col) + ' ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' (' + Embed(Sub, Params) + ')');
   AddParams(State.WhereP, Params);
 end;
 
@@ -821,7 +821,7 @@ var
   Params: TDbValues;
 begin
   if Skipping then Exit;
-  Cond(Bool, '(' + Embed(Sub, Params) + ') ' + CheckOp(Op) + ' ');
+  Cond(Bool, '(' + Embed(Sub, Params) + ') ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' ');
   AddParams(State.WhereP, Params);
   State.Where := State.Where + Mark(AValue);
 end;
@@ -1000,7 +1000,7 @@ begin
     end
   else if (Part in [dpDay, dpMonth, dpYear]) and (AValue.Kind = dkText) then Operand := AValue.AsInt;
   if Operand.IsNull then raise EQuery.Create('WhereDate with a null value: use WhereNull');
-  Cond(Bool, FDb.Dialect.DatePart(Part, Quote(Col)) + ' ' + CheckOp(Op) + ' ');
+  Cond(Bool, FDb.Dialect.DatePart(Part, Quote(Col)) + ' ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' ');
   State.Where := State.Where + Mark(Operand);
 end;
 
@@ -1019,7 +1019,7 @@ end;
 procedure TQueryCore.DoWhereColumn(const Bool, Left, Op, Right: string);
 begin
   if Skipping then Exit;
-  Cond(Bool, Quote(Left) + ' ' + CheckOp(Op) + ' ' + Quote(Right));
+  Cond(Bool, Quote(Left) + ' ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' ' + Quote(Right));
 end;
 
 procedure TQueryCore.DoExists(const Bool: string; Sub: TQueryCore; Negate: Boolean);
@@ -1109,7 +1109,7 @@ var
 begin
   if Skipping then Exit;
   SplitJsonCol(Col, Column, Path);
-  Cond(Bool, FDb.Dialect.JsonLength(Quote(Column), Path) + ' ' + CheckOp(Op) + ' ');
+  Cond(Bool, FDb.Dialect.JsonLength(Quote(Column), Path) + ' ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' ');
   State.Where := State.Where + Mark(AValue);
 end;
 
@@ -1287,8 +1287,8 @@ var
 begin
   if Skipping then Exit;
   Sql := Embed(Query, Params);
-  if All then State.Unions := State.Unions + ' UNION ALL (' + Sql + ')'
-  else State.Unions := State.Unions + ' UNION (' + Sql + ')';
+  if All then State.Unions := State.Unions + ' UNION ALL ' + FDb.Dialect.Compound(Sql)
+  else State.Unions := State.Unions + ' UNION ' + FDb.Dialect.Compound(Sql);
   AddParams(State.UnionsP, Params);
 end;
 
@@ -1400,8 +1400,8 @@ procedure TQueryCore.DoHaving(const Bool, Col, Op: string; const AValue: TDbValu
 begin
   if Skipping then Exit;
   if AValue.IsNull then raise EQuery.Create('Having with null: use HavingNull');
-  if AValue.Kind = dkRaw then DoHavingRaw(Bool, Quote(Col) + ' ' + CheckOp(Op) + ' ' + AValue.Text, [])
-  else DoHavingRaw(Bool, Quote(Col) + ' ' + CheckOp(Op) + ' ?', [AValue]);
+  if AValue.Kind = dkRaw then DoHavingRaw(Bool, Quote(Col) + ' ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' ' + AValue.Text, [])
+  else DoHavingRaw(Bool, Quote(Col) + ' ' + FDb.Dialect.Operator_(CheckOp(Op)) + ' ?', [AValue]);
 end;
 
 procedure TQueryCore.DoHavingBetween(const Bool, Col: string; const Left, Right: TDbValue);
@@ -1510,7 +1510,7 @@ function TQueryCore.Build(const Cols: string; out Params: TDbValues): string;
 var
   Saved: TQueryState;
   Prepared: Boolean;
-  Columns, Tail: string;
+  Columns, Tail, Having: string;
 begin
   CheckOpen;
   Prepared := NeedsPrepare;
@@ -1532,9 +1532,17 @@ begin
     if State.Distinct then Result := Result + 'DISTINCT ';
     Result := Result + Columns + ' FROM ' + State.QTable;
     if State.QAlias <> '' then Result := Result + ' AS ' + State.QAlias;
-    Result := Result + State.Joins + WhereSql;
+    Tail := WhereSql;
+    Having := State.Having;
+    if (Having <> '') and (State.Group = '') and FDb.Dialect.HavingIsWhere(Columns, Having) then
+    begin
+      { right after WHERE, where the parameters already are }
+      if Tail <> '' then Tail := ' WHERE (' + Copy(Tail, 8, MaxInt) + ') AND (' + Having + ')' else Tail := ' WHERE ' + Having;
+      Having := '';
+    end;
+    Result := Result + State.Joins + Tail;
     if State.Group <> '' then Result := Result + ' GROUP BY ' + State.Group;
-    if State.Having <> '' then Result := Result + ' HAVING ' + State.Having;
+    if Having <> '' then Result := Result + ' HAVING ' + Having;
     AddParams(Params, State.FromP);
     AddParams(Params, State.JoinsP);
     AddParams(Params, State.WhereP);
@@ -1561,7 +1569,7 @@ begin
       if State.Lock = 1 then Tail := Tail + FDb.Dialect.ForUpdate else Tail := Tail + FDb.Dialect.SharedLock;
     end;
     if State.Unions = '' then Result := Resolve(Result + Tail)
-    else Result := '(' + Resolve(Result) + ')' + State.Unions + Resolve(Tail, True);
+    else Result := FDb.Dialect.UnionTail(FDb.Dialect.Compound(Resolve(Result)) + State.Unions, Resolve(Tail, True));
   finally
     if Prepared then State := Saved;
   end;
@@ -2133,9 +2141,8 @@ begin
     AddParams(Params, SetP);
     AddParams(Params, State.WhereP);
     AddParams(Params, State.OrderP);
-    if Sets = '' then Sql := FDb.Dialect.DeleteSql(State.QTable, State.QAlias, State.Joins, Tail)
-    else Sql := FDb.Dialect.UpdateSql(State.QTable, State.QAlias, State.Joins, Sets, Tail);
-    Sql := Resolve(Sql);
+    if Sets = '' then Sql := FDb.Dialect.DeleteSql(State.QTable, State.QAlias, Resolve(State.Joins), Resolve(Tail))
+    else Sql := FDb.Dialect.UpdateSql(State.QTable, State.QAlias, Resolve(State.Joins), Resolve(Sets), Resolve(Tail));
   finally
     if Prepared then State := Saved;
   end;

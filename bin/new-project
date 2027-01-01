@@ -1,24 +1,52 @@
 #!/bin/sh
 # Creates a new project from the skeleton. Usage: bin/new-project NAME [mORMot2 folder]
+# With a mORMot 2 folder (or MORMOT), it uses the Free Pascal of this machine. Without it, the project runs on Docker.
 set -e
 FW="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "$1" ] || { echo "Usage: new-project NAME [mORMot2 folder]" >&2; exit 1; }
 case "$1" in -*) echo "Invalid name: $1" >&2; exit 1;; esac
 [ -e "$1" ] && { echo "Already exists: $1" >&2; exit 1; }
 M="${2:-$MORMOT}"
-[ -n "$M" ] && [ -d "$M/src/core" ] || { echo "Provide the mORMot 2 folder (second argument or MORMOT variable)." >&2; exit 1; }
-M="$(cd "$M" && pwd)"
+if [ -n "$M" ]; then
+  [ -d "$M/src/core" ] || { echo "This is not the mORMot 2 folder: $M" >&2; exit 1; }
+  M="$(cd "$M" && pwd)"
+else
+  docker compose version >/dev/null 2>&1 || { echo "Install Docker, or provide the mORMot 2 folder (second argument or MORMOT variable)." >&2; exit 1; }
+  echo "Preparing the Docker image. The first time takes a few minutes..."
+  docker build -q --target project -t ghcr.io/rh-albergoni/clermont -f "$FW/docker/Dockerfile" "$FW" >/dev/null
+fi
 mkdir -p "$(dirname "$1")"
 cp -R "$FW/skeleton" "$1"
 cd "$1"
-mkdir -p vendor
-ln -s "$FW" vendor/clermont
-ln -s "$M" vendor/mormot2
+if [ -n "$M" ]; then
+  mkdir -p vendor
+  ln -s "$FW" vendor/clermont
+  ln -s "$M" vendor/mormot2
+else
+  cp -R "$FW/docker/project/." .
+  mkdir -p bin
+  cp "$FW/bin/setup-vscode" bin/
+  echo /.vscode >> .gitignore
+  DB="$(basename "$1" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '_')"
+  for FILE in .env.example .env.testing; do
+    NAME="$DB"; [ "$FILE" = .env.testing ] && NAME="${DB}_test"
+    sed "s/^DB_HOST=.*/DB_HOST=mysql/; s/^DB_DATABASE=.*/DB_DATABASE=$NAME/; s/^DB_USERNAME=.*/DB_USERNAME=root/; s/^DB_PASSWORD=.*/DB_PASSWORD=secret/" $FILE > .env.new && mv .env.new $FILE
+  done
+fi
 cp .env.example .env
 # strips what has a special meaning in .env or sed; accents stay
 sed "s/^APP_NAME=.*/APP_NAME=\"$(basename "$1" | tr -d '"\\$&/')\"/" .env > .env.new && mv .env.new .env
-./clermont key:generate --force
-./clermont install:migrations
+if [ -n "$M" ]; then
+  ./clermont key:generate --force
+  ./clermont install:migrations
+  NEXT="./clermont serve --watch"
+else
+  if [ "$(id -u)" != 0 ] && [ "$(id -u)" != 1000 ]; then echo "DOCKER_USER=$(id -u):$(id -g)" >> .env; fi
+  docker compose --progress quiet run --rm --no-deps -T app sh -c './clermont key:generate --force && ./clermont install:migrations' </dev/null
+  bin/setup-vscode </dev/null
+  NEXT="docker compose up -d --wait && docker compose exec app bash"
+fi
 echo
 echo "Project created in $(pwd)"
-echo "  cd '$1' && ./clermont serve --watch"
+echo "  cd '$1' && $NEXT"
+if [ -z "$M" ]; then echo "Inside the container: ./clermont migrate && ./clermont serve --watch"; fi

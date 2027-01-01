@@ -8,7 +8,7 @@ interface
 
 uses
   SysUtils, Clermont.Json, Clermont.Support, Clermont.Contracts, Clermont.Serializer, Clermont.Config, Clermont.Lang, Clermont.Hash, Clermont.Encryption, Clermont.Http, Clermont.Exceptions, Clermont.App,
-  Clermont.Db, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db.Commands, Clermont.Db.Register, Clermont.Schema, Clermont.Pagination, Clermont.Orm, Clermont.Validation.Db;
+  Clermont.Db, Clermont.Db.Driver, Clermont.Db.MySql, Clermont.Db.Sqlite, Clermont.Db.Commands, Clermont.Db.Register, Clermont.Schema, Clermont.Pagination, Clermont.Orm, Clermont.Validation.Db;
 
 type
   TDatabaseServiceProvider = class(TServiceProvider)
@@ -41,6 +41,8 @@ begin
   Settings.Host := Config('database.host', Env('DB_HOST', Settings.Host));
   Settings.Port := ConfigInt('database.port', EnvInt('DB_PORT', 0));
   Settings.Database := Config('database.database', Env('DB_DATABASE'));
+  { SQLite: a file inside the project, no matter where the program was started from }
+  if SameText(Settings.Driver, 'sqlite') and not (Settings.Database[1] in ['/', ':']) then Settings.Database := BasePath(Settings.Database);
   Settings.User := Config('database.username', Env('DB_USERNAME'));
   Settings.Password := Config('database.password', Env('DB_PASSWORD'));
   Settings.Tls := Config('database.tls', Env('DB_TLS'));

@@ -16,7 +16,7 @@ if [ ! -x "$BIN" ] || [ -n "$(find "$CLERMONT_HOME/cli" "$CLERMONT_HOME/src" \( 
     mv "$OUT/units.$$/clermont" "$BIN"; touch "$BIN"
     find "$OUT/units.$$" -type f -delete; rmdir "$OUT/units.$$"; trap - EXIT
   elif [ ! -x "$BIN" ]; then
-    echo "Free Pascal (fpc) not found." >&2; exit 1
+    echo "Free Pascal (fpc) not found. With Docker, run it inside the container: docker compose exec app bash" >&2; exit 1
   fi
 fi
 exec "$BIN" "$@"

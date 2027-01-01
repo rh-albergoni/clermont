@@ -33,13 +33,13 @@ mail, files, notifications and tests. REST APIs only: no views and no sessions. 
 | `compose.yml`, `docker` | the environment with everything installed |
 | `examples` | seven small apps to read, run and copy from |
 
-To try it, you need only Docker:
+To create a project, you need only Docker:
 
 ```bash
-docker compose up -d --wait
-docker compose exec app bash
+git clone https://github.com/rh-albergoni/clermont
+clermont/bin/new-project tasks
 ```
 
-[Installation](https://rh-albergoni.github.io/clermont/installation.html) continues from there, with autocomplete in VS Code. Without Docker, install Free Pascal 3.2.2, [mORMot 2](https://github.com/synopse/mORMot2) and MySQL 8. Tested on Linux x86-64.
+[Installation](https://rh-albergoni.github.io/clermont/installation.html) continues from there, with autocomplete in VS Code and the examples. Without Docker, install Free Pascal 3.2.2, [mORMot 2](https://github.com/synopse/mORMot2) and MySQL 8. Tested on Linux x86-64.
 
 [MIT](LICENSE) license.

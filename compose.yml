@@ -4,6 +4,9 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      target: dev
+    # on Linux, if your user is not number 1000: DOCKER_USER=$(id -u):$(id -g) docker compose up -d
+    user: ${DOCKER_USER:-1000:1000}
     command: sleep infinity
     init: true
     working_dir: /workspaces/clermont

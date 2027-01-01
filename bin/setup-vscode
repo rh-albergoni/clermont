@@ -1,6 +1,7 @@
 #!/bin/sh
 # Autocomplete in a plain VS Code, with only Docker on the machine: copies from the image what the FreePascal Toolkit
-# extension reads (sources and compiler) and writes .vscode/settings.json. Run it again after changing the image.
+# extension reads (sources and compiler) and writes .vscode/settings.json. Run it again when the image changes.
+# Works in the framework and in projects made with bin/new-project.
 # Usage: bin/setup-vscode [folder]     (default: ~/.clermont)
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -8,8 +9,10 @@ DIR=${1:-$HOME/.clermont}
 mkdir -p "$DIR"
 DIR=$(cd "$DIR" && pwd)
 
-docker compose -f "$ROOT/compose.yml" build app
-docker compose -f "$ROOT/compose.yml" run --rm --no-deps -T -u "$(id -u):$(id -g)" -v "$DIR:/out" app sh -eu <<'COPY'
+cd "$ROOT"
+# a project has a ready image, so nothing to build
+if [ -d src ]; then docker compose build app; fi
+docker compose --progress quiet run --rm --no-deps -T -u "$(id -u):$(id -g)" -v "$DIR:/out" app sh -eu <<'COPY'
 UNITS=units/x86_64-linux
 LIB=$(dirname "$(readlink -f /usr/bin/ppcx64)")
 rm -rf /out/fpcsrc /out/mormot2 /out/fpc
@@ -25,7 +28,14 @@ DIR=$(dirname "$0")
 exec "$DIR/ppcx64" -n -Fu"$DIR/units/x86_64-linux/rtl" "$@"
 FPC
 chmod +x /out/fpc/fpc
+# only in a project: here the framework is outside the folder that VS Code opens
+if [ -n "${CLERMONT_HOME:-}" ]; then rm -rf /out/clermont; mkdir /out/clermont; cp -r "$CLERMONT_HOME/src" /out/clermont; fi
 COPY
+
+SRC="$ROOT/src"
+if [ ! -d "$SRC" ]; then SRC="$DIR/clermont/src"; fi
+UNITS=
+for FOLDER in "$SRC"/*/ "$DIR"/mormot2/src/core/ "$DIR"/mormot2/src/net/ "$DIR"/mormot2/src/lib/ "$DIR"/mormot2/src/crypt/; do UNITS="$UNITS${UNITS:+, }\"${FOLDER%/}\""; done
 
 SETTINGS="$ROOT/.vscode/settings.json"
 if [ -e "$SETTINGS" ]; then SETTINGS="$SETTINGS.new"; fi
@@ -36,8 +46,8 @@ cat > "$SETTINGS" <<E2
   "files.watcherExclude": { "**/build/**": true },
   "fpctoolkit.env.PP": "$DIR/fpc/fpc",
   "fpctoolkit.env.FPCDIR": "$DIR/fpcsrc",
-  "fpctoolkit.searchPath": ["$DIR/mormot2/src/core", "$DIR/mormot2/src/net", "$DIR/mormot2/src/lib", "$DIR/mormot2/src/crypt"],
-  "fpctoolkit.customOptions": ["-Fi$ROOT/src/database", "-Fi$DIR/mormot2/src", "-dNOLIBCSTATIC"],
+  "fpctoolkit.searchPath": [$UNITS],
+  "fpctoolkit.customOptions": ["-Fi$SRC/database", "-Fi$DIR/mormot2/src", "-dNOLIBCSTATIC"],
   "fpctoolkit.lsp.initializationOptions.maximumCompletions": 1000,
   "fpctoolkit.format.enabled": false
 }

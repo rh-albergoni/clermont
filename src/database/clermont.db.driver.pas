@@ -1,4 +1,4 @@
-{ Contract between the framework and a database. To support another database (SQLite, PostgreSQL...):
+{ Contract between the framework and a database. To support another database (PostgreSQL...):
   1) descend from TDbConn (connection), TDbDialect (SQL differences) and TDbDriver (factory)
   2) call RegisterDbDriver in the initialization of the unit
   The query builder, models, pool and transactions do not change. }
@@ -368,6 +368,14 @@ type
     function UpsertTail(const QuotedKeys, QuotedCols: array of string): string; virtual; abstract;
     function MaxParams: Integer; virtual;
     function BeginSql: string; virtual;
+    { each SELECT of a UNION, set apart so that it can have its own ORDER BY and LIMIT }
+    function Compound(const Sql: string): string; virtual;
+    { ORDER BY and LIMIT of the whole UNION }
+    function UnionTail(const Sql, Tail: string): string; virtual;
+    { True if HAVING without GROUP BY must be written as WHERE }
+    function HavingIsWhere(const Cols, Having: string): Boolean; virtual;
+    { comparison operator, already checked, as this database writes it }
+    function Operator_(const Op: string): string; virtual;
   end;
 
   TDbDriver = class
@@ -1521,6 +1529,26 @@ end;
 function TDbDialect.BeginSql: string;
 begin
   Result := 'BEGIN';
+end;
+
+function TDbDialect.Compound(const Sql: string): string;
+begin
+  Result := '(' + Sql + ')';
+end;
+
+function TDbDialect.UnionTail(const Sql, Tail: string): string;
+begin
+  Result := Sql + Tail;
+end;
+
+function TDbDialect.HavingIsWhere(const Cols, Having: string): Boolean;
+begin
+  Result := False;
+end;
+
+function TDbDialect.Operator_(const Op: string): string;
+begin
+  Result := Op;
 end;
 
 destructor TDbDriver.Destroy;

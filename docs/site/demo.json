@@ -1,7 +1,7 @@
 {
  "steps": [
-  "bin/new-project tasks $MORMOT\ncd tasks",
-  "./clermont make:model Task -m --api -R\n./clermont migrate",
+  "clermont/bin/new-project tasks\ncd tasks",
+  "docker compose up -d --wait\ndocker compose exec app bash\n./clermont make:model Task -m --api -R\n./clermont migrate",
   "./clermont serve --watch"
  ],
  "panes": [

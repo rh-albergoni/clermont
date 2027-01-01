@@ -5,10 +5,11 @@ O `./clermont` é a ferramenta que você usa o dia todo. Ele cria arquivos, roda
 ## Crie um projeto
 
 ```bash
-bin/new-project store /path/to/mORMot2
+clermont/bin/new-project store                      # roda no Docker
+clermont/bin/new-project store /path/to/mORMot2     # usa o Free Pascal desta máquina
 ```
 
-Preencha `DB_*` no `.env` do projeto novo. Para o caminho todo, até uma API com banco, siga o [Primeiro CRUD](first-crud.md).
+Com Docker, o banco já vem pronto. Sem ele, preencha `DB_*` no `.env` do projeto novo. Para o caminho todo, até uma API com banco, siga o [Primeiro CRUD](first-crud.md).
 
 ## Comandos do dia a dia
 

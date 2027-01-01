@@ -153,6 +153,9 @@ end;
 
 function ProblemOf(const Settings: TDbConfig): string;
 begin
+  { only the name of the file counts: the project folder may well be called test }
+  if SameText(Settings.Driver, 'sqlite') then
+    Exit(DatabaseProblem(App.Environment, ExtractFileName(Settings.Database), '', ExtractFileName(DotEnv('DB_DATABASE', '')), '', DotEnv('APP_ENV', 'production')));
   Result := DatabaseProblem(App.Environment, Settings.Database, Settings.Host, DotEnv('DB_DATABASE', ''), DotEnv('DB_HOST', '127.0.0.1'),
     DotEnv('APP_ENV', 'production'));
 end;
@@ -163,6 +166,17 @@ var
   Name: string;
 begin
   Name := Settings.Database;
+  { the file is created on first use }
+  if SameText(Settings.Driver, 'sqlite') then
+  begin
+    if Recreating then
+    begin
+      DeleteFile(Name);
+      DeleteFile(Name + '-wal');
+      DeleteFile(Name + '-shm');
+    end;
+    Exit;
+  end;
   Settings.Database := '';
   Settings.ReadHosts := '';
   Admin := TDatabase.Create;
