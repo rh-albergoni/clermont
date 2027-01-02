@@ -4,12 +4,11 @@ Posts with an author, comments and tags. Everyone reads, and only the author cha
 
 ## Run it
 
-[Start the Docker environment](../../docs/en/installation.md), or install Free Pascal, mORMot 2 and MySQL and set `MORMOT`. The example finds the framework by itself.
+You need the `clermont` command: [Installation](../../docs/en/installation.md). The database is a SQLite file, so there is nothing to configure.
 
 ```bash
 cd examples/blog
 cp .env.example .env
-nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database. Skip it with Docker
 ./clermont key:generate
 ./clermont migrate --seed
 ./clermont serve --watch         # http://127.0.0.1:8000
@@ -45,7 +44,7 @@ Every request is ready in `requests.http`, for the REST Client extension of VS C
 ## Test it
 
 ```bash
-DB_USERNAME=... DB_PASSWORD=... ./clermont test
+./clermont test
 ```
 
-The tests use the `clermont_blog_test` database and delete its tables.
+The tests use a database of their own, `database/testing.sqlite`.

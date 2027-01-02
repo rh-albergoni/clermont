@@ -4,14 +4,13 @@ The `examples/store` folder is a complete API for a small shop. It has token log
 
 ## Run it
 
-[Start the Docker environment](../../docs/en/installation.md), or install Free Pascal, mORMot 2 and MySQL and set `MORMOT`.
+You need the `clermont` command: [Installation](../../docs/en/installation.md). The database is a SQLite file, so there is nothing to configure.
 
 The example finds the framework in `../..` by itself. If you copy it somewhere else, set `CLERMONT_HOME` or create the `vendor/clermont` symlink.
 
 ```bash
 cd examples/store
 cp .env.example .env
-nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database. Skip it with Docker
 ./clermont key:generate
 ./clermont migrate --seed
 ./clermont serve --watch         # http://127.0.0.1:8000
@@ -93,7 +92,7 @@ Every route is in `examples/store/requests.http`, ready for the REST Client exte
 ## Run the tests
 
 ```bash
-DB_USERNAME=store DB_PASSWORD=... ./clermont test          # store_test database, whose tables are DELETED
+./clermont test
 ./clermont test --filter=OrderTest
 ./clermont test --leaks                                    # fails a test that leaks memory
 ```

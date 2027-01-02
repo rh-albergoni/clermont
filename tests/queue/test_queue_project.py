@@ -33,6 +33,7 @@ def wait(f, seg=30):
 
 r = run(f"{fw}/bin/new-project", name, cwd=base); ok("new-project", r[0] == 0, r)
 t = read(".env")
+t = t.replace("DB_CONNECTION=sqlite", "DB_CONNECTION=mysql")
 for k in ("DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"): t = re.sub(f"^{k}=.*$", f'{k}="{os.environ.get(k, "")}"', t, flags=re.M)
 save(".env", t.replace("CACHE_STORE=array", "CACHE_STORE=file"))
 

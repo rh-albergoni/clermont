@@ -1,27 +1,23 @@
 # Primeiro CRUD
 
-Neste tutorial você monta a API de uma pequena livraria, partindo de uma pasta vazia. Ela tem autores e livros, guardados no MySQL.
+Neste tutorial você monta a API de uma pequena livraria, partindo de uma pasta vazia. Ela tem autores e livros, guardados em um banco de dados.
 
 No caminho você conhece as peças que vai usar todo dia: migrations, models com relação, validação, resources, paginação, middleware e um erro próprio. Cada passo foi compilado e executado como está aqui.
 
 ## Antes de começar
 
-Você só precisa do Docker e da pasta `clermont`. A [Instalação](installation.md) mostra como baixar, e também como trabalhar sem Docker.
+Você precisa do comando `clermont`, que a [Instalação](installation.md) põe na máquina em uma linha. Não é preciso saber Pascal: copie o código e, quando algo parecer estranho, veja [Pascal para quem vem de outra linguagem](installation.md#pascal-if-you-come-from-another-language).
 
 ## Crie o projeto
 
 Na pasta em que você guarda os seus projetos:
 
 ```bash
-clermont/bin/new-project bookstore
+clermont new bookstore
 cd bookstore
-docker compose up -d --wait
-docker compose exec app bash        # daqui em diante, você está dentro do contêiner
 ```
 
-Os bancos `bookstore` e `bookstore_test` já existem, e o `.env` já aponta para eles.
-
-Daqui em diante, rode todos os comandos neste terminal, dentro do contêiner. Os arquivos você edita na sua máquina.
+O banco é um arquivo, `database/database.sqlite`, e já está pronto. Abra a pasta no seu editor e rode nela todos os comandos deste tutorial.
 
 ## Gere os arquivos
 

@@ -80,6 +80,8 @@ r = art("lang:publish"); ok("lang:publish in the tool", r[0] == 0 and os.path.ex
 database = {k: os.environ[k] for k in ("DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD") if k in os.environ}
 if "DB_DATABASE" in database:   # test database: its tables are deleted
     for k in database: del env[k]                          # from here on the project only knows what is in .env
+    database["DB_CONNECTION"] = "mysql"
+    save(".env", re.sub(r"^DB_DATABASE=.*$", "DB_DATABASE=", re.sub(r"^DB_CONNECTION=.*$", "DB_CONNECTION=mysql", read(".env"), flags=re.M), flags=re.M))
     r = art("migrate", "--force"); ok("no DB_DATABASE in .env: clear error", r[0] == 1 and "atabase" in r[1] + r[2], r)
     t = read(".env")
     for k, v in database.items(): t = re.sub(rf"^{k}=.*$", lambda m: f'{k}="{v}"', t, flags=re.M)

@@ -4,7 +4,7 @@ The smallest app: one route that answers in JSON, with no database. Start here.
 
 ## Run it
 
-[Start the Docker environment](../../docs/en/installation.md), or install Free Pascal and mORMot 2 and set `MORMOT`. The example finds the framework by itself.
+You need the `clermont` command: [Installation](../../docs/en/installation.md).
 
 ```bash
 cd examples/hello

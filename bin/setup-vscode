@@ -1,36 +1,41 @@
 #!/bin/sh
 # Autocomplete in a plain VS Code, with only Docker on the machine: copies from the image what the FreePascal Toolkit
-# extension reads (sources and compiler) and writes .vscode/settings.json. Run it again when the image changes.
-# Works in the framework and in projects made with bin/new-project.
-# Usage: bin/setup-vscode [folder]     (default: ~/.clermont)
+# extension reads (sources and compiler) and writes .vscode/settings.json.
+# In a project, "clermont new" and "./clermont vscode" run it. In the framework folder: bin/setup-vscode
 set -eu
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-DIR=${1:-$HOME/.clermont}
-mkdir -p "$DIR"
-DIR=$(cd "$DIR" && pwd)
-
-cd "$ROOT"
-# a project has a ready image, so nothing to build
-if [ -d src ]; then docker compose build app; fi
-docker compose --progress quiet run --rm --no-deps -T -u "$(id -u):$(id -g)" -v "$DIR:/out" app sh -eu <<'COPY'
-UNITS=units/x86_64-linux
-LIB=$(dirname "$(readlink -f /usr/bin/ppcx64)")
-rm -rf /out/fpcsrc /out/mormot2 /out/fpc
-mkdir -p /out/fpcsrc /out/mormot2 "/out/fpc/$UNITS"
-cp -r "$FPCDIR/rtl" "$FPCDIR/packages" /out/fpcsrc
-cp -r "$MORMOT/src" /out/mormot2
-cp "$LIB/ppcx64" /out/fpc
-cp -r "$LIB/$UNITS/rtl" "/out/fpc/$UNITS"
-# the extension asks the compiler for its version, defines and folders
-cat > /out/fpc/fpc <<'FPC'
+ROOT=$(cd "${APP_BASE_PATH:-$(dirname "$0")/..}" && pwd)
+if [ -z "${CLERMONT_EDITOR:-}" ]; then
+  # outside the container: calls itself inside it, with the same paths
+  cd "$(dirname "$0")/.."
+  mkdir -p "$HOME/.clermont"
+  docker compose build app
+  exec docker compose --progress quiet run --rm --no-deps -T -u "$(id -u):$(id -g)" -v "$HOME/.clermont:$HOME/.clermont" -v "$ROOT:$ROOT" \
+    -e "CLERMONT_EDITOR=$HOME/.clermont" -e "APP_BASE_PATH=$ROOT" app sh "$ROOT/bin/setup-vscode"
+fi
+DIR=$CLERMONT_EDITOR
+VERSION=$(cat "${CLERMONT_HOME:-/none}/version" 2>/dev/null || echo dev)
+if [ "$VERSION" = dev ] || [ "$(cat "$DIR/version" 2>/dev/null)" != "$VERSION" ]; then
+  UNITS=units/x86_64-linux
+  LIB=$(dirname "$(readlink -f /usr/bin/ppcx64)")
+  rm -rf "${DIR:?}/fpcsrc" "${DIR:?}/mormot2" "${DIR:?}/fpc" "${DIR:?}/version"
+  mkdir -p "$DIR/fpcsrc" "$DIR/mormot2" "$DIR/fpc/$UNITS"
+  cp -r "$FPCDIR/rtl" "$FPCDIR/packages" "$DIR/fpcsrc"
+  cp -r "$MORMOT/src" "$DIR/mormot2"
+  cp "$LIB/ppcx64" "$DIR/fpc"
+  cp -r "$LIB/$UNITS/rtl" "$DIR/fpc/$UNITS"
+  # the extension asks the compiler for its version, defines and folders
+  cat > "$DIR/fpc/fpc" <<'FPC'
 #!/bin/sh
 DIR=$(dirname "$0")
 exec "$DIR/ppcx64" -n -Fu"$DIR/units/x86_64-linux/rtl" "$@"
 FPC
-chmod +x /out/fpc/fpc
-# only in a project: here the framework is outside the folder that VS Code opens
-if [ -n "${CLERMONT_HOME:-}" ]; then rm -rf /out/clermont; mkdir /out/clermont; cp -r "$CLERMONT_HOME/src" /out/clermont; fi
-COPY
+  chmod +x "$DIR/fpc/fpc"
+  # only in a project: here the framework is outside the folder that VS Code opens
+  if [ "$VERSION" != dev ]; then
+    rm -rf "${DIR:?}/clermont"; mkdir "$DIR/clermont"; cp -r "$CLERMONT_HOME/src" "$DIR/clermont"
+    echo "$VERSION" > "$DIR/version"
+  fi
+fi
 
 SRC="$ROOT/src"
 if [ ! -d "$SRC" ]; then SRC="$DIR/clermont/src"; fi
@@ -40,7 +45,7 @@ for FOLDER in "$SRC"/*/ "$DIR"/mormot2/src/core/ "$DIR"/mormot2/src/net/ "$DIR"/
 SETTINGS="$ROOT/.vscode/settings.json"
 if [ -e "$SETTINGS" ]; then SETTINGS="$SETTINGS.new"; fi
 mkdir -p "$ROOT/.vscode"
-cat > "$SETTINGS" <<E2
+cat > "$SETTINGS" <<JSON
 {
   "files.associations": { "*.pas": "objectpascal", "*.inc": "objectpascal" },
   "files.watcherExclude": { "**/build/**": true },
@@ -51,7 +56,9 @@ cat > "$SETTINGS" <<E2
   "fpctoolkit.lsp.initializationOptions.maximumCompletions": 1000,
   "fpctoolkit.format.enabled": false
 }
-E2
+JSON
+# run again after an update: nothing changed in the file, so nothing to ask
+if [ "$SETTINGS" != "${SETTINGS%.new}" ] && cmp -s "$SETTINGS" "${SETTINGS%.new}"; then rm "$SETTINGS"; SETTINGS="${SETTINGS%.new}"; fi
 
 echo
 echo "Wrote $SETTINGS"

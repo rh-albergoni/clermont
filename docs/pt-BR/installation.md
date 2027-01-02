@@ -2,54 +2,17 @@
 
 O Clermont é um framework para criar APIs REST em Free Pascal, com pastas, comandos e convenções prontos para o dia a dia. O que você publica é um executável nativo, com o servidor HTTP dentro. Não há telas, sessão nem nada de navegador.
 
-Este capítulo sobe o ambiente, monta um primeiro projeto e mostra como se escreve o código.
+Este capítulo instala a ferramenta, monta um primeiro projeto e mostra como se escreve o código. Você não precisa saber Pascal.
 
-## Comece com Docker
+## Instale
 
-É o jeito mais fácil de rodar o framework, os exemplos e os seus próprios projetos. Você só precisa do Docker e do Git: o compilador, o mORMot 2 e o MySQL vêm nos contêineres, e cada exemplo já tem os bancos criados.
-
-```bash
-git clone https://github.com/rh-albergoni/clermont
-cd clermont
-docker compose up -d --wait         # a primeira vez leva alguns minutos
-docker compose exec app bash        # daqui em diante, você está dentro do contêiner
-```
-
-Dentro do contêiner, rode qualquer exemplo:
+Você precisa de Linux (x86-64) com [Docker](https://docs.docker.com/engine/install). Windows com WSL também serve. Não há mais nada para instalar: o compilador e as bibliotecas vêm em uma imagem Docker.
 
 ```bash
-cd examples/blog
-cp .env.example .env
-./clermont key:generate
-./clermont migrate --seed
-./clermont serve --watch            # http://127.0.0.1:8000, aberto também para a sua máquina
+curl -fsSL https://rh-albergoni.github.io/clermont/install.sh | sh
 ```
 
-Você edita os arquivos na sua máquina, no editor que preferir. O `--watch` recompila quando você salva.
-
-- Se a porta 8000 estiver ocupada, suba com `PORT=8001 docker compose up -d --wait`.
-- No Linux, se `id -u` não mostrar 1000, suba com `DOCKER_USER=$(id -u):$(id -g) docker compose up -d --wait`.
-- `docker compose down` desliga tudo e guarda os dados. Com `-v`, ele apaga os bancos também.
-
-### Autocomplete no VS Code
-
-Um projeto criado com `new-project` já vem com isso pronto. Na pasta do framework, rode uma vez, na sua máquina e fora do contêiner:
-
-```bash
-bin/setup-vscode
-```
-
-O comando copia para `~/.clermont` o que o editor precisa ler (uns 250 MB) e cria o `.vscode/settings.json`. Não é preciso instalar o Free Pascal. Depois:
-
-1. Instale a extensão [FreePascal Toolkit](https://marketplace.visualstudio.com/items?itemName=coolchyni.fpctoolkit). No Windows com WSL, instale no WSL.
-2. Abra a pasta `clermont`, ou a do seu projeto, e não a que está acima dela.
-3. Rode **Developer: Reload Window**.
-
-Você ganha sugestões, descrições e ir para a definição (F12). Compilar continua sendo no contêiner.
-
-> **O F12 pode abrir o `User` errado.** Vários exemplos têm uma unit com esse nome, e a extensão pode escolher a de outro exemplo.
-
-Se preferir o próprio VS Code dentro do contêiner, instale a extensão Dev Containers e escolha **Reopen in Container**. Nesse caso, você não precisa do `bin/setup-vscode`.
+O comando cria um arquivo, `~/.local/bin/clermont`, e baixa a imagem (uns 110 MB). Isso é feito uma vez por máquina. Para pegar uma versão mais nova do framework, rode `clermont update`.
 
 ## Seu primeiro projeto em 5 minutos
 
@@ -57,19 +20,23 @@ Este passeio rápido monta uma lista de tarefas. Para um tutorial mais calmo, pa
 
 ### Crie o projeto
 
-Na pasta em que você guarda os seus projetos, na sua máquina e fora de qualquer contêiner:
+Na pasta em que você guarda os seus projetos:
 
 ```bash
-clermont/bin/new-project tasks      # a primeira vez leva alguns minutos
+clermont new tasks
 cd tasks
-docker compose up -d --wait
-docker compose exec app bash        # daqui em diante, você está dentro do contêiner
+./clermont serve --watch         # http://127.0.0.1:8000/api/status já responde
+```
+
+Isso já é uma API funcionando, com as tabelas criadas. Deixe rodando e abra outro terminal na mesma pasta:
+
+```bash
 ./clermont make:model Task -m --api -R
 ```
 
-O projeto já vem com o MySQL, um banco para o app, outro para os testes e o [autocomplete](#autocomplete-in-vs-code) configurado. O framework fica dentro da imagem Docker, então a sua pasta tem só o seu código.
+O comando cria o model, a migration, o controller e os dois form requests. Agora diga ao Clermont quais colunas você quer.
 
-O último comando cria o model, a migration, o controller e os dois form requests. Agora diga ao Clermont quais colunas você quer.
+Você nunca precisa entrar em um contêiner. O `./clermont` sobe um, roda o comando nele e o remove no fim. Os arquivos ficam na sua pasta e são do seu usuário.
 
 ### Descreva as colunas
 
@@ -109,12 +76,13 @@ Em `routes/api.pas`, coloque `TaskController` no `uses` e registre as rotas:
 
 ### Rode
 
+Crie a tabela. O servidor que está rodando recompila sozinho toda vez que você salva:
+
 ```bash
 ./clermont migrate
-./clermont serve --watch         # recompila e reinicia toda vez que você salva um arquivo
 ```
 
-Em outro terminal:
+Depois chame a API:
 
 ```bash
 curl localhost:8000/api/tasks -H 'Content-Type: application/json' -d '{"name":"Learn Pascal"}'
@@ -127,7 +95,34 @@ curl localhost:8000/api/tasks
 
 - **Login por token:** `./clermont install:api`.
 - **Testes:** rode `./clermont test`.
-- **Produção:** `./clermont build --release`. Leve para o servidor `build/release/app`, o `.env` e as pastas `lang/` e `storage/`.
+- **Produção:** `./clermont build --release`. Leve para o servidor `build/release/app`, o `.env` e as pastas `lang/` e `storage/`. Ele precisa do Ubuntu 24.04 ou de outro Linux da mesma época ou mais novo, com `libssl3`, `zlib1g` e, se você usa SQLite, `libsqlite3-0`.
+
+### SQLite ou MySQL
+
+Um projeto novo usa SQLite. O banco é um arquivo, `database/database.sqlite`, e os testes têm outro. Não há nada para configurar.
+
+O seu código é o mesmo com MySQL. Para começar com ele, crie o projeto assim, e o Docker roda um MySQL só para ele:
+
+```bash
+clermont new store --mysql
+cd store
+docker compose up -d --wait
+./clermont migrate
+```
+
+Para mudar um projeto que já existe, ou usar um MySQL que você já tem, ponha `DB_CONNECTION=mysql` e preencha as outras linhas `DB_*` no `.env` e no `.env.testing`. O SQLite grava uma coisa por vez, então escolha o MySQL quando muita gente grava ao mesmo tempo ou quando a API roda em mais de um servidor. [O que não há](limits.md) lista as poucas diferenças.
+
+## Autocomplete no VS Code
+
+O projeto já vem configurado. Você só instala a extensão:
+
+1. Abra a pasta do projeto no VS Code, e não a que está acima dela.
+2. Aceite a sugestão de instalar a [FreePascal Toolkit](https://marketplace.visualstudio.com/items?itemName=coolchyni.fpctoolkit). No Windows com WSL, instale no WSL.
+3. Rode **Developer: Reload Window**.
+
+Você ganha sugestões, descrições e ir para a definição (F12). Os arquivos que o editor lê ficam em `~/.clermont` (uns 60 MB).
+
+Se você clonou um projeto feito em outra máquina, rode `./clermont vscode` uma vez.
 
 ## Como se escreve
 
@@ -162,6 +157,38 @@ O resto segue convenções fixas: nomes de tabelas e chaves, `.env`, regras de v
 
 ## Pascal para quem vem de outra linguagem
 
+Todo arquivo é uma **unit**, e toda unit tem as mesmas duas metades:
+
+```pascal
+unit Greeting;                         // o mesmo nome do arquivo, Greeting.pas
+
+{$mode delphi}{$H+}
+
+interface                              // o que os outros arquivos enxergam
+
+function Greet(const Name: string): string;
+
+implementation                         // como funciona
+
+uses
+  Clermont.Support;                    // as importações
+
+function Greet(const Name: string): string;
+var
+  Clean: string;                       // variáveis são declaradas antes do begin
+begin
+  Clean := Str.Trim(Name);             // := guarda um valor
+  if Clean = '' then                   // = compara
+    Result := 'Hello!'                 // Result é o que a função devolve
+  else
+    Result := 'Hello, ' + Clean + '!';
+end;
+
+end.                                   // o arquivo termina com ponto
+```
+
+`begin` e `end` fazem o papel das chaves. Um método é declarado na classe, na `interface`, e escrito de novo com o corpo na `implementation`.
+
 Alguns hábitos economizam tempo na primeira semana.
 
 - **Ninguém chama `Free` no app.** Models, coleções, `TJson`, jobs e requests somem no fim da requisição, do job ou do comando. Para uma classe de terceiros, chame `Scope.Own(MyObject)`.
@@ -172,6 +199,27 @@ Alguns hábitos economizam tempo na primeira semana.
 - **Evite a instrução `with` do Pascal.** Ela esconde de onde vem cada nome. Crie uma variável.
 - **Para um `array of string` em um `for`**, declare a lista como constante. `for Word in ['a', 'bcd']` corta os textos.
 
+## Erros do primeiro dia
+
+O compilador para na primeira linha que não entende. A mensagem mostra o arquivo, a linha e a coluna, e muitas vezes o erro está no fim da linha **anterior**.
+
+| Mensagem | O que aconteceu |
+|---|---|
+| `Syntax error, ";" expected but "identifier ..." found` | falta um `;` no fim da linha anterior |
+| `Syntax error, ";" expected but "." found`, na última linha | um `begin` ficou sem `end` |
+| `Syntax error, ";" expected but "ELSE" found` | há um `;` logo antes do `else`. Tire |
+| `illegal character "'"'"` | texto vai entre aspas simples: `'assim'` |
+| `Illegal expression` | muitas vezes é um `=` onde você queria guardar um valor. Use `:=` |
+| `Identifier not found "TTask"` | falta a unit no `uses`. Quando a classe é sua, a linha seguinte diz qual incluir |
+| `Identifier not found "Total"` | a variável não foi declarada em `var`, antes do `begin` |
+| `Incompatible types: got "ShortInt" expected "TObject"` | o valor é de outro tipo. No controller, devolva um model, um resource ou `Obj([...])` |
+| `Forward declaration not solved "..."` | o método está na classe, mas falta o corpo dele na `implementation` |
+| `Two units are named X` | o nome da unit é único no projeto, mesmo em pastas diferentes. Renomeie uma |
+| Uma coluna nova não aparece no JSON | o model precisa de uma propriedade `published` para ela |
+| Um campo não é gravado | inclua no `Fillable`, no model, e nas regras do request |
+
+Se o seu código não compilar enquanto o `serve --watch` roda, a versão anterior continua no ar. Corrija, salve, e ele segue.
+
 ## Instale sem Docker
 
 O framework também roda com tudo instalado na máquina. O Clermont é testado no Ubuntu 24.04 (x86-64), com Free Pascal 3.2.2 e MySQL 8.0. Outros sistemas não foram testados.
@@ -179,15 +227,18 @@ O framework também roda com tudo instalado na máquina. O Clermont é testado n
 ### Compilador, bibliotecas e banco
 
 ```bash
-sudo apt install fpc zlib1g-dev libssl3 tzdata mysql-server git
+sudo apt install fpc zlib1g-dev libssl3 libsqlite3-0 tzdata git
+sudo apt install mysql-server      # só se você quiser o MySQL
 fpc -iV        # precisa mostrar 3.2.2
 ```
 
 ### mORMot 2
 
-O mORMot 2 cuida da rede, do TLS e da criptografia por baixo do framework. Rode na pasta `clermont`:
+O mORMot 2 cuida da rede, do TLS e da criptografia por baixo do framework. Baixe o Clermont e rode na pasta dele:
 
 ```bash
+git clone https://github.com/rh-albergoni/clermont
+cd clermont
 bin/install-mormot            # baixa em ~/mormot2 e mostra duas linhas de export
 ```
 
@@ -200,7 +251,7 @@ O comando baixa a versão do mORMot com que o framework foi testado e a prepara 
 
 > **Com as bibliotecas estáticas**, o caminho que o mORMot recomenda, clone o repositório dele, baixe o `mormot2static.7z` (o link está em `static/README.md`), extraia em `static/` e defina só `MORMOT`. **Isso não foi testado com o framework.**
 
-### Um banco para o app, outro para os testes
+### Com MySQL: um banco para o app, outro para os testes
 
 ```sql
 CREATE DATABASE store;
@@ -217,10 +268,11 @@ O `%` no fim cobre os bancos `store_test_test_1`, `_2` e assim por diante, criad
 ```bash
 bin/new-project store $MORMOT
 cd store
-nano .env                       # DB_DATABASE, DB_USERNAME e DB_PASSWORD
+./clermont migrate
+./clermont serve --watch
 ```
 
-Com a pasta do mORMot 2 no comando, ou na variável `MORMOT`, o projeto usa o Free Pascal da máquina em vez do Docker. Para os testes, preencha `DB_*` também no `.env.testing`.
+O projeto acha o framework pelo atalho `vendor/clermont`, e então usa o Free Pascal da máquina em vez do Docker. Ele começa com SQLite. Para usar MySQL, ponha `DB_CONNECTION=mysql` e preencha as outras linhas `DB_*` no `.env` e no `.env.testing`.
 
 ## Problemas comuns
 
@@ -228,10 +280,13 @@ Procure na primeira coluna a mensagem que apareceu.
 
 | Mensagem | O que fazer |
 |---|---|
-| `Object ../../static/x86_64-linux/... not found`, `Error while linking` | faltam as bibliotecas estáticas do mORMot. Volte ao passo do mORMot 2 |
-| `cannot find -lz` | instale o `zlib1g-dev` |
-| `mORMot 2 not found` | defina `MORMOT` ou crie o atalho `vendor/mormot2` |
-| `Identifier not found "TCustomer"` | falta uma unit no `uses`. O Clermont diz qual é |
+| `clermont: command not found` | abra outro terminal. Se continuar, ponha `export PATH="$HOME/.local/bin:$PATH"` no fim do `~/.bashrc` ou do `~/.zshrc` |
+| `Docker is not answering` | ligue com `sudo systemctl start docker`. Se o Docker disser `permission denied`, rode `sudo usermod -aG docker $USER`, saia da sessão e entre de novo |
+| `Could not open 127.0.0.1:8000` | outro programa usa a porta. Ponha `SERVER_PORT=8001` no `.env` |
+| `port is already allocated`, com `--mysql` | outro projeto usa a mesma porta do MySQL. Mude `DB_PORT` no `.env` e no `.env.testing` |
+| Falta a `APP_KEY` depois de clonar um projeto | `cp .env.example .env` e depois `./clermont key:generate` |
 | `Unsupported MySQL login method: sha256_password` | quase sempre é um usuário que não existe. Confira `DB_USERNAME` |
-| `Port 8000 ... already allocated` | outro programa usa a porta. Ponha `PORT=8001` no `.env` do projeto e rode `docker compose up -d --wait` de novo |
-| `Two units are named X` | o nome da unit é único no projeto, mesmo em pastas diferentes. Renomeie uma |
+| `database is locked`, `EDbDeadlock` com SQLite | algo está gravando há mais de 5 segundos. Encurte a transação ou use o MySQL |
+| Sem Docker: `Object ../../static/x86_64-linux/... not found`, `Error while linking` | faltam as bibliotecas estáticas do mORMot. Volte ao passo do mORMot 2 |
+| Sem Docker: `cannot find -lz` | instale o `zlib1g-dev` |
+| Sem Docker: `mORMot 2 not found` | defina `MORMOT` ou crie o atalho `vendor/mormot2` |

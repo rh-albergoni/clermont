@@ -1,0 +1,26 @@
+# The MySQL of this project. Start it with: docker compose up -d --wait
+# DB_PORT, DB_DATABASE and DB_PASSWORD come from .env. Another project already uses the port? Change DB_PORT
+# in .env and in .env.testing.
+services:
+  mysql:
+    image: mysql:8
+    # creates a second database, used only by ./clermont test
+    entrypoint:
+      - sh
+      - -c
+      - echo "CREATE DATABASE $${MYSQL_DATABASE}_test" > /docker-entrypoint-initdb.d/test.sql && exec docker-entrypoint.sh mysqld
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE}
+    ports:
+      - 127.0.0.1:${DB_PORT}:3306
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      # over TCP: the temporary server of the first start only listens on the socket
+      test: mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent
+      interval: 2s
+      retries: 60
+
+volumes:
+  mysql:

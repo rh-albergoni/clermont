@@ -335,7 +335,7 @@ var
   Table: string;
   Cols: TDbRows;
   Infos: array of TColumnInfo;
-  I, K: Integer;
+  I, ColumnIndex: Integer;
 begin
   Uses_ := MapParams(Statement.Sql, Table);
   SetLength(Statement.Params, sqlite3_bind_parameter_count(Statement.Handle));
@@ -345,7 +345,7 @@ begin
     Cols := Rows('SELECT name, type FROM pragma_table_xinfo(''' + StringReplace(Table, '''', '''''', [rfReplaceAll]) + ''')', []);
   Infos := nil;
   SetLength(Infos, Length(Cols));
-  for K := 0 to High(Cols) do Infos[K] := InfoOf(Cols[K][1]);
+  for ColumnIndex := 0 to High(Cols) do Infos[ColumnIndex] := InfoOf(Cols[ColumnIndex][1]);
   for I := 0 to High(Statement.Params) do
   begin
     Statement.Params[I] := Default(TParamInfo);
@@ -355,10 +355,10 @@ begin
     { compared: only looked up if a date arrives }
     Statement.Params[I].IsKnown := Uses_[I].IsWrite or (Uses_[I].Column = '');
     if Uses_[I].IsWrite then
-      for K := 0 to High(Cols) do
-        if SameText(Cols[K][0], Uses_[I].Column) then
+      for ColumnIndex := 0 to High(Cols) do
+        if SameText(Cols[ColumnIndex][0], Uses_[I].Column) then
         begin
-          Statement.Params[I].Info := Infos[K];
+          Statement.Params[I].Info := Infos[ColumnIndex];
           Break;
         end;
   end;
@@ -872,7 +872,7 @@ var
   Table_: TTableSql;
   Parts, Dropped, Cols, Kept: TStringArray;
   Found, Old_, Extra: TDbRows;
-  I, K: Integer;
+  I, Index: Integer;
   Loaded, Outside, WasOn, HasForeign: Boolean;
 
   procedure Load;
@@ -1041,10 +1041,10 @@ begin
           Load;
           Lexer.Next;
           Item := Lexer.Rest;
-          K := FindColumn(ItemColumn(Item));
+          Index := FindColumn(ItemColumn(Item));
           { the key is not part of the change }
-          if (Pos(' PRIMARY KEY', UpperCase(Table_.Items[K])) > 0) and (Pos(' PRIMARY KEY', UpperCase(Item)) = 0) then Item := Item + ' PRIMARY KEY';
-          Table_.Items[K] := Item;
+          if (Pos(' PRIMARY KEY', UpperCase(Table_.Items[Index])) > 0) and (Pos(' PRIMARY KEY', UpperCase(Item)) = 0) then Item := Item + ' PRIMARY KEY';
+          Table_.Items[Index] := Item;
         end;
       'DROP':
         begin
@@ -1089,10 +1089,10 @@ begin
       Cols := nil;
       Kept := nil;
       Found := Rows('SELECT name FROM pragma_index_info(?) ORDER BY seqno', [Extra[I][1]]);
-      for K := 0 to High(Found) do
+      for Index := 0 to High(Found) do
       begin
-        PushText(Cols, Found[K][0]);
-        if not IsDropped(Found[K][0]) then PushText(Kept, Found[K][0]);
+        PushText(Cols, Found[Index][0]);
+        if not IsDropped(Found[Index][0]) then PushText(Kept, Found[Index][0]);
       end;
       if Length(Kept) = Length(Cols) then Continue;
       if Kept = nil then Extra[I][2] := ''
@@ -1127,8 +1127,8 @@ begin
       for I := 0 to High(Found) do
       begin
         Item := '';
-        for K := 0 to High(Old_) do
-          if SameText(Old_[K][0], Found[I][0]) and not IsDropped(Found[I][0]) then Item := Quoted(Old_[K][0]);
+        for Index := 0 to High(Old_) do
+          if SameText(Old_[Index][0], Found[I][0]) and not IsDropped(Found[I][0]) then Item := Quoted(Old_[Index][0]);
         if Item = '' then
         begin
           { the database fills in the default }

@@ -5,11 +5,16 @@
 ## Create a project
 
 ```bash
-clermont/bin/new-project store                      # runs on Docker
-clermont/bin/new-project store /path/to/mORMot2     # uses the Free Pascal of this machine
+clermont new store               # runs on Docker, with SQLite
+clermont new store --mysql       # with a MySQL just for it
+clermont update                  # downloads the latest version of the framework
 ```
 
-With Docker, the database is ready. Without it, fill in `DB_*` in the new project's `.env`. For the whole path up to an API with a database, follow [Your first CRUD](first-crud.md).
+[Installation](installation.md) shows how to get the `clermont` command, and how to work without Docker. For the whole path up to an API with a database, follow [Your first CRUD](first-crud.md).
+
+Inside a project, `clermont` and `./clermont` are the same. With Docker, each command runs in a container that is removed at the end. A variable you set in the terminal is passed on when its name is in `.env.example`, as in `APP_ENV=testing ./clermont migrate`.
+
+The project follows the latest version you downloaded. To stay on one, replace `latest` in the project's `clermont` file with its number.
 
 ## Everyday commands
 

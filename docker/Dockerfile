@@ -14,8 +14,8 @@ RUN sh /tmp/install-mormot /tmp/mormot2 \
 FROM ubuntu:24.04 AS project
 # libgcc-13-dev has the files that go at the start of each executable
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    fp-compiler fp-units-fcl fp-units-misc libgcc-13-dev libc6-dev libssl3 libsqlite3-0 ca-certificates tzdata \
-  && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+    fp-compiler fp-units-fcl fp-units-misc libgcc-13-dev libc6-dev zlib1g-dev libssl3 libsqlite3-0 ca-certificates tzdata \
+  && echo -Fl/usr/lib/gcc/x86_64-linux-gnu/13 >> /etc/fpc.cfg && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 COPY --from=sources /out/ /
 ENV MORMOT=/opt/mormot2 FPC_EXTRA=-dNOLIBCSTATIC FPCDIR=/usr/share/fpcsrc/3.2.2 LANG=C.UTF-8
 COPY LICENSE /opt/clermont/
@@ -34,9 +34,9 @@ USER ubuntu
 # dev: to work on the framework itself, with what its tests and the documentation call
 FROM ubuntu:24.04 AS dev
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    fp-compiler fp-units-fcl fp-units-misc libgcc-13-dev libc6-dev libssl3 libsqlite3-0 ca-certificates tzdata \
+    fp-compiler fp-units-fcl fp-units-misc libgcc-13-dev libc6-dev zlib1g-dev libssl3 libsqlite3-0 ca-certificates tzdata \
     git curl less procps openssl openssh-client gdb python3 python3-markdown python3-pygments redis-server \
-  && rm -rf /var/lib/apt/lists/*
+  && echo -Fl/usr/lib/gcc/x86_64-linux-gnu/13 >> /etc/fpc.cfg && rm -rf /var/lib/apt/lists/*
 COPY --from=sources /out/ /
 ENV MORMOT=/opt/mormot2 FPC_EXTRA=-dNOLIBCSTATIC FPCDIR=/usr/share/fpcsrc/3.2.2 LANG=C.UTF-8
 USER ubuntu

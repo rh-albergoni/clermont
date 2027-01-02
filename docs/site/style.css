@@ -183,6 +183,7 @@ tbody tr:hover{background:linear-gradient(90deg,var(--slate),transparent)}
 .steps h3::before{content:counter(s);color:var(--brass);font-size:2.25rem;font-variant-numeric:lining-nums}
 .steps p{margin:0;color:var(--soft)}
 .steps .code{margin:16px 0 0}
+.steps pre{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .map{columns:3 300px;column-gap:clamp(28px,4vw,64px)}
 .map section{break-inside:avoid;margin:0 0 38px}

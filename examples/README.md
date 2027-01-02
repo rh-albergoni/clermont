@@ -18,14 +18,12 @@ Start with `hello` to see how the parts fit together. Then go straight to the on
 
 ## Run any of them
 
-With Docker, run `docker compose up -d --wait` and `docker compose exec app bash` in the root folder. The databases already exist, so skip the `nano` line.
-
-Without Docker, install Free Pascal, mORMot 2 and MySQL first, and set `MORMOT`. `hello` does not need MySQL. [Installation](../docs/en/installation.md) shows both ways.
+With the `clermont` command [installed](../docs/en/installation.md), you need only Git. The database is a SQLite file inside the example.
 
 ```bash
-cd examples/blog
+git clone https://github.com/rh-albergoni/clermont
+cd clermont/examples/blog
 cp .env.example .env
-nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database
 ./clermont key:generate
 ./clermont migrate --seed
 ./clermont serve --watch         # http://127.0.0.1:8000
@@ -37,14 +35,14 @@ nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an
 - `queues`, `notifications` and `store` need the worker in another terminal: `./clermont queue:work`.
 - `./clermont route:list` lists the routes.
 
-The example finds the framework in `../..` by itself. If you copy it somewhere else, set `CLERMONT_HOME` or create the `vendor/clermont` symlink.
+You can copy an example to another folder and continue from there. For autocomplete in VS Code, run `./clermont vscode` in it. To run on MySQL, change the `DB_*` lines in `.env`.
 
 ## Run the tests
 
 Each example has a test database of its own, set in `.env.testing`. Its tables are deleted on every run.
 
 ```bash
-DB_USERNAME=... DB_PASSWORD=... ./clermont test
+./clermont test
 ```
 
 ## Store

@@ -1,27 +1,23 @@
 # Your first CRUD
 
-In this tutorial you build a small bookstore API from an empty folder. It has authors and books, and it stores them in MySQL.
+In this tutorial you build a small bookstore API from an empty folder. It has authors and books, kept in a database.
 
 Along the way you meet the pieces you will use every day: migrations, models with a relationship, validation, resources, pagination, middleware and a custom error. Every step was compiled and run as shown.
 
 ## Before you start
 
-You need only Docker and the `clermont` folder. [Installation](installation.md) shows how to get it, and also how to work without Docker.
+You need the `clermont` command, which [Installation](installation.md) sets up in one line. You do not need to know Pascal: copy the code, and look at [Pascal if you come from another language](installation.md#pascal-if-you-come-from-another-language) when something looks odd.
 
 ## Create the project
 
 In the folder where you keep your projects:
 
 ```bash
-clermont/bin/new-project bookstore
+clermont new bookstore
 cd bookstore
-docker compose up -d --wait
-docker compose exec app bash        # from here on, you are inside the container
 ```
 
-The databases `bookstore` and `bookstore_test` already exist, and `.env` already points to them.
-
-From here on, run every command in this terminal, inside the container. You edit the files on your machine.
+The database is a file, `database/database.sqlite`, and it is ready. Open the folder in your editor and run every command of this tutorial inside it.
 
 ## Generate the files
 

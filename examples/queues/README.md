@@ -4,12 +4,11 @@ Slow work that runs in the background. The API answers right away, and a worker 
 
 ## Run it
 
-[Start the Docker environment](../../docs/en/installation.md), or install Free Pascal, mORMot 2 and MySQL and set `MORMOT`. The example finds the framework by itself.
+You need the `clermont` command: [Installation](../../docs/en/installation.md). The database is a SQLite file, so there is nothing to configure.
 
 ```bash
 cd examples/queues
 cp .env.example .env
-nano .env                       # DB_DATABASE, DB_USERNAME and DB_PASSWORD of an empty database. Skip it with Docker
 ./clermont key:generate
 ./clermont migrate
 ./clermont serve --watch         # http://127.0.0.1:8000
@@ -54,7 +53,7 @@ The scheduler deletes old reports every day. See the list with `./clermont sched
 ## Test it
 
 ```bash
-DB_USERNAME=... DB_PASSWORD=... ./clermont test
+./clermont test
 ```
 
-The tests use the `clermont_queues_test` database and delete its tables.
+The tests use a database of their own, `database/testing.sqlite`.

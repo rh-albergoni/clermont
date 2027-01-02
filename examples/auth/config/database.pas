@@ -11,8 +11,8 @@ uses
 
 procedure Load;
 begin
-  { mysql is the only driver. No database: leave DB_DATABASE empty }
-  Config.Put('database.default', Env('DB_CONNECTION', 'mysql'));
+  { sqlite or mysql. No database: leave DB_DATABASE empty }
+  Config.Put('database.default', Env('DB_CONNECTION', 'sqlite'));
   Config.Put('database.host', Env('DB_HOST', '127.0.0.1'));
   Config.Put('database.port', EnvInt('DB_PORT', 3306));
   Config.Put('database.database', Env('DB_DATABASE'));

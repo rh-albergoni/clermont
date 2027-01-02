@@ -6,7 +6,7 @@ base, failures = os.path.abspath(sys.argv[1]), 0
 fw = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.makedirs(base, exist_ok=True)
 name = f"proj{int(time.time())}"; dir_ = os.path.join(base, name)
-database = {k: os.environ[k] for k in ("DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD")}
+database = {k: os.environ[k] for k in ("DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD")}; database["DB_CONNECTION"] = "mysql"
 env = {k: v for k, v in os.environ.items() if k not in database and k != "APP_ENV"}; env["NO_COLOR"] = "1"
 def ok(n, c, x=""):
     global failures
@@ -66,12 +66,13 @@ end.
 """
 right = "TProduct.New(['name', 'x']); AssertDatabaseCount(TProduct, 1); Sleep(300);"
 for i in range(1, 5): save(f"tests/Feature/Database{i}Test.pas", charClass(f"Database{i}Test", right))
-r = art("test", "--filter=Database1"); ok("no DB_DATABASE: fails with a clear error", r[0] == 1 and "atabase" in r[1] and "3 failed" in r[1], r)
-dot = read(".env.testing")
 def configure(doc, data):
     t = read(doc)
     for k, v in data.items(): t = re.sub(rf"^{k}=.*$", lambda m: f'{k}="{v}"', t, flags=re.M)
     save(doc, t)
+configure(".env.testing", {"DB_CONNECTION": "mysql", "DB_DATABASE": ""})
+r = art("test", "--filter=Database1"); ok("no DB_DATABASE: fails with a clear error", r[0] == 1 and "atabase" in r[1] and "3 failed" in r[1], r)
+dot = read(".env.testing")
 configure(".env.testing", {**database, "DB_DATABASE": "production"})
 r = art("test", "--filter=Database1"); ok("database without test in its name: refused", r[0] == 1 and 'Database "production" rejected' in r[1] and "3 failed" in r[1], r)
 configure(".env.testing", database); configure(".env", database)

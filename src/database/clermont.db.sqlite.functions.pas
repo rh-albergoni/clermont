@@ -284,7 +284,7 @@ var
   Term: TSearchTerm;
   Search, Text, Item: string;
   Cursor, Stop, Ahead, QuoteStop: PChar;
-  I, K, W: Integer;
+  I, TermIndex, WordIndex: Integer;
   IsBoolean, Match, Any: Boolean;
   Seen: TStringArray;
 
@@ -364,24 +364,24 @@ begin
       Item := NextWord(Cursor, Stop);
       if Item = '' then Continue;
       PushText(Seen, Item);
-      for K := 0 to High(Terms) do
-        if not Found[K] and (Length(Terms[K].Words) <= Length(Seen)) then
+      for TermIndex := 0 to High(Terms) do
+        if not Found[TermIndex] and (Length(Terms[TermIndex].Words) <= Length(Seen)) then
         begin
           Match := True;
-          for W := 0 to High(Terms[K].Words) do
-            Match := Match and SameWord(Terms[K].Words[W], Seen[Length(Seen) - Length(Terms[K].Words) + W], Terms[K].IsPrefix);
-          Found[K] := Match;
+          for WordIndex := 0 to High(Terms[TermIndex].Words) do
+            Match := Match and SameWord(Terms[TermIndex].Words[WordIndex], Seen[Length(Seen) - Length(Terms[TermIndex].Words) + WordIndex], Terms[TermIndex].IsPrefix);
+          Found[TermIndex] := Match;
         end;
     end;
   end;
   Any := False;
   Match := True;
-  for K := 0 to High(Terms) do
-    case Terms[K].Sign of
-      '+': begin Match := Match and Found[K]; Any := True; end;
-      '-': Match := Match and not Found[K];
+  for TermIndex := 0 to High(Terms) do
+    case Terms[TermIndex].Sign of
+      '+': begin Match := Match and Found[TermIndex]; Any := True; end;
+      '-': Match := Match and not Found[TermIndex];
     else
-      Any := Any or Found[K];
+      Any := Any or Found[TermIndex];
     end;
   sqlite3_result_int(Context, Ord(Match and Any));
 end;

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: release
@@ -35,3 +36,13 @@ jobs:
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Clermont ${TAG#v}" --generate-notes
+
+      # the same image as "latest", with a number that never changes
+      - name: Publish the Docker image
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          docker build --target project --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE:${TAG#v}" -f docker/Dockerfile .
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:${TAG#v}"

@@ -6,7 +6,7 @@ Quatro motivos explicam a maior parte da lista:
 
 - O Free Pascal 3.2.2 não tem função anônima nem informação sobre os métodos em tempo de execução.
 - Tudo é compilado em um executável só, então não há nada para descobrir ou guardar em cache ao subir.
-- O único banco suportado é o MySQL 8.
+- Os bancos suportados são o MySQL 8 e o SQLite.
 - É um framework de API, sem páginas e sem sessão.
 
 ## Banco: migrations, seeders e factories
@@ -66,7 +66,7 @@ Quatro motivos explicam a maior parte da lista:
 - **HTTPS:** o servidor não atende direto. Ponha o nginx ou outro proxy na frente.
 - **Pipelining**, que é mandar várias requisições na mesma conexão sem esperar a resposta: só a primeira é atendida e as outras são descartadas. Navegadores, nginx e bibliotecas HTTP não fazem isso. Assim, uma requisição escondida no corpo de outra nunca é executada.
 - **Respostas 413** saem em texto puro. O servidor recusa antes de ler o corpo, então os middlewares não rodam, nem o de CORS.
-- **Windows:** a ferramenta tem os caminhos previstos, mas só o Linux foi testado.
+- **Windows e macOS:** só o Linux foi testado. No Windows, use o WSL. A imagem Docker existe só para x86-64.
 
 ### A ferramenta `clermont`
 
@@ -112,8 +112,30 @@ Quatro motivos explicam a maior parte da lista:
 - **Closures:** `where(fn)`, `when(fn)` e `with(['x' => fn])` viram `WhereGroup`/`EndGroup`, `When(Condition)` e consultas passadas como argumento. Para `findOr` e `firstOr` com closure, teste se veio nil.
 - **`cursor()`** lê o resultado inteiro aos poucos e prende uma conexão. `Lazy` faz o mesmo papel em lotes, sem prender nenhuma.
 - **`Db`:** sem vários conjuntos de resultado, parâmetros com nome nem `useWritePdo`. Para ir ao servidor de escrita, leia dentro de uma transação.
-- **Outros bancos:** sem Vitess, PostgreSQL, SQLite nem SQL Server. Todo o SQL específico do MySQL fica no dialeto (`Clermont.Db.Driver` e `Clermont.Db.MySql`).
+- **Outros bancos:** sem Vitess, PostgreSQL nem SQL Server. O SQL de cada banco fica no dialeto dele (`Clermont.Db.MySql` e `Clermont.Db.Sqlite`).
 - **`afterQuery`:** não há.
+
+### SQLite
+
+As mesmas migrations, consultas e models rodam no SQLite e no MySQL. O driver completa o que falta no SQLite: texto que ignora maiúsculas e acentos, tipos e tamanhos conferidos, funções de data, busca full-text, upsert, update com join e mudança em colunas que já existem.
+
+Isto levanta uma exceção, porque o SQLite não tem como fazer:
+
+- **Colunas geometry, índices spatial, colunas invisíveis e lateral join.**
+- **O operador `^`** no `Where`.
+- **Alterar, dentro de uma transação, uma tabela para a qual outras apontam.** Faça fora dela.
+- **Um update com join que muda a tabela do join.**
+
+E isto funciona de outro jeito:
+
+- **Uma gravação por vez.** As outras esperam até 5 segundos e depois recebem `EDbDeadlock`. Ler nunca espera.
+- **A busca full-text e o `like`** leem todas as linhas. Em tabela grande, use o MySQL.
+- **SQL cru vai direto para o SQLite.** `5/2` dá 2, e `INTERVAL` e `GROUP_CONCAT ... SEPARATOR` não existem.
+- **Decimais** guardam cerca de 15 dígitos.
+- **Nomes de índice** são únicos no banco inteiro, e não por tabela.
+- **A ordem das colunas (`After`, `First`) e os comentários** são ignorados.
+- **Outros programas que abrem o arquivo** não conhecem a colação `clermont_ci`. Eles mostram os dados, mas não ordenam nem filtram algumas colunas de texto.
+- **Versão:** SQLite 3.35 ou mais novo. Testado com o 3.45.
 
 ### Models
 

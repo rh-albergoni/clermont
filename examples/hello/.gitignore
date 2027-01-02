@@ -7,3 +7,5 @@
 /bootstrap/cache/*.pas
 *.o
 *.ppu
+/.vscode/settings.json*
+/database/*.sqlite*

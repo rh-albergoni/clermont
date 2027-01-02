@@ -15,7 +15,7 @@ end;
 ```
 
 Routes, container, form requests, ORM, migrations, factories, resources, policies, API tokens, queues, events, scheduler, cache,
-mail, files, notifications and tests. REST APIs only: no views and no sessions. Database: MySQL 8.
+mail, files, notifications and tests. REST APIs only: no views and no sessions. Database: SQLite or MySQL 8, with the same code.
 
 **[Read the documentation](https://rh-albergoni.github.io/clermont/)**, in English or Portuguese.
 
@@ -33,13 +33,25 @@ mail, files, notifications and tests. REST APIs only: no views and no sessions. 
 | `compose.yml`, `docker` | the environment with everything installed |
 | `examples` | seven small apps to read, run and copy from |
 
-To create a project, you need only Docker:
+You need only Docker, on Linux x86-64 or WSL:
 
 ```bash
-git clone https://github.com/rh-albergoni/clermont
-clermont/bin/new-project tasks
+curl -fsSL https://rh-albergoni.github.io/clermont/install.sh | sh   # once
+clermont new tasks && cd tasks
+./clermont serve --watch                                             # http://127.0.0.1:8000/api/status
 ```
 
-[Installation](https://rh-albergoni.github.io/clermont/installation.html) continues from there, with autocomplete in VS Code and the examples. Without Docker, install Free Pascal 3.2.2, [mORMot 2](https://github.com/synopse/mORMot2) and MySQL 8. Tested on Linux x86-64.
+[Installation](https://rh-albergoni.github.io/clermont/installation.html) continues from there, with autocomplete in VS Code. It also shows how to work without Docker, with Free Pascal 3.2.2 and [mORMot 2](https://github.com/synopse/mORMot2).
+
+## Work on the framework itself
+
+```bash
+docker compose up -d --wait         # with MySQL, Redis and what the tests call
+docker compose exec app bash        # the tests and the examples run in here
+bin/setup-vscode                    # autocomplete, outside the container
+```
+
+- If port 8000 is taken, start with `PORT=8001 docker compose up -d --wait`.
+- If `id -u` does not print 1000, start with `DOCKER_USER=$(id -u):$(id -g) docker compose up -d --wait`.
 
 [MIT](LICENSE) license.

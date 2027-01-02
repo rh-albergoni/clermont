@@ -5,11 +5,16 @@ O `./clermont` é a ferramenta que você usa o dia todo. Ele cria arquivos, roda
 ## Crie um projeto
 
 ```bash
-clermont/bin/new-project store                      # roda no Docker
-clermont/bin/new-project store /path/to/mORMot2     # usa o Free Pascal desta máquina
+clermont new store               # roda no Docker, com SQLite
+clermont new store --mysql       # com um MySQL só para ele
+clermont update                  # baixa a versão mais nova do framework
 ```
 
-Com Docker, o banco já vem pronto. Sem ele, preencha `DB_*` no `.env` do projeto novo. Para o caminho todo, até uma API com banco, siga o [Primeiro CRUD](first-crud.md).
+A [Instalação](installation.md) mostra como ter o comando `clermont`, e como trabalhar sem Docker. Para o caminho todo, até uma API com banco, siga o [Primeiro CRUD](first-crud.md).
+
+Dentro de um projeto, `clermont` e `./clermont` são a mesma coisa. Com Docker, cada comando roda em um contêiner que é removido no fim. Uma variável definida no terminal é repassada quando o nome dela está no `.env.example`, como em `APP_ENV=testing ./clermont migrate`.
+
+O projeto segue a última versão que você baixou. Para ficar em uma só, troque `latest` pelo número dela no arquivo `clermont` do projeto.
 
 ## Comandos do dia a dia
 

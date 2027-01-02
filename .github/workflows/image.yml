@@ -1,0 +1,32 @@
+name: Image
+
+# The Docker image that "clermont new" and the projects use. Every change on master becomes "latest"
+on:
+  push:
+    branches: [master]
+    paths: [src/**, cli/**, stubs/**, skeleton/**, bin/**, docker/Dockerfile, .github/workflows/image.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target project --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE:latest" -f docker/Dockerfile .
+      - name: Create a project, migrate and test it, as a new user would
+        run: |
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" "$IMAGE:latest" sh /opt/clermont/bin/new-project tasks
+          cd tasks && ./clermont test
+      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: docker push "$IMAGE:latest"
